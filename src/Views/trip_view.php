@@ -44,7 +44,7 @@ ob_start();
                 <span class="badge badge-<?= htmlspecialchars($trip->visibility) ?>"><?= htmlspecialchars(__($trip->visibility)) ?></span>
                 <?php if (!empty($tracksData)): ?>
                     <?php if (count($tracksData) === 1): ?>
-                        <a href="?route=download_gpx&step_id=<?= (int)$tracksData[0]['step_id'] ?>" class="btn btn-outline btn-sm gpx-download-btn" title="<?= htmlspecialchars(__('download_gpx')) ?>">
+                        <a href="?route=download_gpx&step_id=<?= (int)$tracksData[0]['step_id'] ?>" download class="btn btn-outline btn-sm gpx-download-btn" title="<?= htmlspecialchars(__('download_gpx')) ?>">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                             <?= __('gpx_label') ?>
                         </a>
@@ -57,7 +57,7 @@ ob_start();
                             </button>
                             <div class="gpx-download-menu glass" id="gpxDownloadMenu" hidden>
                                 <?php if (class_exists('\ZipArchive')): ?>
-                                    <a href="?route=download_gpx&trip_id=<?= (int)$trip->id ?>" class="gpx-download-item gpx-download-all">
+                                    <a href="?route=download_gpx&trip_id=<?= (int)$trip->id ?>" download class="gpx-download-item gpx-download-all">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                                         <span><?= __('download_all_gpx_zip') ?></span>
                                     </a>
@@ -74,7 +74,7 @@ ob_start();
                                             $displayLabel = $rawTitle . '.gpx';
                                         }
                                     ?>
-                                    <a href="?route=download_gpx&step_id=<?= (int)$td['step_id'] ?>" class="gpx-download-item" title="<?= htmlspecialchars($rawTitle . '.gpx') ?>">
+                                    <a href="?route=download_gpx&step_id=<?= (int)$td['step_id'] ?>" download class="gpx-download-item" title="<?= htmlspecialchars($rawTitle . '.gpx') ?>">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
                                         <span class="gpx-download-name"><?= htmlspecialchars($displayLabel) ?></span>
                                     </a>
@@ -256,6 +256,14 @@ document.addEventListener('DOMContentLoaded', function() {
             var isOpen = !menu.hidden;
             menu.hidden = isOpen;
             toggle.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+        });
+        menu.addEventListener('click', function(e) {
+            if (e.target.closest('a')) {
+                setTimeout(function() {
+                    menu.hidden = true;
+                    toggle.setAttribute('aria-expanded', 'false');
+                }, 150);
+            }
         });
         document.addEventListener('click', function(e) {
             if (!container.contains(e.target) && !menu.hidden) {

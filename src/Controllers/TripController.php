@@ -485,12 +485,21 @@ class TripController {
             }
 
             $downloadName = $this->sanitizeDownloadFilename($step->title ?: basename($realFile), 'gpx');
+            $safeHeaderName = str_replace('"', '', $downloadName);
 
-            header('Content-Type: application/gpx+xml');
-            header('Content-Disposition: attachment; filename="' . str_replace('"', '', $downloadName) . '"');
+            session_write_close();
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+
+            header('Content-Description: File Transfer');
+            header('Content-Type: application/octet-stream');
+            header('Content-Disposition: attachment; filename="' . $safeHeaderName . '"; filename*=UTF-8\'\'' . rawurlencode($downloadName));
+            header('Content-Transfer-Encoding: binary');
             header('Content-Length: ' . filesize($realFile));
             header('X-Content-Type-Options: nosniff');
-            header('Cache-Control: private, no-store');
+            header('Cache-Control: private, max-age=0, must-revalidate');
+            header('Pragma: public');
             readfile($realFile);
             exit;
         }
@@ -560,11 +569,21 @@ class TripController {
             $zip->close();
 
             $zipName = $this->sanitizeDownloadFilename($trip->title ?: ('trip_' . $trip->id), 'zip');
+            $safeZipHeader = str_replace('"', '', $zipName);
+
+            session_write_close();
+            while (ob_get_level() > 0) {
+                ob_end_clean();
+            }
+
+            header('Content-Description: File Transfer');
             header('Content-Type: application/zip');
-            header('Content-Disposition: attachment; filename="' . str_replace('"', '', $zipName) . '"');
+            header('Content-Disposition: attachment; filename="' . $safeZipHeader . '"; filename*=UTF-8\'\'' . rawurlencode($zipName));
+            header('Content-Transfer-Encoding: binary');
             header('Content-Length: ' . filesize($tmpZip));
             header('X-Content-Type-Options: nosniff');
-            header('Cache-Control: private, no-store');
+            header('Cache-Control: private, max-age=0, must-revalidate');
+            header('Pragma: public');
             readfile($tmpZip);
             unlink($tmpZip);
             exit;
