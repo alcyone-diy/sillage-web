@@ -238,6 +238,9 @@ if ($route === '' || $route === 'home') {
     require SRC_PATH . '/Views/about.php';
 } elseif ($route === 'app') {
     require SRC_PATH . '/Views/app.php';
+} elseif ($route === 'privacy' || $route === 'privacy.html') {
+    header('Location: /app#privacy', true, 301);
+    exit;
 } else {
     http_response_code(404);
     require SRC_PATH . '/Views/404.php';

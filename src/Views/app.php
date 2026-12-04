@@ -52,7 +52,7 @@ ob_start();
                     <h3><?= __('app_contact_github_title') ?></h3>
                     <p class="text-muted text-sm"><?= __('app_contact_github_desc') ?></p>
                 </div>
-                <a class="btn btn-outline" href="https://github.com/alcyone-diy/sillage/issues" target="_blank" rel="noopener noreferrer">
+                <a class="btn btn-outline" href="https://github.com/alcyone-diy/sillage-ios/issues" target="_blank" rel="noopener noreferrer">
                     <?= __('app_contact_github_btn') ?>
                 </a>
             </div>
@@ -193,12 +193,17 @@ ob_start();
             </svg>
             <?= __('app_privacy_title') ?>
         </h2>
+        <p class="text-muted text-sm mb-2"><?= __('app_privacy_updated') ?></p>
         <p class="text-muted mb-2"><?= __('app_privacy_intro') ?></p>
         <ul class="app-checklist">
             <li><?= __('app_privacy_1') ?></li>
             <li><?= __('app_privacy_2') ?></li>
             <li><?= __('app_privacy_3') ?></li>
             <li><?= __('app_privacy_4') ?></li>
+            <li><?= __('app_privacy_5') ?></li>
+            <li><?= __('app_privacy_6') ?></li>
+            <li><?= __('app_privacy_7') ?></li>
+            <li><?= __('app_privacy_8') ?></li>
         </ul>
     </section>
 
