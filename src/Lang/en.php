@@ -177,5 +177,86 @@ return [
     'error_404' => 'Error 404',
     'page_not_found' => 'Page not found',
     'page_not_found_desc' => 'Sorry, the page you are looking for does not exist or has been moved.',
-    'back_to_home' => 'Back to home'
+    'back_to_home' => 'Back to home',
+
+    // iOS App & Support Page (/app)
+    'nav_ios_app' => 'iOS App',
+    'app_page_title' => 'iOS App & Support',
+    'app_hero_title' => 'Sillage for iPhone',
+    'app_hero_subtitle' => 'Marine chartplotter and offline navigation instrument suite for iPhone.',
+    'app_badge_offline' => '100% Offline',
+    'app_badge_privacy' => 'Zero Tracking',
+    'app_nav_features' => 'Features',
+    'app_nav_faq' => 'FAQ',
+    'app_nav_support' => 'Support',
+    'app_nav_privacy' => 'Privacy',
+
+    'app_contact_title' => 'Contact & Assistance',
+    'app_contact_intro' => 'Need more information? Reach out to us.',
+    'app_contact_email_title' => 'Email Support',
+    'app_contact_email_desc' => 'For general questions, account help, or feedback. Please include your iOS version and device model.',
+    'app_contact_github_title' => 'Bug Reports & Open Source',
+    'app_contact_github_desc' => 'Sillage is released under the MIT License. You can report technical issues or request features on GitHub.',
+    'app_contact_github_btn' => 'Open an Issue on GitHub',
+
+    'app_faq_title' => 'FAQ & Troubleshooting',
+    'app_faq_1_q' => 'Why did Track Recording or Anchor Watch stop in the background?',
+    'app_faq_1_a1' => 'To compute continuous GPS fixes while your screen is locked, iOS requires Location Services set to <strong>"While Using the App"</strong> or <strong>"Always"</strong> with <strong>"Precise Location" turned ON</strong> under <code>Settings &gt; Privacy &amp; Security &gt; Location Services &gt; Sillage</code>.',
+    'app_faq_1_a2' => 'When a Track Recording or Anchor Watch session is active, Sillage maintains a background location session (indicated by the blue location pill in the iOS status bar). Do not force-close (swipe up) the app from the iOS App Switcher while a session is running.',
+    'app_faq_2_q' => 'Why is the 7-Day Barograph not showing pressure data?',
+    'app_faq_2_a1' => 'Sillage reads the internal iPhone hardware barometer via CoreMotion, which requires <strong>"Motion &amp; Fitness"</strong> permission enabled under <code>Settings &gt; Privacy &amp; Security &gt; Motion &amp; Fitness &gt; Sillage</code> (as well as the global <code>Fitness Tracking</code> toggle enabled in Motion &amp; Fitness).',
+    'app_faq_2_a2' => 'Note that iOS does not store historical barometric data prior to launching the app; the 7-day rolling pressure chart and 3-hour trends build progressively while Sillage runs in the foreground or updates in the background.',
+    'app_faq_3_q' => 'How do I access official hydrographic charts (GeoGarage) or import MBTiles?',
+    'app_faq_3_a1' => 'Sillage does not sell chart subscriptions or in-app purchases. All navigation instruments, GPX logging, anchor watch, barometer, and checklists work without any account.',
+    'app_faq_3_a2' => 'To use official hydrographic office raster charts (SHOM, UKHO, NOAA, etc.), connect an existing third-party GeoGarage account via secure OAuth in <strong>Settings &gt; Chart Preferences</strong> to stream or download offline packages. Alternatively, you can import standalone <code>.mbtiles</code> chart files directly from the iOS Files app.',
+    'app_faq_4_q' => 'Will the Anchor Watch alarm sound if my iPhone is in Silent Mode?',
+    'app_faq_4_a1' => 'Yes. When the Anchor Watch siren triggers, Sillage activates a dedicated high-priority audio playback session (<code>AVAudioSession</code> playback category with background audio) that overrides the physical Silent/Ring switch, accompanied by a full-screen visual alert and continuous vibration.',
+    'app_faq_4_a2' => 'However, you must ensure your device\'s <strong>media volume is turned up</strong>, allow Notifications in iOS Settings, and keep Sillage running in the background without force-closing it while anchored.',
+    'app_faq_5_q' => 'How do I backup or export my recorded tracks?',
+    'app_faq_5_a1' => 'All navigation data is stored locally on your device in an embedded SQLite database. You can export any recorded track as a standard <code>.gpx</code> file from the Tracks detail view using the native iOS Share Sheet (to save to iCloud Drive / Files, AirDrop, or import into Sillage Web and other charting software).',
+
+    'app_features_title' => 'Overview & Features',
+    'app_features_intro' => 'Engineered by sailors for coastal and offshore passages, Sillage combines official raster charts, continuous GPX track logging, an intelligent anchor watch, a 7-day barograph, and interactive safety checklists in a distraction-free interface—with zero telemetry or tracking.',
+
+    'app_feat_charts_title' => 'Charts & Offline Navigation',
+    'app_feat_charts_1' => '<strong>Official Charts via GeoGarage:</strong> Connect your existing GeoGarage account via secure OAuth to stream or download official hydrographic office raster charts (SHOM, UKHO, NOAA, etc.) for 100% offline use at sea.',
+    'app_feat_charts_2' => '<strong>Interactive Offline Regions:</strong> Select custom chart areas on the map with real-time surface calculation (NM²) and background downloading.',
+    'app_feat_charts_3' => '<strong>Local MBTiles Import:</strong> Import your own <code>.mbtiles</code> chart files directly from the iOS Files app.',
+    'app_feat_charts_4' => '<strong>Camera &amp; Vectors:</strong> Navigate in Free, North Up, or Course Up modes. Includes a visual GPS accuracy halo, a configurable Rhumb Line COG Predictor vector (10 min to 6h with time ticks), and a basic OpenSeaMap seamark layer.',
+
+    'app_feat_hud_title' => 'Telemetry HUD & Chart Tools',
+    'app_feat_hud_1' => '<strong>Customizable Telemetry HUD:</strong> Long-press the top bar to configure wave-damped SOG and COG (4s smoothing), Bearing to Waypoint (BTW), Range (RNG), Cross-Track Error (XTE), and battery level.',
+    'app_feat_hud_2' => '<strong>Two-Point Divider Tool:</strong> Drop two pins on the chart to measure exact Great Circle bearing, reciprocal bearing, and distance.',
+    'app_feat_hud_3' => '<strong>100% Offline Almanac &amp; Variation:</strong> Tap any point to compute local magnetic declination (NOAA WMM-2025 model) and daily solar ephemerides (Nautical Dawn, Sunrise, Sunset, Nautical Dusk via USNO algorithms).',
+    'app_feat_hud_4' => '<strong>Waypoints &amp; Go-To:</strong> Create waypoints via the visual crosshair or DMM coordinates, trigger active Go-To routing, and monitor XTE.',
+
+    'app_feat_gpx_title' => 'Continuous GPX Track Recording',
+    'app_feat_gpx_1' => '<strong>Background Logging:</strong> Record your vessel\'s wake accurately with the screen locked. Tracks are continuously persisted to local SQLite storage to survive background termination.',
+    'app_feat_gpx_2' => '<strong>Statistics &amp; Export:</strong> Review distance (WGS-84), duration, Max/Avg SOG, add logbook notes, and export standard <code>.gpx</code> files.',
+
+    'app_feat_anchor_title' => 'Intelligent Anchor Watch',
+    'app_feat_anchor_1' => '<strong>Drop &amp; Arm Workflow:</strong> Drop the anchor point at the bow, veer chain while watching real-time distance, or manually adjust the anchor position via the bearing/range crosshair before arming.',
+    'app_feat_anchor_2' => '<strong>Multi-Trigger Safety Alerts:</strong> Plots your vessel\'s swing track and triggers a full-screen visual and audible siren if the vessel exceeds the radius, if GPS accuracy degrades, or if the GPS signal is lost—protected by a Slide-to-Disarm lock.',
+
+    'app_feat_baro_title' => '7-Day Barograph & Weather Alarm',
+    'app_feat_baro_1' => '<strong>Hardware Barometer:</strong> Uses the internal pressure sensor with a 2-minute moving average to filter wave noise, plus custom sea-level calibration (-50 to +50 hPa).',
+    'app_feat_baro_2' => '<strong>7-Day History &amp; Drop Alerts:</strong> Scrub through a 7-day rolling pressure chart with 3h trends. Configure alerts for Squalls (-2.0 hPa/1h), Gales (-3.0 hPa/3h), or Storms (-5.0 hPa/3h).',
+
+    'app_feat_checklists_title' => 'Marine Checklists',
+    'app_feat_checklists_1' => '<strong>Ready-to-Use &amp; Custom Templates:</strong> Includes Pre-Departure, Anchoring, MOB, and Heavy Weather checklists, plus custom template creation.',
+    'app_feat_checklists_2' => '<strong>Geotagged Audit Log:</strong> Checking off each step automatically records the exact UTC time and GPS coordinates.',
+
+    'app_feat_notes_title' => 'Notes on Accounts & Battery',
+    'app_feat_notes_1' => '<strong>No Account Required for Core Features:</strong> All instruments, GPX tracking, MBTiles import, anchor watch, barometer, and checklists work without any account. Accessing GeoGarage charts requires an existing third-party GeoGarage subscription (Sillage does not sell subscriptions or charts).',
+    'app_feat_notes_2' => '<strong>Background GPS &amp; Battery:</strong> Continued use of GPS running in the background during Track Recording or Anchor Watch can significantly decrease battery life.',
+
+    'app_privacy_title' => 'Data & Privacy Policy',
+    'app_privacy_intro' => 'Sillage is built on an <strong>on-device, privacy-by-design</strong> architecture:',
+    'app_privacy_1' => '<strong>Zero Analytics or Tracking:</strong> Sillage collects zero analytics, zero crash telemetry via third-party SDKs, and no advertising identifiers (IDFA).',
+    'app_privacy_2' => '<strong>Local Storage Only:</strong> Your GPS tracks, waypoints, anchor watch logs, barometric history, and checklists are stored exclusively on your device. Sillage does not operate backend tracking servers or collect personal telemetry.',
+    'app_privacy_3' => '<strong>Location &amp; Sensor Data:</strong> GPS coordinates and hardware sensor data (barometer, compass) are processed locally in real time strictly for navigation display, track recording, weather alerts, and anchor watch evaluation.',
+    'app_privacy_4' => '<strong>Third-Party Chart Providers:</strong> When fetching online tiles (OpenSeaMap or GeoGarage), standard HTTPS tile requests are made directly to those providers. GeoGarage OAuth tokens are stored exclusively inside the encrypted iOS Keychain.',
+
+    'app_warning_title' => 'Maritime Navigation Warning',
+    'app_warning_text' => '<strong>WARNING:</strong> Sillage is an electronic navigational aid designed for situational awareness only. It must not be used as the primary means of navigation. This application does not replace official government charts, official notices to mariners, or prudent seamanship. The captain of the vessel assumes all responsibility and liability for the safety of the ship and its crew. Never rely on a single source of information and always maintain a proper visual lookout.'
 ];

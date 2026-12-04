@@ -1,6 +1,9 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    
+
+    # Permanent redirect from legacy /gpx path to root (preserving path & query string)
+    RewriteRule ^gpx(?:/(.*))?$ /$1 [R=301,L,QSA]
+
     # If the requested file or folder exists (e.g., css, js, images), serve it directly
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteCond %{REQUEST_FILENAME} !-d

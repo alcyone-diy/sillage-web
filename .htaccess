@@ -1,6 +1,9 @@
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    
+
+    # Permanent redirect from legacy /gpx path to root (preserving path & query string)
+    RewriteRule ^gpx(?:/(.*))?$ /$1 [R=301,L,QSA]
+
     # Redirect the root to the public folder
     RewriteRule ^$ public/ [L]
     

@@ -28,14 +28,18 @@
             <!-- Left: Logo & Primary Nav -->
             <div class="nav-left d-flex align-items-center">
                 <a href="?route=home" class="logo">⛵ <?= __('site_title') ?></a>
-                <?php if (isset($_SESSION['user_id'])): ?>
-                    <div class="nav-main-links d-flex">
+                <div class="nav-main-links d-flex">
+                    <?php if (isset($_SESSION['user_id'])): ?>
                         <a href="?route=dashboard" class="nav-link">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="show-on-mobile" style="display:none; margin-right: 0.2rem;"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
                             <span class="hide-on-mobile"><?= __('dashboard') ?></span>
                         </a>
-                    </div>
-                <?php endif; ?>
+                    <?php endif; ?>
+                    <a href="?route=app" class="nav-link">
+                        <span class="hide-on-mobile"><?= __('nav_ios_app') ?></span>
+                        <span class="show-on-mobile" style="display:none;">iOS</span>
+                    </a>
+                </div>
             </div>
 
             <!-- Right: Actions & User Profile -->
@@ -109,7 +113,9 @@
     <footer class="footer">
         <p>
             &copy; <?= date('Y') ?> <?= __('site_title') ?>. 
-            <a href="?route=about" style="color: inherit; text-decoration: underline; margin-left: 0.5rem;"><?= __('about') ?></a>
+            <a href="?route=app" style="color: inherit; text-decoration: underline; margin-left: 0.5rem;"><?= __('nav_ios_app') ?></a>
+            &middot;
+            <a href="?route=about" style="color: inherit; text-decoration: underline; margin-left: 0.25rem;"><?= __('about') ?></a>
         </p>
     </footer>
 

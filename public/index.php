@@ -38,6 +38,17 @@ function __(string $key): string {
 $route = isset($_GET['route']) ? rtrim($_GET['route'], '/') : '';
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
+// Fallback permanent redirect from legacy /gpx path to root (preserving path & query params)
+if ($route === 'gpx' || strpos($route, 'gpx/') === 0) {
+    $newPath = '/' . ltrim(substr($route, 3), '/');
+    $queryParams = $_GET;
+    unset($queryParams['route']);
+    $queryString = http_build_query($queryParams);
+    $target = $newPath . ($queryString !== '' ? '?' . $queryString : '');
+    header('Location: ' . $target, true, 301);
+    exit;
+}
+
 // Basic router
 if ($route === '' || $route === 'home') {
     require SRC_PATH . '/Views/home.php';
@@ -225,6 +236,8 @@ if ($route === '' || $route === 'home') {
     exit;
 } elseif ($route === 'about') {
     require SRC_PATH . '/Views/about.php';
+} elseif ($route === 'app') {
+    require SRC_PATH . '/Views/app.php';
 } else {
     http_response_code(404);
     require SRC_PATH . '/Views/404.php';

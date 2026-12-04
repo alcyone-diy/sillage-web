@@ -177,5 +177,86 @@ return [
     'error_404' => 'Erreur 404',
     'page_not_found' => 'Page introuvable',
     'page_not_found_desc' => 'Désolé, la page que vous recherchez n\'existe pas ou a été déplacée.',
-    'back_to_home' => 'Retour à l\'accueil'
+    'back_to_home' => 'Retour à l\'accueil',
+
+    // iOS App & Support Page (/app)
+    'nav_ios_app' => 'App iOS',
+    'app_page_title' => 'Application iOS & Support',
+    'app_hero_title' => 'Sillage pour iPhone',
+    'app_hero_subtitle' => 'Traceur marin et suite d\'instruments de navigation hors ligne pour iPhone.',
+    'app_badge_offline' => '100 % Hors ligne',
+    'app_badge_privacy' => 'Zéro pistage',
+    'app_nav_features' => 'Fonctionnalités',
+    'app_nav_faq' => 'FAQ',
+    'app_nav_support' => 'Support',
+    'app_nav_privacy' => 'Confidentialité',
+
+    'app_contact_title' => 'Contact & Assistance',
+    'app_contact_intro' => 'Besoin d\'aide ou d\'informations complémentaires ? Contactez-nous.',
+    'app_contact_email_title' => 'Support par email',
+    'app_contact_email_desc' => 'Pour toute question générale, aide ou retour d\'expérience. Merci de préciser votre version d\'iOS et votre modèle d\'iPhone.',
+    'app_contact_github_title' => 'Signalement de bugs & Open Source',
+    'app_contact_github_desc' => 'Sillage est distribué sous licence MIT. Vous pouvez signaler un problème technique ou proposer des fonctionnalités sur GitHub.',
+    'app_contact_github_btn' => 'Ouvrir une issue sur GitHub',
+
+    'app_faq_title' => 'FAQ & Dépannage',
+    'app_faq_1_q' => 'Pourquoi l\'enregistrement de trace ou l\'alarme de mouillage s\'est-il arrêté en arrière-plan ?',
+    'app_faq_1_a1' => 'Pour calculer des positions GPS en continu lorsque l\'écran est verrouillé, iOS exige que le Service de localisation soit réglé sur <strong>« Lorsque l\'app est active »</strong> ou <strong>« Toujours »</strong> avec <strong>« Position exacte » activée</strong> dans <code>Réglages &gt; Confidentialité et sécurité &gt; Service de localisation &gt; Sillage</code>.',
+    'app_faq_1_a2' => 'Lorsqu\'un enregistrement de trace ou une veille au mouillage est actif, Sillage maintient une session de localisation en arrière-plan (indiquée par la pastille bleue dans la barre d\'état iOS). Ne forcez pas la fermeture (balayage vers le haut) de l\'application tant qu\'une session est en cours.',
+    'app_faq_2_q' => 'Pourquoi le barographe 7 jours n\'affiche-t-il pas de données de pression ?',
+    'app_faq_2_a1' => 'Sillage lit le baromètre matériel interne de l\'iPhone via CoreMotion, ce qui nécessite l\'autorisation <strong>« Mouvements et forme »</strong> dans <code>Réglages &gt; Confidentialité et sécurité &gt; Mouvements et forme &gt; Sillage</code> (ainsi que le réglage global <code>Suivi forme</code> activé).',
+    'app_faq_2_a2' => 'Notez qu\'iOS ne conserve pas d\'historique barométrique avant le lancement de l\'application : la courbe de pression sur 7 jours et les tendances sur 3 heures se construisent progressivement pendant que Sillage fonctionne au premier plan ou se met à jour en arrière-plan.',
+    'app_faq_3_q' => 'Comment accéder aux cartes hydrographiques officielles (GeoGarage) ou importer des MBTiles ?',
+    'app_faq_3_a1' => 'Sillage ne vend aucun abonnement de cartes ni achat intégré. Tous les instruments de navigation, l\'enregistrement GPX, la veille au mouillage, le baromètre et les checklists fonctionnent sans compte.',
+    'app_faq_3_a2' => 'Pour utiliser les cartes raster officielles (SHOM, UKHO, NOAA, etc.), connectez un compte tiers GeoGarage existant via OAuth sécurisé dans <strong>Réglages &gt; Préférences de carte</strong> pour les consulter en ligne ou télécharger des zones hors ligne. Vous pouvez aussi importer vos propres fichiers <code>.mbtiles</code> directement depuis l\'app Fichiers d\'iOS.',
+    'app_faq_4_q' => 'L\'alarme de mouillage sonnera-t-elle si mon iPhone est en mode Silencieux ?',
+    'app_faq_4_a1' => 'Oui. Lorsque la sirène de mouillage se déclenche, Sillage active une session audio prioritaire (<code>AVAudioSession</code> catégorie playback avec audio en arrière-plan) qui outrepasse le bouton Silencieux/Sonnerie, accompagnée d\'une alerte visuelle plein écran et de vibrations continues.',
+    'app_faq_4_a2' => 'Assurez-vous toutefois que le <strong>volume multimédia est suffisamment élevé</strong>, autorisez les Notifications dans les réglages iOS et laissez Sillage ouvert en arrière-plan sans le fermer de force au mouillage.',
+    'app_faq_5_q' => 'Comment sauvegarder ou exporter mes traces enregistrées ?',
+    'app_faq_5_a1' => 'Toutes vos données de navigation sont stockées localement sur votre appareil dans une base SQLite embarquée. Vous pouvez exporter n\'importe quelle trace au format standard <code>.gpx</code> depuis la vue détail via la feuille de partage iOS (iCloud Drive / Fichiers, AirDrop, ou import vers Sillage Web et d\'autres logiciels de cartographie).',
+
+    'app_features_title' => 'Présentation & Fonctionnalités',
+    'app_features_intro' => 'Conçu par des marins pour la navigation côtière et hauturière, Sillage réunit cartes raster officielles, enregistrement GPX continu, veille au mouillage intelligente, barographe 7 jours et checklists de sécurité interactives dans une interface épurée — sans aucune télémétrie ni pistage.',
+
+    'app_feat_charts_title' => 'Cartes & Navigation hors ligne',
+    'app_feat_charts_1' => '<strong>Cartes officielles via GeoGarage :</strong> Connectez votre compte GeoGarage via OAuth sécurisé pour afficher ou télécharger des cartes raster officielles (SHOM, UKHO, NOAA, etc.) utilisables 100 % hors ligne en mer.',
+    'app_feat_charts_2' => '<strong>Zones hors ligne interactives :</strong> Sélectionnez vos zones de cartes sur mesure avec calcul de surface en temps réel (NM²) et téléchargement en arrière-plan.',
+    'app_feat_charts_3' => '<strong>Import MBTiles local :</strong> Importez directement vos propres fichiers de cartes <code>.mbtiles</code> depuis l\'app Fichiers d\'iOS.',
+    'app_feat_charts_4' => '<strong>Caméra & Vecteurs :</strong> Naviguez en mode Libre, Nord en haut ou Cap en haut. Inclut un halo de précision GPS, un vecteur prédictif loxodromique COG réglable (10 min à 6 h avec repères temporels) et une couche OpenSeaMap.',
+
+    'app_feat_hud_title' => 'HUD Télémétrie & Outils de carte',
+    'app_feat_hud_1' => '<strong>HUD personnalisable :</strong> Appui long sur la barre supérieure pour configurer SOG et COG amortis sur la houle (lissage 4 s), relèvement vers le waypoint (BTW), distance (RNG), écart de route (XTE) et niveau de batterie.',
+    'app_feat_hud_2' => '<strong>Compas pointe sèche (2 points) :</strong> Posez deux repères sur la carte pour mesurer le relèvement orthodromique exact, le relèvement inverse et la distance.',
+    'app_feat_hud_3' => '<strong>Éphémérides & Déclinaison 100 % hors ligne :</strong> Touchez n\'importe quel point pour calculer la déclinaison magnétique locale (modèle NOAA WMM-2025) et les éphémérides solaires (aube nautique, lever, coucher, crépuscule nautique via algorithmes USNO).',
+    'app_feat_hud_4' => '<strong>Waypoints & Go-To :</strong> Créez des waypoints via le réticule visuel ou en coordonnées DMM, activez un routage Go-To et surveillez le XTE.',
+
+    'app_feat_gpx_title' => 'Enregistrement de trace GPX continu',
+    'app_feat_gpx_1' => '<strong>Enregistrement en arrière-plan :</strong> Enregistrez fidèlement votre sillage écran verrouillé. Les traces sont persistées en continu en SQLite local pour résister aux arrêts système.',
+    'app_feat_gpx_2' => '<strong>Statistiques & Export :</strong> Consultez distance (WGS-84), durée, SOG max/moyenne, ajoutez des notes de livre de bord et exportez au format standard <code>.gpx</code>.',
+
+    'app_feat_anchor_title' => 'Veille au mouillage intelligente',
+    'app_feat_anchor_1' => '<strong>Mouillage & Armement :</strong> Marquez le point de mouillage à l\'étrave, filez la chaîne en suivant la distance en temps réel, ou ajustez manuellement la position de l\'ancre via le réticule relèvement/distance avant d\'armer.',
+    'app_feat_anchor_2' => '<strong>Alertes multi-déclencheurs :</strong> Trace l\'évitage du bateau et déclenche une sirène visuelle et sonore plein écran en cas de sortie de rayon, dégradation de précision GPS ou perte de signal — protégé par un verrou Glisser pour désarmer.',
+
+    'app_feat_baro_title' => 'Barographe 7 jours & Alarme météo',
+    'app_feat_baro_1' => '<strong>Baromètre matériel :</strong> Utilise le capteur de pression interne avec moyenne glissante sur 2 minutes pour filtrer le mouvement des vagues, plus étalonnage niveau de la mer (-50 à +50 hPa).',
+    'app_feat_baro_2' => '<strong>Historique 7 jours & Alertes de chute :</strong> Parcourez la courbe de pression sur 7 jours avec tendances sur 3 h. Configurez des alertes Grain (-2,0 hPa/1 h), Coup de vent (-3,0 hPa/3 h) ou Tempête (-5,0 hPa/3 h).',
+
+    'app_feat_checklists_title' => 'Checklists marines',
+    'app_feat_checklists_1' => '<strong>Modèles prêts à l\'emploi & personnalisés :</strong> Inclut Départ, Mouillage, Homme à la mer (MOB) et Gros temps, ainsi que la création de modèles personnalisés.',
+    'app_feat_checklists_2' => '<strong>Journal horodaté et géolocalisé :</strong> Cocher chaque étape enregistre automatiquement l\'heure UTC exacte et les coordonnées GPS.',
+
+    'app_feat_notes_title' => 'Comptes & Batterie',
+    'app_feat_notes_1' => '<strong>Aucun compte requis pour les fonctions cœur :</strong> Tous les instruments, traces GPX, import MBTiles, veille au mouillage, baromètre et checklists fonctionnent sans compte. L\'accès aux cartes GeoGarage nécessite un abonnement tiers GeoGarage existant.',
+    'app_feat_notes_2' => '<strong>GPS en arrière-plan & Batterie :</strong> L\'utilisation continue du GPS en arrière-plan pendant l\'enregistrement de trace ou la veille au mouillage peut réduire significativement l\'autonomie de la batterie.',
+
+    'app_privacy_title' => 'Données & Politique de confidentialité',
+    'app_privacy_intro' => 'Sillage repose sur une architecture <strong>locale et respectueuse de la vie privée dès la conception</strong> :',
+    'app_privacy_1' => '<strong>Zéro analytique ni pistage :</strong> Sillage ne collecte aucune statistique d\'usage, aucune télémétrie de crash via des SDK tiers, et aucun identifiant publicitaire (IDFA).',
+    'app_privacy_2' => '<strong>Stockage local uniquement :</strong> Vos traces GPS, waypoints, journaux de mouillage, historique barométrique et checklists sont stockés exclusivement sur votre appareil. Sillage n\'exploite aucun serveur de pistage.',
+    'app_privacy_3' => '<strong>Localisation & Capteurs :</strong> Les coordonnées GPS et capteurs matériels (baromètre, compas) sont traités localement en temps réel uniquement pour l\'affichage, l\'enregistrement de trace, les alertes météo et la veille au mouillage.',
+    'app_privacy_4' => '<strong>Fournisseurs de cartes tiers :</strong> Lors du chargement de tuiles en ligne (OpenSeaMap ou GeoGarage), les requêtes HTTPS sont effectuées directement vers ces fournisseurs. Les jetons OAuth GeoGarage sont stockés exclusivement dans le trousseau chiffré iOS (Keychain).',
+
+    'app_warning_title' => 'Avertissement de navigation maritime',
+    'app_warning_text' => '<strong>AVERTISSEMENT :</strong> Sillage est une aide électronique à la navigation destinée uniquement à l\'appréciation de la situation. Elle ne doit pas être utilisée comme moyen principal de navigation. Cette application ne remplace ni les cartes marines officielles, ni les avis aux navigateurs, ni le sens marin. Le chef de bord assume l\'entière responsabilité de la sécurité du navire et de son équipage. Ne vous fiez jamais à une source d\'information unique et maintenez toujours une veille visuelle appropriée.'
 ];
