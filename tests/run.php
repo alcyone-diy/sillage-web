@@ -1,0 +1,367 @@
+<?php
+/**
+ * Zero-dependency CLI test suite for Sillage Web.
+ * Usage: php tests/run.php
+ *
+ * Uses an isolated temporary SQLite database and GPX directory; never touches db/journal.sqlite.
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only.');
+}
+
+error_reporting(E_ALL);
+set_error_handler(function (int $errno, string $errstr, string $errfile, int $errline): bool {
+    throw new ErrorException($errstr, 0, $errno, $errfile, $errline);
+});
+
+$tmpDir = sys_get_temp_dir() . '/sillage_tests_' . uniqid('', true);
+mkdir($tmpDir, 0755, true);
+
+register_shutdown_function(function () use ($tmpDir): void {
+    if (!is_dir($tmpDir)) {
+        return;
+    }
+    $it = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($tmpDir, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($it as $item) {
+        if ($item->isDir()) {
+            @rmdir($item->getPathname());
+        } else {
+            @unlink($item->getPathname());
+        }
+    }
+    @rmdir($tmpDir);
+});
+
+define('BASE_PATH', dirname(__DIR__));
+define('SRC_PATH', BASE_PATH . '/src');
+define('PUBLIC_PATH', BASE_PATH . '/public');
+define('DATA_PATH', $tmpDir . '/data');
+define('GPX_PATH', DATA_PATH . '/trips');
+define('DB_PATH', $tmpDir . '/test.sqlite');
+define('SCHEMA_PATH', BASE_PATH . '/db/schema.sql');
+define('MIGRATIONS_PATH', BASE_PATH . '/db/migrations');
+define('STATS_CALC_INTERVAL', 300);
+define('MAP_POINT_INTERVAL', 60);
+define('TURNSTILE_SITE_KEY', '');
+define('TURNSTILE_SECRET_KEY', '');
+
+spl_autoload_register(function (string $class): void {
+    $prefix = 'App\\';
+    if (!str_starts_with($class, $prefix)) {
+        return;
+    }
+    $file = SRC_PATH . '/' . str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
+    if (file_exists($file)) {
+        require $file;
+    }
+});
+
+function __(string $key): string {
+    return \App\Utils\Translator::get($key);
+}
+
+$passed = 0;
+$failed = 0;
+$skipped = 0;
+
+function assertTrue(bool $condition, string $message): void {
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+function assertSame(mixed $expected, mixed $actual, string $message): void {
+    if ($expected !== $actual) {
+        throw new RuntimeException(
+            $message . ' (expected ' . var_export($expected, true) . ', got ' . var_export($actual, true) . ')'
+        );
+    }
+}
+
+function test(string $name, callable $fn): void {
+    global $passed, $failed;
+    try {
+        $fn();
+        $passed++;
+        echo "  [PASS] {$name}\n";
+    } catch (\Throwable $e) {
+        $failed++;
+        echo "  [FAIL] {$name}: {$e->getMessage()} ({$e->getFile()}:{$e->getLine()})\n";
+    }
+}
+
+function skipTest(string $name, string $reason): void {
+    global $skipped;
+    $skipped++;
+    echo "  [SKIP] {$name} ({$reason})\n";
+}
+
+echo "Running Sillage Web test suite...\n\n";
+
+// Bootstrap DB & Translator
+\App\Utils\Database::initIfNeeded();
+\App\Utils\Translator::init();
+$_SESSION = [];
+
+$pdo = \App\Utils\Database::getConnection();
+$pdo->exec("INSERT INTO users (username, email, password_hash) VALUES ('Éric', 'eric@example.com', 'h1')");
+$ericId = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO users (username, email, password_hash) VALUES ('élise', 'elise@example.com', 'h2')");
+$eliseId = (int)$pdo->lastInsertId();
+$pdo->exec("INSERT INTO users (username, email, password_hash) VALUES ('charlie', 'charlie@example.com', 'h3')");
+$charlieId = (int)$pdo->lastInsertId();
+
+// --- 1. Database & Migrations ---
+test('Database init & migrations are idempotent', function () use ($pdo): void {
+    \App\Utils\Database::initIfNeeded();
+    $migs = $pdo->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);
+    assertTrue(in_array('001_add_boats.sql', $migs, true), '001_add_boats.sql missing');
+    assertTrue(in_array('002_add_boat_coowners.sql', $migs, true), '002_add_boat_coowners.sql missing');
+});
+
+// --- 2. Core: Router, Auth, Csrf ---
+test('Router dispatches GET/POST/HEAD and supports middleware short-circuiting', function (): void {
+    $router = new \App\Core\Router();
+    $hits = [];
+    $router->addMiddleware(fn(string $path, string $method): bool => $path !== 'blocked');
+    $router->get('ping', function () use (&$hits): void { $hits[] = 'get:ping'; });
+    $router->post('ping', function () use (&$hits): void { $hits[] = 'post:ping'; });
+    $router->get('blocked', function () use (&$hits): void { $hits[] = 'blocked'; });
+
+    $router->dispatch('ping', 'GET');
+    $router->dispatch('ping', 'HEAD');
+    $router->dispatch('ping', 'POST');
+    $router->dispatch('blocked', 'GET');
+
+    assertSame(['get:ping', 'get:ping', 'post:ping'], $hits, 'Router dispatch sequence mismatch');
+});
+
+test('Auth URL & redirect sanitizers block unsafe inputs', function (): void {
+    assertSame('?route=dashboard', \App\Core\Auth::sanitizeLocalRedirect('https://evil.com/phish'), 'External redirect not blocked');
+    assertSame('?route=dashboard', \App\Core\Auth::sanitizeLocalRedirect('//evil.com'), 'Protocol-relative redirect not blocked');
+    assertSame('?route=trip&id=4', \App\Core\Auth::sanitizeLocalRedirect('?route=trip&id=4'), 'Local query redirect rejected');
+    assertSame('/about', \App\Core\Auth::sanitizeLocalRedirect('/about'), 'Local path redirect rejected');
+
+    assertSame(null, \App\Core\Auth::sanitizeExternalUrl('javascript:alert(1)'), 'javascript: URL not blocked');
+    assertSame(null, \App\Core\Auth::sanitizeExternalUrl('ftp://example.com'), 'Non-http URL not blocked');
+    assertSame('https://example.com/photos', \App\Core\Auth::sanitizeExternalUrl('https://example.com/photos'), 'Valid https URL rejected');
+
+    assertTrue(\App\Core\Auth::isAllowedOAuthRedirectUri('sillage://auth/callback'), 'sillage:// scheme should be allowed');
+    assertTrue(!\App\Core\Auth::isAllowedOAuthRedirectUri('https://evil.com/steal'), 'https:// OAuth redirect must be rejected');
+});
+
+test('Csrf generates, verifies, and renders hidden input field', function (): void {
+    $token = \App\Core\Csrf::token();
+    assertTrue(strlen($token) === 64, 'CSRF token should be 64 hex chars');
+    assertTrue(\App\Core\Csrf::verify($token), 'Valid CSRF token rejected');
+    assertTrue(!\App\Core\Csrf::verify('invalid'), 'Invalid CSRF token accepted');
+    assertTrue(str_contains(\App\Core\Csrf::field(), 'name="_csrf"'), 'CSRF hidden input missing');
+});
+
+// --- 3. Boats, Co-owners & Trips ---
+test('Boat creation normalizes comma decimals and year bounds', function () use ($ericId): void {
+    $boat = \App\Models\Boat::create($ericId, [
+        'name' => 'Étoile',
+        'boat_type' => 'sailboat',
+        'builder' => 'Pogo',
+        'model' => '30',
+        'year' => '9999',
+        'length_m' => '9,14',
+        'draft_m' => '1,95',
+    ]);
+    assertTrue($boat !== null, 'Boat creation failed');
+    assertSame(null, $boat->year, 'Out-of-range year should become null');
+    assertSame(9.14, $boat->length_m, 'Comma decimal length_m mismatch');
+    assertSame(1.95, $boat->draft_m, 'Comma decimal draft_m mismatch');
+    $boat->delete();
+});
+
+test('Boats, co-owners, UTF-8 trip linking, JOIN resolution, and history preservation', function () use ($ericId, $eliseId, $charlieId, $pdo): void {
+    // Pre-existing unlinked trips with accented names + a borrowed boat trip
+    $old1 = \App\Models\Trip::create($ericId, 'Old 1', '2025-07-01', '2025-07-02', 'étoile', null, 'private', true, null);
+    $old2 = \App\Models\Trip::create($ericId, 'Old 2', '2025-08-01', '2025-08-01', '  ÉTOILE  ', null, 'private', false, null);
+    $borrowed = \App\Models\Trip::create($ericId, 'Borrowed', '2025-09-01', '2025-09-03', 'Dufour 360', null, 'private', true, null);
+
+    $boat = \App\Models\Boat::create($ericId, ['name' => 'Étoile', 'boat_type' => 'sailboat', 'year' => '2018']);
+    assertSame(2, \App\Models\Trip::countUnlinkedByBoatName($ericId, $boat->name), 'UTF-8 unlinked count mismatch');
+    assertSame(2, \App\Models\Trip::linkUnlinkedByBoatName($ericId, $boat->id, $boat->name), 'UTF-8 link count mismatch');
+    assertSame(null, \App\Models\Trip::findById($borrowed->id)->boat_id, 'Borrowed trip must stay unlinked');
+
+    // Filtered dashboard stats
+    $globalStats = \App\Models\Trip::getUserStats($ericId);
+    $boatStats = \App\Models\Trip::getUserStats($ericId, $boat->id);
+    assertSame(3, $globalStats['total_trips'], 'Global trips count mismatch');
+    assertSame(2, $boatStats['total_trips'], 'Filtered boat trips count mismatch');
+    assertSame(1, $boatStats['skipper_trips'], 'Filtered skipper count mismatch');
+    assertSame(1, $boatStats['crew_trips'], 'Filtered crew count mismatch');
+
+    // Co-owner permissions & privacy
+    assertTrue(!$boat->addCoowner($ericId), 'Owner cannot be added as co-owner');
+    assertTrue($boat->addCoowner($eliseId), 'Adding co-owner failed');
+    assertTrue(!$boat->addCoowner($eliseId), 'Duplicate co-owner should fail');
+    assertTrue($boat->hasAccess($eliseId) && !$boat->isOwner($eliseId), 'Co-owner access check failed');
+    assertTrue(!$boat->hasAccess($charlieId), 'Non-member should not have access');
+    $coowners = $boat->getCoowners();
+    assertSame(1, count($coowners), 'Co-owners count mismatch');
+    assertTrue(!array_key_exists('email', $coowners[0]), 'Co-owner email should not be exposed');
+
+    $eliseTrip = \App\Models\Trip::create($eliseId, 'Elise Nav', '2026-05-01', '2026-05-02', $boat->name, null, 'private', true, $boat->id);
+    assertSame(2, count(\App\Models\Trip::findByBoatId($boat->id, $ericId)), 'Owner trip isolation failed');
+    assertSame(1, count(\App\Models\Trip::findByBoatId($boat->id, $eliseId)), 'Co-owner trip isolation failed');
+
+    // Rename syncs trips.boat_name AND JOIN resolves boats.name
+    $boat->updateFromArray(['name' => 'Étoile II', 'boat_type' => 'sailboat', 'year' => '2018']);
+    assertSame('Étoile II', $pdo->query('SELECT boat_name FROM trips WHERE id = ' . $old1->id)->fetchColumn(), 'trips.boat_name sync failed');
+    assertSame('Étoile II', \App\Models\Trip::findById($eliseTrip->id)->boat_name, 'Co-owner trip name not updated');
+    assertSame('Dufour 360', \App\Models\Trip::findById($borrowed->id)->boat_name, 'Borrowed trip should be untouched');
+
+    // Removing co-owner preserves boat_name and unlinks trip
+    $boat->removeCoowner($eliseId);
+    $eliseAfter = \App\Models\Trip::findById($eliseTrip->id);
+    assertSame(null, $eliseAfter->boat_id, 'Removed co-owner trip should be unlinked');
+    assertSame('Étoile II', $eliseAfter->boat_name, 'Removed co-owner trip should preserve boat_name');
+
+    // Deleting boat preserves boat_name on owner trips
+    $boat->delete();
+    $old1After = \App\Models\Trip::findById($old1->id);
+    assertSame(null, $old1After->boat_id, 'Deleted boat trip should be unlinked');
+    assertSame('Étoile II', $old1After->boat_name, 'Deleted boat trip should preserve boat_name');
+});
+
+// --- 4. GpxTrackService ---
+test('GpxTrackService cleans invalid uploads and recalculates dates on delete', function () use ($ericId, $tmpDir): void {
+    $trip = \App\Models\Trip::create($ericId, 'GPX Test', null, null, 'Alcyone', null, 'private', true, null);
+
+    $emptyFile = $tmpDir . '/empty.gpx';
+    file_put_contents($emptyFile, '   ');
+    $res = \App\Services\GpxTrackService::attachUploadedFile($trip, $emptyFile, 'empty.gpx');
+    assertSame('invalid_gpx', $res['status'], 'Empty file should be rejected');
+    assertTrue(!is_dir(GPX_PATH . '/' . $ericId . '/' . $trip->id), 'Empty dir should be cleaned');
+
+    $tripDir = GPX_PATH . '/' . $ericId . '/' . $trip->id;
+    mkdir($tripDir, 0755, true);
+    $s1 = \App\Models\TripStep::create($trip->id, 'Day 1', 0);
+    $s2 = \App\Models\TripStep::create($trip->id, 'Day 5', 1);
+    file_put_contents($tripDir . '/a.gpx', 'g1');
+    file_put_contents($tripDir . '/track_' . $s1->id . '.json', '{}');
+    file_put_contents($tripDir . '/b.gpx', 'g2');
+    file_put_contents($tripDir . '/track_' . $s2->id . '.json', '{}');
+
+    \App\Models\GpxTrack::create($s1->id, $ericId . '/' . $trip->id . '/a.gpx', [
+        'file_hash' => 'hash_a', 'track_uuid' => null,
+        'start_time' => '2026-07-01 10:00:00', 'end_time' => '2026-07-01 15:00:00',
+        'distance_meters' => 10000, 'duration_seconds' => 18000, 'avg_speed_knots' => 5.0, 'max_speed_knots' => 7.0,
+    ]);
+    \App\Models\GpxTrack::create($s2->id, $ericId . '/' . $trip->id . '/b.gpx', [
+        'file_hash' => 'hash_b', 'track_uuid' => null,
+        'start_time' => '2026-07-05 09:00:00', 'end_time' => '2026-07-05 14:00:00',
+        'distance_meters' => 12000, 'duration_seconds' => 18000, 'avg_speed_knots' => 5.5, 'max_speed_knots' => 8.0,
+    ]);
+
+    \App\Services\GpxTrackService::recalculateTripDates($trip);
+    $trip = \App\Models\Trip::findById($trip->id);
+    assertSame('2026-07-01', $trip->start_date, 'Start date after 2 tracks mismatch');
+    assertSame('2026-07-05', $trip->end_date, 'End date after 2 tracks mismatch');
+
+    \App\Services\GpxTrackService::deleteStep($trip, $s2->id);
+    $trip = \App\Models\Trip::findById($trip->id);
+    assertSame('2026-07-01', $trip->end_date, 'End date should shrink after deleting step 2');
+
+    \App\Services\GpxTrackService::deleteStep($trip, $s1->id);
+    $trip = \App\Models\Trip::findById($trip->id);
+    assertSame(null, $trip->start_date, 'Start date should reset to null');
+    assertSame(null, $trip->end_date, 'End date should reset to null');
+    assertTrue(!is_dir($tripDir), 'Trip directory should be removed when empty');
+});
+
+if (function_exists('simplexml_load_string')) {
+    test('GpxParser parses valid GPX and ignores corrupted XML/timestamps safely', function () use ($tmpDir): void {
+        $badXml = $tmpDir . '/bad.gpx';
+        file_put_contents($badXml, '<gpx><broken');
+        assertSame(null, \App\Utils\GpxParser::parse($badXml), 'Malformed XML should return null');
+
+        $validGpx = $tmpDir . '/ok.gpx';
+        file_put_contents($validGpx, '<?xml version="1.0"?><gpx><trk><trkseg>'
+            . '<trkpt lat="46.15" lon="-1.15"><time>2026-07-01T10:00:00Z</time></trkpt>'
+            . '<trkpt lat="46.16" lon="-1.16"><time>NOT_A_DATE</time></trkpt>'
+            . '<trkpt lat="46.17" lon="-1.17"><time>2026-07-01T10:10:00Z</time></trkpt>'
+            . '</trkseg></trk></gpx>');
+        $parsed = \App\Utils\GpxParser::parse($validGpx);
+        assertTrue($parsed !== null && $parsed['distance_meters'] > 0, 'Valid GPX should parse cleanly');
+    });
+} else {
+    skipTest('GpxParser XML parsing', 'php-xml / simplexml not installed in this CLI environment');
+}
+
+// --- 5. View rendering in isolated scopes (FR & EN) ---
+test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', function () use ($ericId, $eliseId): void {
+    $boat = \App\Models\Boat::create($ericId, ['name' => 'Alcyone', 'boat_type' => 'sailboat']);
+    $boat->addCoowner($eliseId);
+    $trip = \App\Models\Trip::create($ericId, 'Croisière', '2026-07-01', '2026-07-02', $boat->name, 'Top', 'private', true, $boat->id);
+
+    $render = function (string $viewFile, array $vars): string {
+        extract($vars, EXTR_SKIP);
+        ob_start();
+        require SRC_PATH . '/Views/' . $viewFile;
+        return (string)ob_get_clean();
+    };
+
+    $_SESSION['user_id'] = $ericId;
+    $_SESSION['username'] = 'Éric';
+
+    foreach (['fr', 'en'] as $lang) {
+        $_SESSION['lang'] = $lang;
+        \App\Utils\Translator::init();
+
+        // Create boat view (strictly without $boat defined!)
+        $createBoatHtml = $render('boat_form.php', ['isBoatOwner' => true]);
+        assertTrue(str_contains($createBoatHtml, 'name="_csrf"'), "boat_form create missing CSRF ($lang)");
+
+        // Edit boat view
+        $editBoatHtml = $render('boat_form.php', ['boat' => $boat, 'isBoatOwner' => true]);
+        assertTrue(str_contains($editBoatHtml, 'Alcyone'), "boat_form edit missing boat name ($lang)");
+
+        // Boat detail view (UTF-8 initials Éric & élise -> É)
+        $boatViewHtml = $render('boat_view.php', [
+            'boat' => $boat,
+            'isBoatOwner' => true,
+            'boatOwner' => $boat->getOwner(),
+            'coowners' => $boat->getCoowners(),
+            'stats' => $boat->getStats($ericId),
+            'trips' => \App\Models\Trip::findByBoatId($boat->id, $ericId),
+            'unlinkedMatchingTripsCount' => 0,
+        ]);
+        assertSame(2, substr_count($boatViewHtml, '>É</div>'), "UTF-8 avatar initials broken ($lang)");
+
+        // Dashboard + Trip form + Trip view
+        $dashHtml = $render('dashboard.php', [
+            'trips' => \App\Models\Trip::findAllByUser($ericId),
+            'stats' => \App\Models\Trip::getUserStats($ericId),
+            'userBoats' => \App\Models\Boat::findAllByUser($ericId),
+            'selectedBoat' => null,
+        ]);
+        assertTrue(str_contains($dashHtml, 'Croisière'), "dashboard missing trip ($lang)");
+
+        $tripFormHtml = $render('trip_form.php', [
+            'userBoats' => \App\Models\Boat::findAllByUser($ericId),
+            'previousBoatNames' => [],
+        ]);
+        assertTrue(str_contains($tripFormHtml, 'name="_csrf"'), "trip_form missing CSRF ($lang)");
+
+        $tripViewHtml = $render('trip_view.php', [
+            'trip' => $trip,
+            'links' => [],
+            'tracksData' => [],
+            'linkedBoat' => $boat,
+        ]);
+        assertTrue(str_contains($tripViewHtml, 'Alcyone'), "trip_view missing linked boat ($lang)");
+    }
+});
+
+echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
+exit($failed > 0 ? 1 : 0);
