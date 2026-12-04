@@ -41,3 +41,8 @@ if (empty($applied)) {
 } else {
     echo "\n[OK] Applied " . count($applied) . " migration(s) successfully.\n";
 }
+
+$hashedCount = \App\Models\ApiToken::hashAllLegacyTokens();
+if ($hashedCount > 0) {
+    echo "[OK] Hashed {$hashedCount} legacy plaintext API token(s) to SHA-256.\n";
+}

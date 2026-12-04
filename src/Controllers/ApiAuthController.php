@@ -3,7 +3,6 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Models\ApiToken;
-use App\Utils\Database;
 
 class ApiAuthController {
     
@@ -37,19 +36,10 @@ class ApiAuthController {
         }
 
         $userId = Auth::requireUser();
-        
-        // 2. We are logged in. Check if this device already has a token
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare("SELECT token FROM api_tokens WHERE user_id = ? AND device_name = ?");
-        $stmt->execute([$userId, $deviceName]);
-        $existingToken = $stmt->fetchColumn();
 
-        if ($existingToken) {
-            $token = $existingToken;
-        } else {
-            // 3. Otherwise, create a new token automatically
-            $token = ApiToken::create($userId, $deviceName);
-        }
+        // 2. Rotate any existing token for this device (tokens are stored hashed and cannot be recovered)
+        ApiToken::deleteByDeviceName($userId, $deviceName);
+        $token = ApiToken::create($userId, $deviceName);
 
         if ($token) {
             // 4. Redirect to the provided redirect_uri with the token, or profile if none

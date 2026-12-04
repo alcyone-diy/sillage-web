@@ -24,12 +24,10 @@ class ApiAuth {
             $token = trim($matches[1]);
 
             try {
-                $pdo = Database::getConnection();
-                $stmt = $pdo->prepare("SELECT id, user_id FROM api_tokens WHERE token = ?");
-                $stmt->execute([$token]);
-                $tokenData = $stmt->fetch(\PDO::FETCH_OBJ);
+                $tokenData = \App\Models\ApiToken::findByPlainToken($token);
 
                 if ($tokenData) {
+                    $pdo = Database::getConnection();
                     // Update the last used timestamp
                     $updateStmt = $pdo->prepare("UPDATE api_tokens SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?");
                     $updateStmt->execute([$tokenData->id]);

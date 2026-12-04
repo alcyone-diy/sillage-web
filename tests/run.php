@@ -176,6 +176,29 @@ test('Csrf generates, verifies, and renders hidden input field', function (): vo
     assertTrue(str_contains(\App\Core\Csrf::field(), 'name="_csrf"'), 'CSRF hidden input missing');
 });
 
+test('ApiToken stores SHA-256 hashes and seamlessly upgrades legacy plaintext tokens', function () use ($pdo, $ericId): void {
+    $plain = \App\Models\ApiToken::create($ericId, 'iPhone');
+    assertTrue(is_string($plain) && strlen($plain) === 64, 'Plain token should be 64 hex chars');
+
+    $stored = (string)$pdo->query("SELECT token FROM api_tokens WHERE device_name = 'iPhone'")->fetchColumn();
+    assertTrue(str_starts_with($stored, 'sha256:'), 'Stored token must be SHA-256 prefixed');
+    assertTrue($stored !== $plain, 'Stored token must not be plaintext');
+    assertSame($ericId, (int)\App\Models\ApiToken::findByPlainToken($plain)->user_id, 'Hashed token lookup failed');
+    assertSame(null, \App\Models\ApiToken::findByPlainToken($stored), 'Passing raw stored hash must not authenticate');
+
+    // Legacy plaintext token auto-upgrades on first lookup
+    $legacyPlain = 'legacy_plain_token_abc123';
+    $pdo->prepare('INSERT INTO api_tokens (user_id, token, device_name) VALUES (?, ?, ?)')->execute([$ericId, $legacyPlain, 'OldScript']);
+    assertSame($ericId, (int)\App\Models\ApiToken::findByPlainToken($legacyPlain)->user_id, 'Legacy token lookup failed');
+    $upgraded = (string)$pdo->query("SELECT token FROM api_tokens WHERE device_name = 'OldScript'")->fetchColumn();
+    assertSame(\App\Models\ApiToken::hash($legacyPlain), $upgraded, 'Legacy token was not upgraded in place');
+
+    // Batch migration helper
+    $pdo->prepare('INSERT INTO api_tokens (user_id, token, device_name) VALUES (?, ?, ?)')->execute([$ericId, 'another_legacy', 'OldScript2']);
+    assertSame(1, \App\Models\ApiToken::hashAllLegacyTokens(), 'Batch legacy token hashing count mismatch');
+    assertSame(0, \App\Models\ApiToken::hashAllLegacyTokens(), 'Batch legacy token hashing should be idempotent');
+});
+
 // --- 3. Boats, Co-owners & Trips ---
 test('Boat creation normalizes comma decimals and year bounds', function () use ($ericId): void {
     $boat = \App\Models\Boat::create($ericId, [
