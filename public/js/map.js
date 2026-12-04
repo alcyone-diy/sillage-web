@@ -323,10 +323,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     opacity: 0
                 }).addTo(map);
 
+                const canHover = window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
                 const dayIndex = days.indexOf(item.datasetKey);
-                hitLine.bindTooltip(`<strong>${window.TRIP_LANG.day || 'Day'} ${dayIndex + 1}</strong>`, { sticky: true });
+                if (canHover) {
+                    hitLine.bindTooltip(`<strong>${window.TRIP_LANG.day || 'Day'} ${dayIndex + 1}</strong>`, { sticky: true });
+                }
                 
                 hitLine.on('click', (e) => {
+                    pline.setStyle({ weight: 4, opacity: 0.8 });
                     if (dayKey === 'all' && days.length > 1) {
                         pendingMapPoint = { datasetKey: item.datasetKey, latlng: e.latlng };
                         const el = document.getElementById(`step-li-${item.datasetKey}`);
@@ -339,17 +343,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     syncFromMapLatLng(item.datasetKey, e.latlng);
                 });
 
-                hitLine.on('mouseover', () => {
-                    pline.setStyle({ weight: 7, opacity: 1 });
-                });
+                if (canHover) {
+                    hitLine.on('mouseover', () => {
+                        pline.setStyle({ weight: 7, opacity: 1 });
+                    });
 
-                hitLine.on('mousemove', (e) => {
-                    syncFromMapLatLng(item.datasetKey, e.latlng);
-                });
-                
-                hitLine.on('mouseout', () => {
-                    pline.setStyle({ weight: 4, opacity: 0.8 });
-                });
+                    hitLine.on('mousemove', (e) => {
+                        syncFromMapLatLng(item.datasetKey, e.latlng);
+                    });
+                    
+                    hitLine.on('mouseout', () => {
+                        pline.setStyle({ weight: 4, opacity: 0.8 });
+                    });
+                }
 
                 mapPolylines.push(pline, hitLine);
             }
