@@ -9,8 +9,13 @@ class User {
     public string $username;
     public string $email;
     public string $password_hash;
+    public bool $is_admin = false;
     public ?string $last_login_at = null;
     public string $created_at;
+
+    public function isAdmin(): bool {
+        return (bool)$this->is_admin;
+    }
 
     public static function findByUsername(string $username): ?User {
         $pdo = Database::getConnection();

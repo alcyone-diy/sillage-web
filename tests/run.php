@@ -122,6 +122,19 @@ test('Database init & migrations are idempotent', function () use ($pdo): void {
     $migs = $pdo->query('SELECT migration FROM migrations ORDER BY migration')->fetchAll(PDO::FETCH_COLUMN);
     assertTrue(in_array('001_add_boats.sql', $migs, true), '001_add_boats.sql missing');
     assertTrue(in_array('002_add_boat_coowners.sql', $migs, true), '002_add_boat_coowners.sql missing');
+    assertTrue(in_array('003_add_user_is_admin.sql', $migs, true), '003_add_user_is_admin.sql missing');
+});
+
+test('User is_admin flag controls Auth::isAdmin()', function () use ($pdo, $ericId, $eliseId): void {
+    assertTrue(!\App\Core\Auth::isAdmin($ericId), 'New user should not be admin by default');
+    assertTrue(!\App\Core\Auth::isAdmin($eliseId), 'Second user should not be admin by default');
+
+    $pdo->prepare('UPDATE users SET is_admin = 1 WHERE id = ?')->execute([$eliseId]);
+    assertTrue(\App\Core\Auth::isAdmin($eliseId), 'Promoted user should be admin');
+    assertTrue(!\App\Core\Auth::isAdmin($ericId), 'Unpromoted user id 1 should not be admin');
+
+    $pdo->prepare('UPDATE users SET is_admin = 0 WHERE id = ?')->execute([$eliseId]);
+    assertTrue(!\App\Core\Auth::isAdmin($eliseId), 'Demoted user should no longer be admin');
 });
 
 // --- 2. Core: Router, Auth, Csrf ---

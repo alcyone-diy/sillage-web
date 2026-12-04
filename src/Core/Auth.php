@@ -10,7 +10,11 @@ class Auth {
 
     public static function isAdmin(?int $userId = null): bool {
         $uid = $userId ?? self::currentUserId();
-        return $uid !== null && $uid === 1;
+        if ($uid === null) {
+            return false;
+        }
+        $user = User::findById($uid);
+        return $user !== null && $user->isAdmin();
     }
 
     /**
