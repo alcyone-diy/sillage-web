@@ -18,7 +18,7 @@
     <?php endif; ?>
     
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=<?= @filemtime(PUBLIC_PATH . '/css/style.css') ?: 1 ?>">
     
     <?php if (isset($extraCss)) echo $extraCss; ?>
 </head>
@@ -147,7 +147,7 @@
     <!-- Scripts -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=<?= @filemtime(PUBLIC_PATH . '/js/app.js') ?: 1 ?>"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const toasts = document.querySelectorAll('.toast');
