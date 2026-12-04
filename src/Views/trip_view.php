@@ -10,7 +10,7 @@ ob_start();
         <div class="trip-meta text-muted d-flex align-items-center" style="flex-wrap: wrap; gap: 0.5rem;">
             <?php if ($trip->boat_name): ?>
                 <?php if (isset($linkedBoat) && $linkedBoat): ?>
-                    <a href="?route=boat&id=<?= (int)$linkedBoat->id ?>" class="trip-boat-link"><?= $linkedBoat->getTypeIcon() ?> <?= htmlspecialchars($linkedBoat->name) ?></a> &bull;
+                    <a href="?route=boat&id=<?= (int)$linkedBoat->id ?>" class="trip-boat-link"><?= $linkedBoat->getTypeIcon() ?> <?= htmlspecialchars($trip->boat_name) ?></a> &bull;
                 <?php else: ?>
                     <span>⛵ <?= htmlspecialchars($trip->boat_name) ?></span> &bull; 
                 <?php endif; ?>

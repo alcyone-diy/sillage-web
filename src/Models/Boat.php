@@ -304,10 +304,10 @@ class Boat {
 
     public function removeCoowner(int $userId): void {
         self::runInTransaction(function (PDO $pdo) use ($userId): void {
-            // Preserve boat_name and unlink this user's trips from the boat
+            // Snapshot current boat name before unlinking this user's trips
             $unlinkStmt = $pdo->prepare('
                 UPDATE trips
-                SET boat_name = COALESCE(NULLIF(boat_name, ""), :boat_name), boat_id = NULL
+                SET boat_name = :boat_name, boat_id = NULL
                 WHERE boat_id = :boat_id AND user_id = :user_id
             ');
             $unlinkStmt->execute([
@@ -403,7 +403,7 @@ class Boat {
 
             $stmt->execute(array_merge($this->toPersistenceParams(), ['id' => $this->id]));
 
-            // Keep denormalized boat_name in sync on linked trips
+            // Keep trips.boat_name in sync so history stays preserved even if the boat is deleted
             $syncStmt = $pdo->prepare('UPDATE trips SET boat_name = :boat_name WHERE boat_id = :boat_id');
             $syncStmt->execute([
                 'boat_name' => $this->name,
@@ -414,8 +414,8 @@ class Boat {
 
     public function delete(): void {
         self::runInTransaction(function (PDO $pdo): void {
-            // Ensure boat_name is preserved on linked trips before ON DELETE SET NULL unlinks them
-            $preserveStmt = $pdo->prepare('UPDATE trips SET boat_name = COALESCE(NULLIF(boat_name, ""), :boat_name) WHERE boat_id = :boat_id');
+            // Snapshot current boat name onto linked trips before ON DELETE SET NULL unlinks them
+            $preserveStmt = $pdo->prepare('UPDATE trips SET boat_name = :boat_name WHERE boat_id = :boat_id');
             $preserveStmt->execute([
                 'boat_name' => $this->name,
                 'boat_id' => $this->id,

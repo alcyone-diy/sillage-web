@@ -47,8 +47,10 @@ class Trip {
         $sql = '
             SELECT 
                 t.*,
+                COALESCE(b.name, t.boat_name) AS boat_name,
                 COALESCE(SUM(g.distance_meters), 0) AS total_distance_meters
             FROM trips t
+            LEFT JOIN boats b ON b.id = t.boat_id
             LEFT JOIN trip_steps s ON s.trip_id = t.id
             LEFT JOIN gpx_tracks g ON g.trip_step_id = s.id
             WHERE t.user_id = :user_id
@@ -73,7 +75,12 @@ class Trip {
 
     public static function findById(int $id): ?Trip {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('SELECT * FROM trips WHERE id = :id');
+        $stmt = $pdo->prepare('
+            SELECT t.*, COALESCE(b.name, t.boat_name) AS boat_name
+            FROM trips t
+            LEFT JOIN boats b ON b.id = t.boat_id
+            WHERE t.id = :id
+        ');
         $stmt->execute(['id' => $id]);
         $stmt->setFetchMode(PDO::FETCH_CLASS, self::class);
         $trip = $stmt->fetch();
@@ -82,7 +89,12 @@ class Trip {
     
     public static function findByToken(string $token): ?Trip {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('SELECT * FROM trips WHERE unlisted_token = :token');
+        $stmt = $pdo->prepare('
+            SELECT t.*, COALESCE(b.name, t.boat_name) AS boat_name
+            FROM trips t
+            LEFT JOIN boats b ON b.id = t.boat_id
+            WHERE t.unlisted_token = :token
+        ');
         $stmt->execute(['token' => $token]);
         $stmt->setFetchMode(PDO::FETCH_CLASS, self::class);
         $trip = $stmt->fetch();
@@ -139,8 +151,10 @@ class Trip {
         $stmt = $pdo->query("
             SELECT 
                 t.*,
+                COALESCE(b.name, t.boat_name) AS boat_name,
                 COALESCE(SUM(g.distance_meters), 0) AS total_distance_meters
             FROM trips t
+            LEFT JOIN boats b ON b.id = t.boat_id
             LEFT JOIN trip_steps s ON s.trip_id = t.id
             LEFT JOIN gpx_tracks g ON g.trip_step_id = s.id
             WHERE t.visibility IN ('public', 'unlisted')
@@ -152,7 +166,7 @@ class Trip {
 
     public static function getPreviousBoatNames(int $user_id): array {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('SELECT DISTINCT boat_name FROM trips WHERE user_id = :user_id AND boat_name IS NOT NULL AND boat_name != "" ORDER BY boat_name ASC');
+        $stmt = $pdo->prepare('SELECT DISTINCT boat_name FROM trips WHERE user_id = :user_id AND boat_id IS NULL AND boat_name IS NOT NULL AND boat_name != "" ORDER BY boat_name ASC');
         $stmt->execute(['user_id' => $user_id]);
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
