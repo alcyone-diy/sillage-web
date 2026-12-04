@@ -702,6 +702,8 @@ textarea.form-control {
 
 /* Trip View */
 .trip-header {
+  position: relative;
+  z-index: 20;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -795,9 +797,23 @@ textarea.form-control {
 }
 
 @media (max-width: 768px) {
+  .trip-owner-actions {
+    width: 100%;
+  }
+  .owner-actions-row {
+    position: relative;
+    width: 100%;
+  }
+  .gpx-download-dropdown {
+    position: static;
+  }
   .gpx-download-menu {
-    right: auto;
     left: 0;
+    right: 0;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    top: calc(100% + 0.35rem);
   }
 }
 

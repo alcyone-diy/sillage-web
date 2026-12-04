@@ -63,10 +63,20 @@ ob_start();
                                     </a>
                                     <div class="gpx-download-divider"></div>
                                 <?php endif; ?>
-                                <?php foreach ($tracksData as $td): ?>
-                                    <a href="?route=download_gpx&step_id=<?= (int)$td['step_id'] ?>" class="gpx-download-item">
+                                <?php foreach ($tracksData as $idx => $td): ?>
+                                    <?php
+                                        $rawTitle = (string)($td['title'] ?? '');
+                                        $isUuid = (bool)preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $rawTitle);
+                                        $startTime = $td['stats']->start_time ?? null;
+                                        if ($isUuid && $startTime) {
+                                            $displayLabel = __('track') . ' ' . ($idx + 1) . ' · ' . date('d/m/Y H:i', strtotime($startTime));
+                                        } else {
+                                            $displayLabel = $rawTitle . '.gpx';
+                                        }
+                                    ?>
+                                    <a href="?route=download_gpx&step_id=<?= (int)$td['step_id'] ?>" class="gpx-download-item" title="<?= htmlspecialchars($rawTitle . '.gpx') ?>">
                                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
-                                        <span class="gpx-download-name"><?= htmlspecialchars($td['title']) ?>.gpx</span>
+                                        <span class="gpx-download-name"><?= htmlspecialchars($displayLabel) ?></span>
                                     </a>
                                 <?php endforeach; ?>
                             </div>
