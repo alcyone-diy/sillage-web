@@ -1,5 +1,6 @@
 <?php
-$isEdit = isset($boat) && $boat;
+$boat = $boat ?? null;
+$isEdit = $boat !== null;
 $pageTitle = ($isEdit ? __('edit_boat') : __('add_boat_title')) . ' - ' . __('site_title');
 
 $val = function (string $field) use ($isEdit, $boat): string {
