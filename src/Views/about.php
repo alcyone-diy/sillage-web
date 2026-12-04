@@ -28,6 +28,9 @@ ob_start();
                         
                         fetch('?route=api/reveal_email', {
                             method: 'POST',
+                            headers: {
+                                'X-CSRF-Token': window.CSRF_TOKEN
+                            },
                             body: formData
                         })
                         .then(r => r.json())

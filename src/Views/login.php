@@ -6,7 +6,8 @@ ob_start();
 <div class="auth-container">
     <div class="auth-box glass-card">
         <h2><?= __('welcome_back') ?></h2>
-        <form action="?route=login<?= isset($_GET['redirect']) ? '&redirect=' . urlencode($_GET['redirect']) : '' ?>" method="POST" class="auth-form">
+        <form action="?route=login<?= (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? '&redirect=' . urlencode(\App\Core\Auth::sanitizeLocalRedirect($_GET['redirect'])) : '' ?>" method="POST" class="auth-form">
+            <?= \App\Core\Csrf::field() ?>
             <div class="form-group">
                 <label for="email"><?= __('email') ?></label>
                 <input type="email" id="email" name="email" required class="form-control glass-input">
@@ -85,7 +86,10 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
 
         const verifyRes = await fetch('?route=api/passkey/login/verify', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': window.CSRF_TOKEN
+            },
             body: JSON.stringify({
                 clientDataJSON: clientDataJSON,
                 authenticatorData: authenticatorData,
@@ -98,8 +102,9 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
         const verifyResult = await verifyRes.json();
         if (verifyResult.success) {
             const urlParams = new URLSearchParams(window.location.search);
-            const redirectTarget = urlParams.get('redirect');
-            window.location.href = redirectTarget ? redirectTarget : '?route=dashboard';
+            const redirectTarget = urlParams.get('redirect') || '';
+            const isSafeLocal = redirectTarget.startsWith('?') || (redirectTarget.startsWith('/') && !redirectTarget.startsWith('//'));
+            window.location.href = isSafeLocal ? redirectTarget : '?route=dashboard';
         } else {
             alert(<?= json_encode(__('error')) ?> + " " + verifyResult.error);
         }
@@ -116,7 +121,8 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
 
     <div class="auth-box glass-card">
         <h2><?= __('new_to_site') ?></h2>
-        <form action="?route=login<?= isset($_GET['redirect']) ? '&redirect=' . urlencode($_GET['redirect']) : '' ?>" method="POST" class="auth-form">
+        <form action="?route=login<?= (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? '&redirect=' . urlencode(\App\Core\Auth::sanitizeLocalRedirect($_GET['redirect'])) : '' ?>" method="POST" class="auth-form">
+            <?= \App\Core\Csrf::field() ?>
             <div class="form-group">
                 <label for="reg_username"><?= __('username') ?></label>
                 <input type="text" id="reg_username" name="username" required class="form-control glass-input">

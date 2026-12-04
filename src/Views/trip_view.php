@@ -235,7 +235,10 @@ function regenerateToken(tripId) {
     }
     fetch('?route=regenerate_token', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': window.CSRF_TOKEN
+        },
         body: JSON.stringify({ trip_id: tripId })
     })
     .then(r => r.json())

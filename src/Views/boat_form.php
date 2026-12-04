@@ -22,6 +22,7 @@ ob_start();
     </div>
 
     <form action="?route=<?= $isEdit ? 'edit_boat' : 'create_boat' ?>" method="POST" class="main-form">
+        <?= \App\Core\Csrf::field() ?>
         <?php if ($isEdit): ?>
             <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
         <?php endif; ?>
@@ -172,6 +173,7 @@ ob_start();
 
     <?php if ($isEdit && !empty($isBoatOwner)): ?>
         <form action="?route=delete_boat" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_boat')) ?>');">
+            <?= \App\Core\Csrf::field() ?>
             <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
             <button type="submit" class="btn" style="background: transparent; color: #dc3545; text-decoration: underline; border: none; padding: 0; cursor: pointer;"><?= __('delete_boat') ?></button>
         </form>

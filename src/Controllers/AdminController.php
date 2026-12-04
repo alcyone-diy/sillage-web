@@ -1,22 +1,13 @@
 <?php
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Utils\Database;
 
 class AdminController {
     
     public function showAdmin() {
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: ?route=login');
-            exit;
-        }
-
-        // Only user #1 is admin
-        if ((int)$_SESSION['user_id'] !== 1) {
-            http_response_code(403);
-            echo "Forbidden: Admin access only.";
-            exit;
-        }
+        Auth::requireAdmin();
 
         $pdo = Database::getConnection();
         
@@ -56,18 +47,7 @@ class AdminController {
     }
 
     public function recalculateTracks() {
-        if (!isset($_SESSION['user_id'])) {
-            http_response_code(401);
-            echo json_encode(['success' => false, 'message' => 'Unauthorized']);
-            exit;
-        }
-
-        // Only user #1 is admin
-        if ((int)$_SESSION['user_id'] !== 1) {
-            http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Forbidden: Admin access only.']);
-            exit;
-        }
+        Auth::requireAdmin(true);
 
         // Prevent timeout for large track sets
         @set_time_limit(0);

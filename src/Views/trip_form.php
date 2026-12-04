@@ -86,6 +86,7 @@ ob_start();
     </div>
     
     <form action="?route=<?= $isEdit ? 'edit_trip' : 'create_trip' ?>" method="POST" enctype="multipart/form-data" class="main-form">
+        <?= \App\Core\Csrf::field() ?>
         <?php if ($isEdit): ?>
             <input type="hidden" name="trip_id" value="<?= $trip->id ?>">
         <?php endif; ?>
@@ -260,6 +261,7 @@ ob_start();
     
     <?php if ($isEdit): ?>
     <form action="?route=delete_trip" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_trip')) ?>');">
+        <?= \App\Core\Csrf::field() ?>
         <input type="hidden" name="trip_id" value="<?= $trip->id ?>">
         <button type="submit" class="btn" style="background: transparent; color: #dc3545; text-decoration: underline; border: none; padding: 0; cursor: pointer;"><?= __('delete_trip') ?></button>
     </form>

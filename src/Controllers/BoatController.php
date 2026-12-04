@@ -1,27 +1,12 @@
 <?php
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Models\Boat;
 use App\Models\Trip;
 use App\Models\User;
 
 class BoatController {
-
-    private function requireAuth(): int {
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: ?route=login');
-            exit;
-        }
-
-        $user = User::findById((int)$_SESSION['user_id']);
-        if (!$user) {
-            unset($_SESSION['user_id']);
-            header('Location: ?route=login');
-            exit;
-        }
-
-        return (int)$_SESSION['user_id'];
-    }
 
     private function popFlashMessages(): array {
         $success = $_SESSION['flash_success'] ?? null;
@@ -31,7 +16,7 @@ class BoatController {
     }
 
     public function showBoats(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $boats = Boat::findAllByUser($userId);
         [$success, $error] = $this->popFlashMessages();
 
@@ -39,7 +24,7 @@ class BoatController {
     }
 
     public function showBoat(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $id = (int)($_GET['id'] ?? 0);
 
         $boat = Boat::findById($id);
@@ -67,13 +52,13 @@ class BoatController {
     }
 
     public function showCreateForm(): void {
-        $this->requireAuth();
+        Auth::requireUser();
         $isBoatOwner = true;
         require SRC_PATH . '/Views/boat_form.php';
     }
 
     public function handleCreate(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $isBoatOwner = true;
 
         $name = Boat::sanitizeString($_POST['name'] ?? null);
@@ -94,7 +79,7 @@ class BoatController {
     }
 
     public function showEditForm(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $id = (int)($_GET['id'] ?? 0);
 
         $boat = Boat::findById($id);
@@ -115,7 +100,7 @@ class BoatController {
     }
 
     public function handleEdit(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $boatId = (int)($_POST['boat_id'] ?? 0);
 
         $boat = Boat::findById($boatId);
@@ -137,7 +122,7 @@ class BoatController {
     }
 
     public function handleDelete(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $boatId = (int)($_POST['boat_id'] ?? 0);
 
         $boat = Boat::findById($boatId);
@@ -153,7 +138,7 @@ class BoatController {
     }
 
     public function handleLinkExistingTrips(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $boatId = (int)($_POST['boat_id'] ?? 0);
 
         $boat = Boat::findById($boatId);
@@ -173,7 +158,7 @@ class BoatController {
     }
 
     public function handleAddCoowner(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $boatId = (int)($_POST['boat_id'] ?? 0);
         $identifier = trim((string)($_POST['identifier'] ?? ''));
 
@@ -220,7 +205,7 @@ class BoatController {
     }
 
     public function handleRemoveCoowner(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $boatId = (int)($_POST['boat_id'] ?? 0);
         $coownerId = (int)($_POST['user_id'] ?? 0);
 
@@ -241,7 +226,7 @@ class BoatController {
     }
 
     public function handleLeaveBoat(): void {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $boatId = (int)($_POST['boat_id'] ?? 0);
 
         $boat = Boat::findById($boatId);

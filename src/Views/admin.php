@@ -105,7 +105,8 @@ document.getElementById('btn-recalculate').addEventListener('click', function() 
     fetch('?route=api/admin/recalculate_tracks', {
         method: 'POST',
         headers: {
-            'X-Requested-With': 'XMLHttpRequest'
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRF-Token': window.CSRF_TOKEN
         }
     })
     .then(res => res.json())

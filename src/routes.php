@@ -1,4 +1,5 @@
 <?php
+use App\Core\Csrf;
 use App\Core\Router;
 use App\Controllers\AdminController;
 use App\Controllers\ApiAuthController;
@@ -11,6 +12,12 @@ use App\Controllers\ProfileController;
 use App\Controllers\TripController;
 
 $router = new Router();
+
+// Global CSRF protection for all web POST endpoints (stateless Bearer API routes exempted)
+$router->addMiddleware(Csrf::middleware([
+    'api/trips',
+    'api/tracks/upload',
+]));
 
 // Public pages
 $router->get('', [PageController::class, 'showHome']);

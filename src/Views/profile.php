@@ -12,6 +12,7 @@ ob_start();
     <div class="glass-card">
         <h3><?= __('personal_info') ?></h3>
         <form action="?route=profile" method="POST" class="auth-form mt-4">
+            <?= \App\Core\Csrf::field() ?>
             <div class="form-group">
                 <label for="username"><?= __('username') ?></label>
                 <input type="text" id="username" name="username" value="<?= htmlspecialchars($user->username) ?>" required class="form-control glass-input">
@@ -50,6 +51,7 @@ ob_start();
                             <div style="display: flex; gap: 0.5rem; margin: 0;">
                                 <!-- Rename Form -->
                                 <form action="?route=api/passkey/rename" method="POST" class="form-rename-passkey" style="margin: 0;">
+                                    <?= \App\Core\Csrf::field() ?>
                                     <input type="hidden" name="passkey_id" value="<?= htmlspecialchars($pk->id) ?>">
                                     <input type="hidden" name="name" value="">
                                     <button type="submit" class="btn btn-xs btn-glass-neutral">
@@ -58,6 +60,7 @@ ob_start();
                                 </form>
                                 <!-- Delete Form -->
                                 <form action="?route=api/passkey/delete" method="POST" class="form-delete-passkey" style="margin: 0;">
+                                    <?= \App\Core\Csrf::field() ?>
                                     <input type="hidden" name="passkey_id" value="<?= $pk->id ?>">
                                     <button type="submit" class="btn btn-xs btn-glass-error">
                                         <?= __('delete') ?>
@@ -109,6 +112,7 @@ ob_start();
                             <div style="display: flex; gap: 0.5rem; margin: 0;">
                                 <!-- Delete Form -->
                                 <form action="?route=api/token/delete" method="POST" class="form-delete-token" style="margin: 0;">
+                                    <?= \App\Core\Csrf::field() ?>
                                     <input type="hidden" name="token_id" value="<?= $token->id ?>">
                                     <button type="submit" class="btn btn-xs btn-glass-error">
                                         <?= __('delete') ?>
@@ -128,6 +132,7 @@ ob_start();
         <?php endif; ?>
 
         <form action="?route=api/token/create" method="POST" class="mt-4" style="display: flex; gap: 0.5rem; flex-wrap: wrap;" id="form-create-token">
+            <?= \App\Core\Csrf::field() ?>
             <input type="text" name="device_name" placeholder="<?= __('token_name_prompt') ?>" required class="form-control glass-input" style="flex: 1; min-width: 200px;">
             <button type="submit" class="btn btn-secondary"><?= __('add_api_token') ?></button>
         </form>
@@ -233,7 +238,10 @@ document.getElementById('btn-register-passkey')?.addEventListener('click', async
 
         const verifyRes = await fetch('?route=api/passkey/register/verify', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': window.CSRF_TOKEN
+            },
             body: JSON.stringify({
                 clientDataJSON: clientDataJSON,
                 attestationObject: attestationObject,

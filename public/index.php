@@ -5,8 +5,17 @@
 require_once __DIR__ . '/../src/config.php';
 
 // Start session AFTER autoloader so that objects in session are unserialized correctly
-session_set_cookie_params(SESSION_LIFETIME);
-ini_set('session.gc_maxlifetime', SESSION_LIFETIME);
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['SERVER_PORT'] ?? null) == 443)
+    || (strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+session_set_cookie_params([
+    'lifetime' => SESSION_LIFETIME,
+    'path' => '/',
+    'secure' => $isHttps,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
+ini_set('session.gc_maxlifetime', (string)SESSION_LIFETIME);
 session_start();
 
 // Basic autoloader for classes (App Namespace)

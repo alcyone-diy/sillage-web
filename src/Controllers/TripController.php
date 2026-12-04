@@ -1,6 +1,7 @@
 <?php
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Models\Boat;
 use App\Models\Trip;
 use App\Models\TripStep;
@@ -9,26 +10,9 @@ use App\Models\TripLink;
 use App\Utils\GpxParser;
 
 class TripController {
-    
-    private function requireAuth(): int {
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: ?route=login');
-            exit;
-        }
-        
-        // Ensure user actually exists in the database (e.g. after a reset)
-        $user = \App\Models\User::findById((int)$_SESSION['user_id']);
-        if (!$user) {
-            unset($_SESSION['user_id']);
-            header('Location: ?route=login');
-            exit;
-        }
-        
-        return (int)$_SESSION['user_id'];
-    }
 
     public function showDashboard() {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $userBoats = Boat::findAllByUser($userId);
 
         $selectedBoatId = isset($_GET['boat_id']) && $_GET['boat_id'] !== '' ? (int)$_GET['boat_id'] : null;
@@ -51,7 +35,7 @@ class TripController {
     }
 
     public function showCreateForm() {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $userBoats = Boat::findAllByUser($userId);
         $previousBoatNames = Trip::getPreviousBoatNames($userId);
 
@@ -83,7 +67,7 @@ class TripController {
     }
 
     public function handleCreate() {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         
         $title = $_POST['title'] ?? 'New Trip';
         [$boatId, $boatName] = $this->resolveBoatSelection($userId, $_POST['boat_id'] ?? null, $_POST['boat_name'] ?? null);
@@ -97,10 +81,11 @@ class TripController {
             // Handle Links
             if (isset($_POST['links_url']) && is_array($_POST['links_url'])) {
                 foreach ($_POST['links_url'] as $index => $url) {
-                    $url = trim($url);
-                    if (!empty($url)) {
-                        $label = isset($_POST['links_label'][$index]) ? trim($_POST['links_label'][$index]) : null;
-                        TripLink::create($trip->id, $url, $label ?: null);
+                    $safeUrl = Auth::sanitizeExternalUrl(is_string($url) ? $url : null);
+                    if ($safeUrl !== null) {
+                        $rawLabel = $_POST['links_label'][$index] ?? null;
+                        $label = is_string($rawLabel) ? trim($rawLabel) : null;
+                        TripLink::create($trip->id, $safeUrl, $label ?: null);
                     }
                 }
             }
@@ -186,7 +171,7 @@ class TripController {
     }
 
     public function showEditForm() {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $id = $_GET['id'] ?? null;
         
         $trip = Trip::findById((int)$id);
@@ -206,7 +191,7 @@ class TripController {
     }
 
     public function handleEdit() {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $tripId = (int)($_POST['trip_id'] ?? 0);
         
         $trip = Trip::findById($tripId);
@@ -234,10 +219,11 @@ class TripController {
         TripLink::deleteByTripId($trip->id);
         if (isset($_POST['links_url']) && is_array($_POST['links_url'])) {
             foreach ($_POST['links_url'] as $index => $url) {
-                $url = trim($url);
-                if (!empty($url)) {
-                    $label = isset($_POST['links_label'][$index]) ? trim($_POST['links_label'][$index]) : null;
-                    TripLink::create($trip->id, $url, $label ?: null);
+                $safeUrl = Auth::sanitizeExternalUrl(is_string($url) ? $url : null);
+                if ($safeUrl !== null) {
+                    $rawLabel = $_POST['links_label'][$index] ?? null;
+                    $label = is_string($rawLabel) ? trim($rawLabel) : null;
+                    TripLink::create($trip->id, $safeUrl, $label ?: null);
                 }
             }
         }
@@ -261,7 +247,7 @@ class TripController {
     }
 
     public function handleDeleteTrack() {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser(true);
         
         $data = json_decode(file_get_contents('php://input'), true);
         $stepId = (int)($data['step_id'] ?? 0);
@@ -311,7 +297,7 @@ class TripController {
     }
 
     public function handleDeleteTrip() {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser();
         $tripId = (int)($_POST['trip_id'] ?? 0);
         
         $trip = Trip::findById($tripId);
@@ -365,7 +351,7 @@ class TripController {
     }
 
     public function handleRegenerateToken() {
-        $userId = $this->requireAuth();
+        $userId = Auth::requireUser(true);
         
         $data = json_decode(file_get_contents('php://input'), true);
         $tripId = (int)($data['trip_id'] ?? 0);
@@ -454,13 +440,32 @@ class TripController {
     }
 
     public function apiTrackData() {
-        // Optional API endpoint if we want to fetch data via AJAX instead of embedding it
         $stepId = (int)($_GET['step_id'] ?? 0);
         $step = TripStep::findById($stepId);
-        
+
         if ($step) {
             $tripRecord = Trip::findById($step->trip_id);
             if ($tripRecord) {
+                $currentUserId = Auth::currentUserId();
+                $isOwner = ($currentUserId !== null && $currentUserId === (int)$tripRecord->user_id);
+
+                if ($tripRecord->visibility === 'private' && !$isOwner) {
+                    http_response_code(403);
+                    header('Content-Type: application/json');
+                    echo json_encode(['error' => 'Forbidden']);
+                    exit;
+                }
+
+                if ($tripRecord->visibility === 'unlisted' && !$isOwner) {
+                    $providedToken = (isset($_GET['token']) && is_string($_GET['token'])) ? $_GET['token'] : '';
+                    if ($providedToken === '' || empty($tripRecord->unlisted_token) || !hash_equals($tripRecord->unlisted_token, $providedToken)) {
+                        http_response_code(403);
+                        header('Content-Type: application/json');
+                        echo json_encode(['error' => 'Forbidden']);
+                        exit;
+                    }
+                }
+
                 $jsonFile = GPX_PATH . '/' . $tripRecord->user_id . '/' . $step->trip_id . '/track_' . $stepId . '.json';
                 if (file_exists($jsonFile)) {
                     header('Content-Type: application/json');
@@ -470,6 +475,7 @@ class TripController {
             }
         }
         http_response_code(404);
+        header('Content-Type: application/json');
         echo json_encode(['error' => 'Not found']);
         exit;
     }
@@ -503,7 +509,7 @@ class TripController {
     }
 
     public function handleDownloadGpx() {
-        $userId = (int)$this->requireAuth();
+        $userId = (int)Auth::requireUser();
         $stepId = isset($_GET['step_id']) ? (int)$_GET['step_id'] : 0;
         $tripId = isset($_GET['trip_id']) ? (int)$_GET['trip_id'] : 0;
 

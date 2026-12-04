@@ -226,6 +226,7 @@ ob_start();
                         <span class="badge badge-coowner">🤝 <?= __('coowner_badge') ?></span>
                         <?php if (!empty($isBoatOwner)): ?>
                             <form action="?route=boat_remove_coowner" method="POST" style="margin: 0;" onsubmit="return confirm('<?= addslashes(__('confirm_remove_coowner')) ?>');">
+                                <?= \App\Core\Csrf::field() ?>
                                 <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
                                 <input type="hidden" name="user_id" value="<?= (int)$coowner['id'] ?>">
                                 <button type="submit" class="btn btn-outline btn-xs" style="color: var(--error); border-color: rgba(239,68,68,0.3);"><?= __('remove') ?></button>
@@ -238,12 +239,14 @@ ob_start();
 
         <?php if (!empty($isBoatOwner)): ?>
             <form action="?route=boat_add_coowner" method="POST" class="coowner-add-form mt-4">
+                <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
                 <input type="text" name="identifier" required class="form-control glass-input" placeholder="<?= __('coowner_identifier_placeholder') ?>">
                 <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('add_coowner') ?></button>
             </form>
         <?php else: ?>
             <form action="?route=boat_leave" method="POST" class="mt-4" style="text-align: right;" onsubmit="return confirm('<?= addslashes(__('confirm_leave_boat')) ?>');">
+                <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
                 <button type="submit" class="btn btn-outline btn-sm" style="color: var(--error); border-color: rgba(239,68,68,0.3);"><?= __('leave_coownership') ?></button>
             </form>
@@ -263,6 +266,7 @@ ob_start();
                 <span class="text-muted text-sm"><?= __('boat_unlinked_trips_desc') ?></span>
             </div>
             <form action="?route=boat_link_trips" method="POST" style="margin: 0;">
+                <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
                 <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('boat_link_existing_btn') ?></button>
             </form>

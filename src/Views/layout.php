@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="<?= htmlspecialchars(\App\Core\Csrf::token()) ?>">
     <title><?= htmlspecialchars($pageTitle ?? __('site_title')) ?></title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -79,7 +80,7 @@
                         </button>
                         <div class="dropdown-menu glass" style="min-width: max-content; right: 0; white-space: nowrap;">
                             <a href="?route=profile" class="dropdown-item">👤 <?= __('my_profile') ?></a>
-                            <?php if ((int)$_SESSION['user_id'] === 1): ?>
+                            <?php if (\App\Core\Auth::isAdmin()): ?>
                                 <a href="?route=admin" class="dropdown-item" style="color: var(--warning);">🛠️ <?= __('admin') ?></a>
                             <?php endif; ?>
                             <div style="height: 1px; background: rgba(255,255,255,0.1); margin: 0.5rem 0;"></div>
@@ -158,6 +159,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
+        window.CSRF_TOKEN = <?= json_encode(\App\Core\Csrf::token()) ?>;
         window.APP_LANG = {
             filesReadyToUpload: <?= json_encode(__('files_ready_to_upload')) ?>,
             chooseFiles: <?= json_encode(__('choose_files')) ?>,

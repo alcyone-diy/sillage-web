@@ -1,16 +1,14 @@
 <?php
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Models\User;
 use App\Models\ApiToken;
 use App\Utils\Database;
 
 class ProfileController {
     public function __construct() {
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: ?route=login');
-            exit;
-        }
+        Auth::requireUser();
     }
 
     public function showProfile() {

@@ -1,6 +1,7 @@
 <?php
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Models\User;
 use App\Utils\Turnstile;
 
@@ -53,7 +54,8 @@ class AuthController {
             $_SESSION['user_id'] = $user->id;
             $_SESSION['username'] = $user->username;
             
-            $redirect = $_GET['redirect'] ?? '?route=dashboard';
+            $rawRedirect = (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? $_GET['redirect'] : null;
+            $redirect = Auth::sanitizeLocalRedirect($rawRedirect);
             header('Location: ' . $redirect);
             exit;
         } else {
@@ -97,9 +99,11 @@ class AuthController {
         $user = User::create($username, $email, $password);
         
         if ($user) {
+            session_regenerate_id(true);
             $_SESSION['user_id'] = $user->id;
             $_SESSION['username'] = $user->username;
-            $redirect = $_GET['redirect'] ?? '?route=dashboard';
+            $rawRedirect = (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? $_GET['redirect'] : null;
+            $redirect = Auth::sanitizeLocalRedirect($rawRedirect);
             header('Location: ' . $redirect);
             exit;
         } else {

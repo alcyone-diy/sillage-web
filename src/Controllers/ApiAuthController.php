@@ -1,6 +1,7 @@
 <?php
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Models\ApiToken;
 use App\Utils\Database;
 
@@ -11,8 +12,19 @@ class ApiAuthController {
      * The iOS app opens this URL in ASWebAuthenticationSession.
      */
     public function authorize() {
-        $deviceName = trim($_GET['device_name'] ?? 'Sillage iOS');
-        $redirectUri = trim($_GET['redirect_uri'] ?? '');
+        $deviceName = (isset($_GET['device_name']) && is_string($_GET['device_name'])) ? trim($_GET['device_name']) : 'Sillage iOS';
+        if ($deviceName === '') {
+            $deviceName = 'Sillage iOS';
+        }
+        $redirectUri = (isset($_GET['redirect_uri']) && is_string($_GET['redirect_uri'])) ? trim($_GET['redirect_uri']) : '';
+
+        // Reject arbitrary external redirect URIs to prevent API token theft
+        if ($redirectUri !== '' && !Auth::isAllowedOAuthRedirectUri($redirectUri)) {
+            http_response_code(400);
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'error' => 'Invalid redirect_uri scheme.']);
+            exit;
+        }
         
         // 1. If not logged in, redirect to login page (which will redirect back here upon success)
         if (!isset($_SESSION['user_id'])) {
@@ -24,7 +36,7 @@ class ApiAuthController {
             exit;
         }
 
-        $userId = $_SESSION['user_id'];
+        $userId = Auth::requireUser();
         
         // 2. We are logged in. Check if this device already has a token
         $pdo = Database::getConnection();
