@@ -1,4 +1,4 @@
--- Database schema for SillageGPX (Compatible SQLite / MySQL)
+-- Database schema for Sillage (Compatible SQLite / MySQL)
 
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

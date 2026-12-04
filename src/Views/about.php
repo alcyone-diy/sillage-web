@@ -1,5 +1,5 @@
 <?php 
-$pageTitle = __('about') . ' - SillageGPX';
+$pageTitle = __('about') . ' - ' . __('site_title');
 ob_start(); 
 ?>
 
@@ -9,7 +9,7 @@ ob_start();
     </div>
 
     <div class="glass-card mb-4 text-center" style="padding: 3rem 2rem;">
-        <h3 class="mb-2" style="color: var(--accent-primary);">SillageGPX</h3>
+        <h3 class="mb-2" style="color: var(--accent-primary);"><?= __('site_title') ?></h3>
         <p class="text-muted mb-4" style="max-width: 600px; margin-left: auto; margin-right: auto;">
             <?= __('about_desc') ?? 'Your digital logbook, designed with simplicity and elegance to let you relive your sailing trips.' ?>
         </p>

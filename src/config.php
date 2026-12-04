@@ -45,7 +45,7 @@ if (file_exists(BASE_PATH . '/vendor/autoload.php')) {
 }
 
 // WebAuthn Configuration
-define('WEBAUTHN_RP_NAME', 'SillageGPX');
+define('WEBAUTHN_RP_NAME', 'Sillage');
 // RP_ID should be the domain of the site. For localhost testing, use 'localhost'.
 // We attempt to determine it automatically.
 define('WEBAUTHN_RP_ID', $_SERVER['HTTP_HOST'] ?? 'localhost');

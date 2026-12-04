@@ -22,7 +22,7 @@ spl_autoload_register(function ($class) {
     }
 });
 
-echo "Starting complete reset of the SillageGPX website...\n\n";
+echo "Starting complete reset of the Sillage website...\n\n";
 
 // 1. Delete the SQLite Database
 if (file_exists(DB_PATH)) {

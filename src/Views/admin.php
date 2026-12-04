@@ -1,5 +1,5 @@
 <?php 
-$pageTitle = __('admin') . ' - SillageGPX';
+$pageTitle = __('admin') . ' - ' . __('site_title');
 ob_start(); 
 ?>
 

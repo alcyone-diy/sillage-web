@@ -1,9 +1,9 @@
-# Design Document: Intégration Sillage (iOS) ↔ SillageGPX (Web)
+# Design Document: Intégration Sillage (iOS) ↔ Sillage (Web)
 
-Ce document décrit l'architecture et les développements nécessaires côté serveur (SillageGPX) pour permettre à l'application iOS Sillage de se synchroniser, d'envoyer ses traces GPX et de communiquer avec le backend.
+Ce document décrit l'architecture et les développements nécessaires côté serveur (Sillage Web) pour permettre à l'application iOS Sillage de se synchroniser, d'envoyer ses traces GPX et de communiquer avec le backend.
 
 ## 1. Vue d'ensemble
-L'objectif est de transformer SillageGPX, qui est pour l'instant un site web monolithique, en une **véritable API** capable de dialoguer avec une application mobile native. 
+L'objectif est de transformer Sillage Web, qui est pour l'instant un site web monolithique, en une **véritable API** capable de dialoguer avec une application mobile native. 
 L'application iOS devra pouvoir :
 - S'authentifier de manière sécurisée.
 - Envoyer automatiquement ou manuellement une trace GPX enregistrée en mer.
@@ -24,7 +24,7 @@ On crée un système de jetons d'accès (API Keys ou JWT).
 
 ### Option B : Passkeys Natifs iOS (Moderne & Complexe)
 Apple supporte les Passkeys natifs (via `ASAuthorizationPlatformPublicKeyCredentialProvider`). L'utilisateur pourrait se connecter sur l'app iOS avec FaceID, exactement comme sur le web.
-- Nécessite d'héberger un fichier `apple-app-site-association` (AASA) sur le domaine web pour lier l'application iOS au domaine SillageGPX.
+- Nécessite d'héberger un fichier `apple-app-site-association` (AASA) sur le domaine web pour lier l'application iOS au domaine Sillage.
 - **Complexité côté serveur** : Moyenne. (Il faut configurer le fichier AASA et adapter un peu les routes de challenge/verify pour renvoyer du JSON strict sans redirection).
 - **Complexité côté iOS** : Élevée (Configuration des entitlements Apple).
 

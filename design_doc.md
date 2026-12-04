@@ -1,7 +1,7 @@
-# Design Document : SillageGPX
+# Design Document : Sillage
 
 ## 1. Introduction and Objectives
-The objective is to create a web application in PHP to record and visualize a sailing logbook (SillageGPX).
+The objective is to create a web application in PHP to record and visualize a sailing logbook (Sillage).
 The system is centered around the concept of a **Trip**. A trip is a container that regroups several pieces of information (title, dates, comments, links) as well as **GPX Tracks**.
 From the design phase, the application is intended to be multi-user and finely manages the privacy of trips (public, unlisted, private) with the ability to revoke/modify shared links.
 

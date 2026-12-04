@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= htmlspecialchars($pageTitle ?? 'SillageGPX') ?></title>
+    <title><?= htmlspecialchars($pageTitle ?? __('site_title')) ?></title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,7 +27,7 @@
         <div class="nav-container">
             <!-- Left: Logo & Primary Nav -->
             <div class="nav-left d-flex align-items-center">
-                <a href="?route=home" class="logo">⛵ <span class="hide-on-mobile">Sillage</span>GPX</a>
+                <a href="?route=home" class="logo">⛵ <?= __('site_title') ?></a>
                 <?php if (isset($_SESSION['user_id'])): ?>
                     <div class="nav-main-links d-flex">
                         <a href="?route=dashboard" class="nav-link">
@@ -108,7 +108,7 @@
 
     <footer class="footer">
         <p>
-            &copy; <?= date('Y') ?> SillageGPX. 
+            &copy; <?= date('Y') ?> <?= __('site_title') ?>. 
             <a href="?route=about" style="color: inherit; text-decoration: underline; margin-left: 0.5rem;"><?= __('about') ?></a>
         </p>
     </footer>

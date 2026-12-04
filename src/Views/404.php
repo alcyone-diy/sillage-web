@@ -1,5 +1,5 @@
 <?php 
-$pageTitle = __('error_404') . ' - SillageGPX';
+$pageTitle = __('error_404') . ' - ' . __('site_title');
 ob_start(); 
 ?>
 

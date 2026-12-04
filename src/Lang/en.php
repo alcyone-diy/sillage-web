@@ -1,7 +1,7 @@
 <?php
 return [
     // Navigation & Layout
-    'site_title' => 'SillageGPX',
+    'site_title' => 'Sillage',
     'dashboard' => 'Logbook',
     'new_trip' => '+ New Trip',
     'logout' => 'Logout',
@@ -27,7 +27,7 @@ return [
     'username' => 'Username',
     'password' => 'Password',
     'log_in' => 'Log In',
-    'new_to_site' => 'New to SillageGPX?',
+    'new_to_site' => 'New to Sillage?',
     'email' => 'Email',
     'create_account' => 'Create Account',
     'invalid_credentials' => 'Invalid username or password.',
@@ -150,7 +150,7 @@ return [
     
     // API Tokens
     'api_tokens_title' => 'API Tokens',
-    'api_tokens_desc' => 'Manage your access tokens to use the SillageGPX API from other applications.',
+    'api_tokens_desc' => 'Manage your access tokens to use the Sillage API from other applications.',
     'add_api_token' => 'Create a token',
     'token_name_prompt' => 'Application name (e.g. Python Script)',
     'token_name_required' => 'Token name is required.',

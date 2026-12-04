@@ -1,5 +1,5 @@
 <?php
-$pageTitle = htmlspecialchars($trip->title) . ' - SillageGPX';
+$pageTitle = htmlspecialchars($trip->title) . ' - ' . __('site_title');
 $isOwner = isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] === (int)$trip->user_id;
 ob_start();
 ?>

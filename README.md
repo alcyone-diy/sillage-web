@@ -1,6 +1,6 @@
-# SillageGPX
+# Sillage
 
-SillageGPX is a modern, elegant, and fast web application designed for sailors to record, manage, and visualize their sailing logbooks. It parses GPX tracks, generates interactive maps and speed charts, and provides fine-grained privacy controls for sharing your journeys.
+Sillage is a modern, elegant, and fast web application designed for sailors to record, manage, and visualize their sailing logbooks. It parses GPX tracks, generates interactive maps and speed charts, and provides fine-grained privacy controls for sharing your journeys.
 
 ## Features
 
@@ -28,8 +28,8 @@ The project includes an automated installation script for Unix-based systems.
 
 1. **Clone the repository**:
    ```bash
-   git clone https://github.com/alcyone-diy/SillageGPX.git
-   cd SillageGPX
+   git clone https://github.com/alcyone-diy/sillage-web.git
+   cd sillage-web
    ```
 
 2. **Run the installation script**:

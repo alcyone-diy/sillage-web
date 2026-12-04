@@ -1,7 +1,7 @@
 <?php
 return [
     // Navigation & Layout
-    'site_title' => 'SillageGPX',
+    'site_title' => 'Sillage',
     'dashboard' => 'Journal de bord',
     'new_trip' => '+ Nouvelle Navigation',
     'logout' => 'Déconnexion',
@@ -27,7 +27,7 @@ return [
     'username' => 'Nom d\'utilisateur',
     'password' => 'Mot de passe',
     'log_in' => 'Se connecter',
-    'new_to_site' => 'Nouveau sur SillageGPX ?',
+    'new_to_site' => 'Nouveau sur Sillage ?',
     'email' => 'Email',
     'create_account' => 'Créer un compte',
     'invalid_credentials' => 'Nom d\'utilisateur ou mot de passe invalide.',
@@ -150,7 +150,7 @@ return [
     
     // API Tokens
     'api_tokens_title' => 'Jetons d\'API',
-    'api_tokens_desc' => 'Gérez vos jetons d\'accès pour utiliser l\'API de SillageGPX depuis d\'autres applications.',
+    'api_tokens_desc' => 'Gérez vos jetons d\'accès pour utiliser l\'API de Sillage depuis d\'autres applications.',
     'add_api_token' => 'Créer un jeton',
     'token_name_prompt' => 'Nom de l\'application (ex: Script Python)',
     'token_name_required' => 'Le nom du jeton est requis.',

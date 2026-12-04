@@ -24,7 +24,7 @@ spl_autoload_register(function ($class) {
 
 $intervalMinutes = round(STATS_CALC_INTERVAL / 60, 1);
 echo "====================================================\n";
-echo "SillageGPX - Recalcul de toutes les traces GPX\n";
+echo "Sillage - Recalcul de toutes les traces GPX\n";
 echo "Intervalle de calcul configuré : " . STATS_CALC_INTERVAL . "s ({$intervalMinutes} min)\n";
 echo "====================================================\n\n";
 

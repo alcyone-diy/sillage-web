@@ -1,6 +1,6 @@
 #!/bin/bash
 
-echo "🚀 Starting SillageGPX installation..."
+echo "🚀 Starting Sillage installation..."
 
 # 1. Check for required directories
 echo "📂 Creating necessary directories..."
