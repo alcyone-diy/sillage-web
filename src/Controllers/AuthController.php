@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Models\User;
+use App\Utils\Turnstile;
 
 class AuthController {
     
@@ -11,6 +12,14 @@ class AuthController {
             exit;
         }
         require SRC_PATH . '/Views/login.php';
+    }
+
+    public function handleLoginOrRegister(): void {
+        if (isset($_POST['register'])) {
+            $this->handleRegister();
+            return;
+        }
+        $this->handleLogin();
     }
 
     public function handleLogin() {
@@ -68,27 +77,17 @@ class AuthController {
             return;
         }
 
-        if (defined('TURNSTILE_SECRET_KEY') && TURNSTILE_SECRET_KEY !== '') {
-            $turnstileResponse = $_POST['cf-turnstile-response'] ?? '';
-            if (empty($turnstileResponse)) {
+        if (Turnstile::isEnabled()) {
+            $turnstileResponse = (isset($_POST['cf-turnstile-response']) && is_string($_POST['cf-turnstile-response']))
+                ? $_POST['cf-turnstile-response']
+                : '';
+            if ($turnstileResponse === '') {
                 $error = __('captcha_required');
                 require SRC_PATH . '/Views/login.php';
                 return;
             }
 
-            $ch = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
-                'secret' => TURNSTILE_SECRET_KEY,
-                'response' => $turnstileResponse,
-                'remoteip' => $_SERVER['REMOTE_ADDR']
-            ]));
-            $verifyResponse = curl_exec($ch);
-            curl_close($ch);
-
-            $responseData = json_decode($verifyResponse);
-            if (!$responseData || !$responseData->success) {
+            if (!Turnstile::verify($turnstileResponse)) {
                 $error = __('captcha_failed');
                 require SRC_PATH . '/Views/login.php';
                 return;
