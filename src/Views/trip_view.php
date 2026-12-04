@@ -74,7 +74,10 @@ ob_start();
             day: "<?= __('day') ?>",
             speedUnit: "<?= __('speed_unit') ?>",
             distanceUnit: "<?= __('distance_unit') ?>",
-            durationUnit: "<?= __('duration_unit') ?>"
+            durationUnit: "<?= __('duration_unit') ?>",
+            gpsPlaceholder: <?= json_encode(__('gps_placeholder')) ?>,
+            copy: <?= json_encode(__('copy')) ?>,
+            copied: <?= json_encode(__('copied')) ?>
         };
     </script>
     
@@ -96,6 +99,26 @@ ob_start();
 
     <div class="map-container glass-card mb-4">
         <div id="map" class="leaflet-map"></div>
+        <div id="gpsInfoBar" class="gps-info-bar" aria-live="polite">
+            <div class="gps-info-left">
+                <span class="gps-badge">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <?= __('gps_position') ?>
+                </span>
+                <span id="gpsCoordsValue" class="gps-coords-value is-placeholder"><?= htmlspecialchars(__('gps_placeholder')) ?></span>
+                <span id="gpsPointMeta" class="gps-point-meta"></span>
+            </div>
+            <div class="gps-info-actions">
+                <div class="gps-format-toggle" role="group" aria-label="GPS format">
+                    <button type="button" class="gps-format-btn active" data-format="ddm" aria-pressed="true" title="<?= htmlspecialchars(__('gps_format_ddm')) ?>">DDM</button>
+                    <button type="button" class="gps-format-btn" data-format="dd" aria-pressed="false" title="<?= htmlspecialchars(__('gps_format_dd')) ?>">DD</button>
+                </div>
+                <button type="button" id="gpsCopyBtn" class="gps-copy-btn" disabled title="<?= htmlspecialchars(__('copy_gps')) ?>">
+                    <svg class="gps-copy-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                    <span id="gpsCopyLabel"><?= __('copy') ?></span>
+                </button>
+            </div>
+        </div>
     </div>
     
     <div class="chart-panel glass-card mb-4">

@@ -108,6 +108,11 @@ return [
     'trip_overview' => 'Aperçu de la Navigation',
     'days' => 'Jours',
     'day' => 'Jour',
+    'gps_position' => 'GPS',
+    'gps_placeholder' => 'Survolez ou touchez la trace ou le graphe',
+    'gps_format_ddm' => 'Degrés Minutes Décimales (Nautique)',
+    'gps_format_dd' => 'Degrés Décimaux',
+    'copy_gps' => 'Copier les coordonnées GPS',
 
     // Profile & Passkeys
     'profile' => 'Profil',

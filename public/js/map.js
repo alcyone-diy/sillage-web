@@ -11,6 +11,169 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let mapPolylines = [];
     let speedChartInstance = null;
+    let currentGpsPoint = null;
+    let pendingMapPoint = null;
+    let gpsFormat = 'ddm';
+    try {
+        const savedFmt = localStorage.getItem('sillage_gps_format');
+        if (savedFmt === 'dd' || savedFmt === 'ddm') {
+            gpsFormat = savedFmt;
+        }
+    } catch (e) {
+        // Ignore storage errors (e.g. private mode)
+    }
+
+    const gpsCoordsEl = document.getElementById('gpsCoordsValue');
+    const gpsMetaEl = document.getElementById('gpsPointMeta');
+    const gpsCopyBtn = document.getElementById('gpsCopyBtn');
+    const gpsCopyLabel = document.getElementById('gpsCopyLabel');
+    const gpsFormatBtns = document.querySelectorAll('.gps-format-btn');
+    let copyResetTimeout = null;
+
+    function toDDM(value, posDir, negDir, degPad) {
+        const dir = value >= 0 ? posDir : negDir;
+        const abs = Math.abs(value);
+        let deg = Math.floor(abs);
+        let min = (abs - deg) * 60;
+        if (min >= 59.9995) {
+            deg += 1;
+            min = 0;
+        }
+        const degStr = String(deg).padStart(degPad, '0');
+        const minStr = min.toFixed(3).padStart(6, '0');
+        return `${degStr}° ${minStr}' ${dir}`;
+    }
+
+    function formatCoordinates(lat, lon, format) {
+        if (format === 'dd') {
+            return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+        }
+        return `${toDDM(lat, 'N', 'S', 2)}, ${toDDM(lon, 'E', 'W', 3)}`;
+    }
+
+    function updateGpsBar(point) {
+        if (!gpsCoordsEl) return;
+
+        const hasCoords = point
+            && point.lat !== null && point.lat !== undefined && point.lat !== ''
+            && point.lon !== null && point.lon !== undefined && point.lon !== ''
+            && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon));
+
+        if (hasCoords) {
+            const lat = Number(point.lat);
+            const lon = Number(point.lon);
+            gpsCoordsEl.textContent = formatCoordinates(lat, lon, gpsFormat);
+            gpsCoordsEl.classList.remove('is-placeholder');
+            if (gpsCopyBtn) gpsCopyBtn.disabled = false;
+
+            if (gpsMetaEl) {
+                const parts = [];
+                if (point.t) {
+                    const d = new Date(point.t);
+                    if (!isNaN(d.getTime())) {
+                        parts.push(d.toLocaleTimeString(document.documentElement.lang || 'en-US', { hour: '2-digit', minute: '2-digit' }));
+                    }
+                }
+                if (point.v !== undefined && point.v !== null && !isNaN(Number(point.v))) {
+                    parts.push(`${Number(point.v).toFixed(1)} ${window.TRIP_LANG.speedUnit || 'kts'}`);
+                }
+                gpsMetaEl.textContent = parts.join(' · ');
+            }
+        } else {
+            gpsCoordsEl.textContent = window.TRIP_LANG.gpsPlaceholder || 'Hover or tap the track or chart';
+            gpsCoordsEl.classList.add('is-placeholder');
+            if (gpsCopyBtn) gpsCopyBtn.disabled = true;
+            if (gpsMetaEl) gpsMetaEl.textContent = '';
+        }
+    }
+
+    function syncFormatButtons() {
+        gpsFormatBtns.forEach(btn => {
+            const isActive = btn.dataset.format === gpsFormat;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
+    }
+
+    gpsFormatBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const fmt = btn.dataset.format;
+            if (fmt !== 'ddm' && fmt !== 'dd') return;
+            gpsFormat = fmt;
+            try {
+                localStorage.setItem('sillage_gps_format', gpsFormat);
+            } catch (e) {
+                // Ignore storage errors
+            }
+            syncFormatButtons();
+            updateGpsBar(currentGpsPoint);
+        });
+    });
+    syncFormatButtons();
+
+    if (gpsCopyBtn) {
+        gpsCopyBtn.addEventListener('click', () => {
+            if (!currentGpsPoint || !gpsCoordsEl || gpsCoordsEl.classList.contains('is-placeholder')) {
+                return;
+            }
+            const textToCopy = gpsCoordsEl.textContent.trim();
+
+            const showCopiedFeedback = () => {
+                gpsCopyBtn.classList.add('is-copied');
+                if (gpsCopyLabel) gpsCopyLabel.textContent = window.TRIP_LANG.copied || 'Copied!';
+                if (copyResetTimeout) clearTimeout(copyResetTimeout);
+                copyResetTimeout = setTimeout(() => {
+                    gpsCopyBtn.classList.remove('is-copied');
+                    if (gpsCopyLabel) gpsCopyLabel.textContent = window.TRIP_LANG.copy || 'Copy';
+                }, 2000);
+            };
+
+            const fallbackCopy = (text) => {
+                const textArea = document.createElement('textarea');
+                textArea.value = text;
+                textArea.style.position = 'fixed';
+                textArea.style.top = '0';
+                textArea.style.left = '0';
+                textArea.style.opacity = '0';
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    showCopiedFeedback();
+                } catch (err) {
+                    // Ignore
+                }
+                document.body.removeChild(textArea);
+            };
+
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(textToCopy)
+                    .then(showCopiedFeedback)
+                    .catch(() => fallbackCopy(textToCopy));
+            } else {
+                fallbackCopy(textToCopy);
+            }
+        });
+    }
+
+    function showHoverMarker(lat, lon) {
+        if (!window.hoverMarker) {
+            window.hoverMarker = L.circleMarker([lat, lon], {
+                radius: 6,
+                color: '#fff',
+                fillColor: '#ef4444',
+                fillOpacity: 1,
+                weight: 2,
+                interactive: false
+            }).addTo(map);
+        } else {
+            window.hoverMarker.setLatLng([lat, lon]);
+            if (!map.hasLayer(window.hoverMarker)) {
+                window.hoverMarker.addTo(map);
+            }
+        }
+    }
     
     // Palette for different steps
     const palette = [
@@ -47,6 +210,8 @@ document.addEventListener('DOMContentLoaded', () => {
             map.removeLayer(window.hoverMarker);
             window.hoverMarker = null;
         }
+        currentGpsPoint = null;
+        updateGpsBar(null);
 
         let stats = { distance: 0, duration: 0, maxSpeed: 0 };
         let tracksToRender = [];
@@ -71,6 +236,47 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let allSpeedPoints = [];
         let allMapPoints = [];
+        let datasetsArrayPoints = {};
+        let datasetKeys = [];
+
+        function syncFromMapLatLng(datasetKey, latlng) {
+            const points = datasetsArrayPoints[datasetKey];
+            if (!points || points.length === 0) return;
+
+            const cosLat = Math.cos(latlng.lat * Math.PI / 180);
+            let bestDist = Infinity;
+            let bestPoint = null;
+            let bestIdx = -1;
+
+            for (let i = 0; i < points.length; i++) {
+                const p = points[i];
+                if (!p || p.lat === undefined || p.lon === undefined || p.lat === null || p.lon === null) continue;
+                const dLat = Number(p.lat) - latlng.lat;
+                const dLon = (Number(p.lon) - latlng.lng) * cosLat;
+                const dist = dLat * dLat + dLon * dLon;
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestPoint = p;
+                    bestIdx = i;
+                }
+            }
+
+            if (bestPoint) {
+                currentGpsPoint = bestPoint;
+                showHoverMarker(Number(bestPoint.lat), Number(bestPoint.lon));
+                updateGpsBar(bestPoint);
+
+                const datasetIndex = datasetKeys.indexOf(datasetKey);
+                if (speedChartInstance && datasetIndex !== -1 && bestIdx !== -1) {
+                    const active = [{ datasetIndex: datasetIndex, index: bestIdx }];
+                    speedChartInstance.setActiveElements(active);
+                    if (speedChartInstance.tooltip) {
+                        speedChartInstance.tooltip.setActiveElements(active, { x: 0, y: 0 });
+                    }
+                    speedChartInstance.update('none');
+                }
+            }
+        }
 
         tracksToRender.forEach(item => {
             const data = item.trackInfo.data;
@@ -83,26 +289,46 @@ document.addEventListener('DOMContentLoaded', () => {
                 const pline = L.polyline(latlngs, {
                     color: `rgb(${item.color})`,
                     weight: 4,
-                    opacity: 0.8
+                    opacity: 0.8,
+                    interactive: false
+                }).addTo(map);
+
+                // Wider invisible hit target for easier mouse hover & mobile tap
+                const hitLine = L.polyline(latlngs, {
+                    color: `rgb(${item.color})`,
+                    weight: 18,
+                    opacity: 0
                 }).addTo(map);
 
                 const dayIndex = days.indexOf(item.datasetKey);
-                pline.bindTooltip(`<strong>${window.TRIP_LANG.day || 'Day'} ${dayIndex + 1}</strong>`, { sticky: true });
+                hitLine.bindTooltip(`<strong>${window.TRIP_LANG.day || 'Day'} ${dayIndex + 1}</strong>`, { sticky: true });
                 
-                pline.on('click', () => {
-                    const el = document.getElementById(`step-li-${item.datasetKey}`);
-                    if (el) el.click();
+                hitLine.on('click', (e) => {
+                    if (dayKey === 'all' && days.length > 1) {
+                        pendingMapPoint = { datasetKey: item.datasetKey, latlng: e.latlng };
+                        const el = document.getElementById(`step-li-${item.datasetKey}`);
+                        if (el) {
+                            el.click();
+                            return;
+                        }
+                        pendingMapPoint = null;
+                    }
+                    syncFromMapLatLng(item.datasetKey, e.latlng);
                 });
 
-                pline.on('mouseover', function () {
-                    this.setStyle({ weight: 8, opacity: 1 });
-                });
-                
-                pline.on('mouseout', function () {
-                    this.setStyle({ weight: 4, opacity: 0.8 });
+                hitLine.on('mouseover', () => {
+                    pline.setStyle({ weight: 7, opacity: 1 });
                 });
 
-                mapPolylines.push(pline);
+                hitLine.on('mousemove', (e) => {
+                    syncFromMapLatLng(item.datasetKey, e.latlng);
+                });
+                
+                hitLine.on('mouseout', () => {
+                    pline.setStyle({ weight: 4, opacity: 0.8 });
+                });
+
+                mapPolylines.push(pline, hitLine);
             }
 
             if (data && data.speed_points) {
@@ -169,8 +395,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         let labels = [];
         let datasetsArrayData = {};
-        let datasetsArrayPoints = {};
-        Object.keys(datasetsMap).forEach(k => {
+        datasetsArrayPoints = {};
+        datasetKeys = Object.keys(datasetsMap);
+        datasetKeys.forEach(k => {
             datasetsArrayData[k] = [];
             datasetsArrayPoints[k] = [];
         });
@@ -240,37 +467,18 @@ document.addEventListener('DOMContentLoaded', () => {
                             let foundPoint = null;
                             for (let i = 0; i < activeElements.length; i++) {
                                 const active = activeElements[i];
-                                const datasetKey = Object.keys(datasetsMap)[active.datasetIndex];
+                                const datasetKey = datasetKeys[active.datasetIndex];
                                 const point = datasetsArrayPoints[datasetKey][active.index];
-                                if (point && point.lat && point.lon) {
+                                if (point && point.lat !== undefined && point.lon !== undefined && point.lat !== null && point.lon !== null) {
                                     foundPoint = point;
                                     break;
                                 }
                             }
 
                             if (foundPoint) {
-                                if (!window.hoverMarker) {
-                                    window.hoverMarker = L.circleMarker([foundPoint.lat, foundPoint.lon], {
-                                        radius: 6,
-                                        color: '#fff',
-                                        fillColor: '#ef4444',
-                                        fillOpacity: 1,
-                                        weight: 2
-                                    }).addTo(map);
-                                } else {
-                                    window.hoverMarker.setLatLng([foundPoint.lat, foundPoint.lon]);
-                                    if (!map.hasLayer(window.hoverMarker)) {
-                                        window.hoverMarker.addTo(map);
-                                    }
-                                }
-                            } else {
-                                if (window.hoverMarker && map.hasLayer(window.hoverMarker)) {
-                                    map.removeLayer(window.hoverMarker);
-                                }
-                            }
-                        } else {
-                            if (window.hoverMarker && map.hasLayer(window.hoverMarker)) {
-                                map.removeLayer(window.hoverMarker);
+                                currentGpsPoint = foundPoint;
+                                showHoverMarker(Number(foundPoint.lat), Number(foundPoint.lon));
+                                updateGpsBar(foundPoint);
                             }
                         }
                     },
@@ -307,6 +515,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 }
             });
+        }
+
+        if (pendingMapPoint) {
+            const pt = pendingMapPoint;
+            pendingMapPoint = null;
+            if (pt.datasetKey === dayKey) {
+                syncFromMapLatLng(pt.datasetKey, pt.latlng);
+            }
         }
     }
 
