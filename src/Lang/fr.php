@@ -116,6 +116,18 @@ return [
     'download_gpx' => 'Télécharger le fichier GPX',
     'download_all_gpx_zip' => 'Tout télécharger (.zip)',
     'gpx_label' => 'GPX',
+    'gps_format' => 'Format GPS',
+    'generate_new_link' => 'Générer un nouveau lien',
+    'confirm_regenerate_link' => 'Êtes-vous sûr de vouloir générer un nouveau lien de partage ? L\'ancien lien cessera immédiatement de fonctionner.',
+    'delete_track' => 'Supprimer cette trace',
+    'remove_file' => 'Retirer ce fichier',
+    'files_ready_to_upload' => 'fichiers prêts à être envoyés',
+    'confirm_delete_track' => 'Êtes-vous sûr de vouloir supprimer cette trace ? Cette action est irréversible.',
+    'delete_track_failed' => 'Impossible de supprimer la trace.',
+    'delete_track_network_error' => 'Erreur réseau lors de la suppression de la trace.',
+    'error_403' => 'Accès refusé',
+    'access_denied_title' => 'Vous n\'avez pas l\'autorisation d\'accéder à cette page.',
+    'access_denied_desc' => 'Cette navigation est privée et appartient à un autre utilisateur, ou bien vous n\'avez pas les droits nécessaires.',
 
     // Profile & Passkeys
     'profile' => 'Profil',

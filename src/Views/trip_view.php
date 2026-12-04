@@ -88,7 +88,7 @@ ob_start();
             <?php if ($trip->visibility === 'unlisted'): ?>
                 <div class="share-link-box">
                     <button class="btn btn-outline btn-sm" id="copyBtn" data-token="<?= htmlspecialchars($trip->unlisted_token) ?>" onclick="copyShareUrl()"><?= __('copy_link') ?></button>
-                    <button class="btn btn-outline btn-sm" onclick="regenerateToken(<?= $trip->id ?>)" title="Generate new link"><?= __('regenerate') ?></button>
+                    <button class="btn btn-outline btn-sm" onclick="regenerateToken(<?= $trip->id ?>)" title="<?= htmlspecialchars(__('generate_new_link')) ?>"><?= __('regenerate') ?></button>
                 </div>
             <?php endif; ?>
         </div>
@@ -159,7 +159,7 @@ ob_start();
                         <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
                     </button>
                 </div>
-                <div class="gps-format-toggle" role="group" aria-label="GPS format">
+                <div class="gps-format-toggle" role="group" aria-label="<?= htmlspecialchars(__('gps_format')) ?>">
                     <button type="button" class="gps-format-btn active" data-format="ddm" aria-pressed="true" title="<?= htmlspecialchars(__('gps_format_ddm')) ?>">DDM</button>
                     <button type="button" class="gps-format-btn" data-format="dd" aria-pressed="false" title="<?= htmlspecialchars(__('gps_format_dd')) ?>">DD</button>
                 </div>
@@ -226,7 +226,7 @@ function copyShareUrl() {
 }
 
 function regenerateToken(tripId) {
-    if (!confirm('Are you sure you want to generate a new share link? The old link will immediately stop working.')) {
+    if (!confirm(<?= json_encode(__('confirm_regenerate_link')) ?>)) {
         return;
     }
     fetch('?route=regenerate_token', {

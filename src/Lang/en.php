@@ -116,6 +116,18 @@ return [
     'download_gpx' => 'Download GPX file',
     'download_all_gpx_zip' => 'Download all (.zip)',
     'gpx_label' => 'GPX',
+    'gps_format' => 'GPS format',
+    'generate_new_link' => 'Generate new link',
+    'confirm_regenerate_link' => 'Are you sure you want to generate a new share link? The old link will immediately stop working.',
+    'delete_track' => 'Delete this track',
+    'remove_file' => 'Remove this file',
+    'files_ready_to_upload' => 'files ready to upload',
+    'confirm_delete_track' => 'Are you sure you want to delete this track? This action cannot be undone.',
+    'delete_track_failed' => 'Failed to delete track.',
+    'delete_track_network_error' => 'Network error while deleting track.',
+    'error_403' => 'Access Denied',
+    'access_denied_title' => 'You do not have permission to access this page.',
+    'access_denied_desc' => 'This trip is private and belongs to another user, or you do not have the required permissions.',
     
     // Profile & Passkeys
     'profile' => 'Profile',

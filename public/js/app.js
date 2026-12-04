@@ -138,12 +138,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         function updateUI() {
+            const lang = window.APP_LANG || {};
             // Update the dropzone text
             if (display) {
                 if (dataTransfer.files.length > 0) {
-                    display.textContent = dataTransfer.files.length + ' files ready to upload';
+                    display.textContent = dataTransfer.files.length + ' ' + (lang.filesReadyToUpload || 'files ready to upload');
                 } else {
-                    display.textContent = 'Choose GPX files or drag & drop them here';
+                    display.textContent = lang.chooseFiles || 'Choose GPX files or drag & drop them here';
                 }
             }
 
@@ -163,7 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     removeBtn.type = 'button';
                     removeBtn.className = 'remove-file';
                     removeBtn.innerHTML = '&times;';
-                    removeBtn.title = 'Remove this file';
+                    removeBtn.title = lang.removeFile || 'Remove this file';
                     
                     removeBtn.addEventListener('click', () => {
                         // Create a new DataTransfer, add all EXCEPT the removed one
@@ -191,7 +192,8 @@ document.addEventListener('DOMContentLoaded', () => {
     deleteExistingBtns.forEach(btn => {
         btn.addEventListener('click', async function(e) {
             e.preventDefault();
-            const confirmed = await customConfirm('Are you sure you want to delete this track? This action cannot be undone.');
+            const lang = window.APP_LANG || {};
+            const confirmed = await customConfirm(lang.confirmDeleteTrack || 'Are you sure you want to delete this track? This action cannot be undone.');
             if (!confirmed) {
                 return;
             }
@@ -213,11 +215,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     listItem.style.opacity = '0';
                     setTimeout(() => listItem.remove(), 300);
                 } else {
-                    await customAlert('Error: ' + (data.error || 'Failed to delete track.'));
+                    await customAlert((lang.error || 'Error:') + ' ' + (data.error || lang.deleteTrackFailed || 'Failed to delete track.'));
                 }
             })
             .catch(async err => {
-                await customAlert('Network error while deleting track.');
+                await customAlert(lang.deleteTrackNetworkError || 'Network error while deleting track.');
             });
         });
     });

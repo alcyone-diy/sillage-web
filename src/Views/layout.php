@@ -147,6 +147,17 @@
     <!-- Scripts -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        window.APP_LANG = {
+            filesReadyToUpload: <?= json_encode(__('files_ready_to_upload')) ?>,
+            chooseFiles: <?= json_encode(__('choose_files')) ?>,
+            removeFile: <?= json_encode(__('remove_file')) ?>,
+            confirmDeleteTrack: <?= json_encode(__('confirm_delete_track')) ?>,
+            error: <?= json_encode(__('error')) ?>,
+            deleteTrackFailed: <?= json_encode(__('delete_track_failed')) ?>,
+            deleteTrackNetworkError: <?= json_encode(__('delete_track_network_error')) ?>
+        };
+    </script>
     <script src="js/app.js?v=<?= @filemtime(PUBLIC_PATH . '/js/app.js') ?: 1 ?>"></script>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
