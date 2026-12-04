@@ -4,10 +4,7 @@ namespace App\Controllers;
 use App\Middleware\ApiAuth;
 use App\Models\Boat;
 use App\Models\Trip;
-use App\Models\TripStep;
-use App\Models\GpxTrack;
-use App\Utils\GpxParser;
-use App\Utils\Database;
+use App\Services\GpxTrackService;
 
 class ApiController {
     
@@ -98,68 +95,21 @@ class ApiController {
             $this->jsonResponse(['success' => false, 'error' => 'Trip not found or unauthorized'], 404);
         }
         
-        $tmpName = $_FILES['gpx_file']['tmp_name'];
-        $name = basename($_FILES['gpx_file']['name']);
-        
-        $tripGpxPath = GPX_PATH . '/' . $userId . '/' . $tripId;
-        if (!is_dir($tripGpxPath)) {
-            mkdir($tripGpxPath, 0755, true);
-        }
-        
-        $safeName = $userId . '/' . $tripId . '/' . uniqid() . '_' . preg_replace('/[^a-zA-Z0-9.-]/', '_', $name);
-        $destination = GPX_PATH . '/' . $safeName;
-        
-        if (move_uploaded_file($tmpName, $destination)) {
-            $stats = GpxParser::parse($destination);
-            if ($stats) {
-                // Determine order_index
-                $pdo = Database::getConnection();
-                $stmt = $pdo->prepare('SELECT MAX(order_index) FROM trip_steps WHERE trip_id = ?');
-                $stmt->execute([$tripId]);
-                $maxOrder = (int)$stmt->fetchColumn();
-                $order = $maxOrder + 1;
-                
-                $stepTitle = pathinfo($name, PATHINFO_FILENAME);
-                $step = TripStep::create($tripId, $stepTitle, $order);
-                
-                $trackCreated = GpxTrack::create($step->id, $safeName, $stats);
-                
-                if ($trackCreated) {
-                    $jsonFile = $tripGpxPath . '/track_' . $step->id . '.json';
-                    file_put_contents($jsonFile, json_encode([
-                        'map_points' => $stats['map_points'],
-                        'speed_points' => $stats['speed_points']
-                    ]));
-                    
-                    $tripStartDate = $trip->start_date;
-                    $tripEndDate = $trip->end_date;
-                    
-                    if (!$tripStartDate || $stats['start_time'] < $tripStartDate) {
-                        $trip->start_date = date('Y-m-d', strtotime($stats['start_time']));
-                    }
-                    if (!$tripEndDate || $stats['end_time'] > $tripEndDate) {
-                        $trip->end_date = date('Y-m-d', strtotime($stats['end_time']));
-                    }
-                    
-                    $trip->update();
-                    
-                    $this->jsonResponse([
-                        'success' => true, 
-                        'message' => 'Track uploaded and saved successfully',
-                        'file_hash' => $stats['file_hash']
-                    ]);
-                } else {
-                    // Duplicate track (UUID or Hash conflict)
-                    $pdo->prepare('DELETE FROM trip_steps WHERE id = ?')->execute([$step->id]);
-                    unlink($destination);
-                    $this->jsonResponse(['success' => false, 'error' => 'Duplicate track detected'], 409);
-                }
-            } else {
-                unlink($destination);
-                $this->jsonResponse(['success' => false, 'error' => 'Invalid or unparseable GPX file'], 400);
-            }
-        } else {
-            $this->jsonResponse(['success' => false, 'error' => 'Failed to move uploaded file'], 500);
-        }
+        $result = GpxTrackService::attachUploadedFile(
+            $trip,
+            (string)$_FILES['gpx_file']['tmp_name'],
+            (string)$_FILES['gpx_file']['name']
+        );
+
+        match ($result['status']) {
+            'ok' => $this->jsonResponse([
+                'success' => true,
+                'message' => 'Track uploaded and saved successfully',
+                'file_hash' => $result['file_hash'],
+            ]),
+            'duplicate' => $this->jsonResponse(['success' => false, 'error' => 'Duplicate track detected'], 409),
+            'invalid_gpx' => $this->jsonResponse(['success' => false, 'error' => 'Invalid or unparseable GPX file'], 400),
+            default => $this->jsonResponse(['success' => false, 'error' => 'Failed to move uploaded file'], 500),
+        };
     }
 }

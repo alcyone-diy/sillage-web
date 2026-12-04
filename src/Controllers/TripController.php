@@ -7,7 +7,7 @@ use App\Models\Trip;
 use App\Models\TripStep;
 use App\Models\GpxTrack;
 use App\Models\TripLink;
-use App\Utils\GpxParser;
+use App\Services\GpxTrackService;
 
 class TripController {
 
@@ -92,7 +92,7 @@ class TripController {
             
             // Handle GPX upload
             if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
-                $this->processGpxUploads($trip, $_FILES['gpx_files']);
+                GpxTrackService::attachMultipleUploads($trip, $_FILES['gpx_files']);
             }
             header("Location: ?route=trip&id=" . $trip->id);
             exit;
@@ -101,72 +101,6 @@ class TripController {
             $userBoats = Boat::findAllByUser($userId);
             $previousBoatNames = Trip::getPreviousBoatNames($userId);
             require SRC_PATH . '/Views/trip_form.php';
-        }
-    }
-
-    private function processGpxUploads(Trip $trip, array $files, int $startingOrder = 0) {
-        // Ensure upload directories exist
-        if (!is_dir(GPX_PATH)) {
-            mkdir(GPX_PATH, 0755, true);
-        }
-        $tripGpxPath = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
-        if (!is_dir($tripGpxPath)) {
-            mkdir($tripGpxPath, 0755, true);
-        }
-        
-        // Simple step logic: one step per file for now
-        $order = $startingOrder;
-        $tripStartDate = $trip->start_date ? date('Y-m-d H:i:s', strtotime($trip->start_date)) : null;
-        $tripEndDate = $trip->end_date ? date('Y-m-d H:i:s', strtotime($trip->end_date)) : null;
-
-        for ($i = 0; $i < count($files['name']); $i++) {
-            if ($files['error'][$i] === UPLOAD_ERR_OK) {
-                $tmpName = $files['tmp_name'][$i];
-                $name = basename($files['name'][$i]);
-                
-                $safeName = $trip->user_id . '/' . $trip->id . '/' . uniqid() . '_' . preg_replace('/[^a-zA-Z0-9.-]/', '_', $name);
-                $destination = GPX_PATH . '/' . $safeName;
-                
-                if (move_uploaded_file($tmpName, $destination)) {
-                    $stats = GpxParser::parse($destination);
-                    if ($stats) {
-                        $stepTitle = pathinfo($name, PATHINFO_FILENAME);
-                        $step = TripStep::create($trip->id, $stepTitle, $order++);
-                        
-                        $trackCreated = GpxTrack::create($step->id, $safeName, $stats);
-                        
-                        if ($trackCreated) {
-                            // Save downsampled data for frontend in the trip directory
-                            $jsonFile = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id . '/track_' . $step->id . '.json';
-                            file_put_contents($jsonFile, json_encode([
-                                'map_points' => $stats['map_points'],
-                                'speed_points' => $stats['speed_points']
-                            ]));
-                            
-                            // Update trip start/end date
-                            if (!$tripStartDate || $stats['start_time'] < $tripStartDate) {
-                                $tripStartDate = $stats['start_time'];
-                            }
-                            if (!$tripEndDate || $stats['end_time'] > $tripEndDate) {
-                                $tripEndDate = $stats['end_time'];
-                            }
-                        } else {
-                            // Track creation failed (duplicate file hash or UUID)
-                            // Clean up the orphaned step and uploaded file
-                            $pdo = \App\Utils\Database::getConnection();
-                            $pdo->prepare('DELETE FROM trip_steps WHERE id = ?')->execute([$step->id]);
-                            unlink($destination);
-                            $order--; // Revert order increment
-                        }
-                    }
-                }
-            }
-        }
-        
-        if ($tripStartDate) {
-            $trip->start_date = date('Y-m-d', strtotime($tripStartDate));
-            $trip->end_date = date('Y-m-d', strtotime($tripEndDate));
-            $trip->update();
         }
     }
 
@@ -230,16 +164,7 @@ class TripController {
         
         // Handle new GPX uploads if any
         if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
-            $steps = TripStep::findByTripId($trip->id);
-            $maxOrder = 0;
-            foreach ($steps as $step) {
-                if ($step->order_index > $maxOrder) {
-                    $maxOrder = $step->order_index;
-                }
-            }
-            $startingOrder = count($steps) > 0 ? $maxOrder + 1 : 0;
-            
-            $this->processGpxUploads($trip, $_FILES['gpx_files'], $startingOrder);
+            GpxTrackService::attachMultipleUploads($trip, $_FILES['gpx_files']);
         }
         
         header("Location: ?route=trip&id=" . $trip->id);
@@ -264,34 +189,9 @@ class TripController {
             die(json_encode(['error' => 'Access denied']));
         }
         
-        // Delete JSON data file first so the directory can be empty
-        $jsonFile = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id . '/track_' . $stepId . '.json';
-        if (file_exists($jsonFile)) {
-            unlink($jsonFile);
-        }
-        
-        // Delete GPX files and empty directories
-        $tracks = GpxTrack::findByTripStepId($stepId);
-        foreach ($tracks as $track) {
-            $gpxFile = GPX_PATH . '/' . $track->file_path;
-            if (file_exists($gpxFile)) {
-                unlink($gpxFile);
-                $tripDir = dirname($gpxFile);
-                if (is_dir($tripDir) && count(scandir($tripDir)) == 2) { // just . and ..
-                    rmdir($tripDir);
-                    $userDir = dirname($tripDir);
-                    if (is_dir($userDir) && count(scandir($userDir)) == 2) {
-                        rmdir($userDir);
-                    }
-                }
-            }
-        }
-        
-        // Delete from DB
-        $pdo = \App\Utils\Database::getConnection();
-        $stmt = $pdo->prepare('DELETE FROM trip_steps WHERE id = ?');
-        $stmt->execute([$stepId]);
-        
+        GpxTrackService::deleteStep($trip, $stepId);
+
+        header('Content-Type: application/json');
         echo json_encode(['success' => true]);
         exit;
     }
@@ -303,43 +203,11 @@ class TripController {
         $trip = Trip::findById($tripId);
         if (!$trip || $trip->user_id !== $userId) {
             http_response_code(403);
-            die("Access denied.");
+            require SRC_PATH . '/Views/403.php';
+            exit;
         }
         
-        // Delete all track files for this trip
-        $steps = TripStep::findByTripId($trip->id);
-        foreach ($steps as $step) {
-            $tracks = GpxTrack::findByTripStepId($step->id);
-            foreach ($tracks as $track) {
-                $gpxFile = GPX_PATH . '/' . $track->file_path;
-                if (file_exists($gpxFile)) {
-                    unlink($gpxFile);
-                }
-            }
-            
-            $jsonFile = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id . '/track_' . $step->id . '.json';
-            if (file_exists($jsonFile)) {
-                unlink($jsonFile);
-            }
-        }
-        
-        // Remove trip directory if it exists and is empty
-        $tripDir = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
-        if (is_dir($tripDir)) {
-            $files = array_diff(scandir($tripDir), ['.', '..']);
-            if (empty($files)) {
-                rmdir($tripDir);
-            }
-        }
-        
-        // Remove user directory if it exists and is empty
-        $userDir = GPX_PATH . '/' . $trip->user_id;
-        if (is_dir($userDir)) {
-            $files = array_diff(scandir($userDir), ['.', '..']);
-            if (empty($files)) {
-                rmdir($userDir);
-            }
-        }
+        GpxTrackService::deleteTripFiles($trip);
         
         // Delete from database (Cascade will delete steps, tracks, links)
         $pdo = \App\Utils\Database::getConnection();

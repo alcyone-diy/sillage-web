@@ -14,9 +14,15 @@ class GpxParser {
         }
 
         $fileContent = file_get_contents($filePath);
+        if ($fileContent === false || trim($fileContent) === '') {
+            return null;
+        }
         $fileHash = hash('sha256', $fileContent);
 
+        $prevLibxml = libxml_use_internal_errors(true);
         $xml = simplexml_load_string($fileContent);
+        libxml_clear_errors();
+        libxml_use_internal_errors($prevLibxml);
         if ($xml === false || !isset($xml->trk)) {
             return null;
         }
@@ -36,7 +42,11 @@ class GpxParser {
                     $timeStr = (string) $pt->time;
                     if (empty($timeStr)) continue;
                     
-                    $time = new DateTime($timeStr);
+                    try {
+                        $time = new DateTime($timeStr);
+                    } catch (\Throwable) {
+                        continue;
+                    }
                     $segment[] = [
                         'lat' => $lat,
                         'lon' => $lon,
