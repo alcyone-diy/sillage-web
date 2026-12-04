@@ -628,6 +628,28 @@ textarea.form-control {
   margin-right: 1rem;
 }
 
+.file-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.file-list-item .download-file {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-primary);
+  padding: 0.3rem 0.45rem;
+  border-radius: var(--radius-sm);
+  transition: var(--transition);
+}
+
+.file-list-item .download-file:hover {
+  background: rgba(2, 132, 199, 0.1);
+  color: var(--accent-secondary);
+}
+
 .file-list-item .remove-file {
   background: transparent;
   border: none;
@@ -700,6 +722,83 @@ textarea.form-control {
 .share-link-box {
   display: flex;
   gap: 0.5rem;
+}
+
+/* GPX Download Button & Dropdown */
+.gpx-download-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.gpx-download-dropdown {
+  position: relative;
+  display: inline-block;
+}
+
+.gpx-download-menu[hidden] {
+  display: none;
+}
+
+.gpx-download-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  min-width: 220px;
+  max-width: 300px;
+  background: var(--bg-glass);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-glass);
+  padding: 0.4rem;
+  z-index: 1000;
+}
+
+.gpx-download-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 500;
+  transition: var(--transition);
+  text-decoration: none;
+}
+
+.gpx-download-item:hover {
+  background: var(--accent-glow);
+  color: var(--accent-primary);
+}
+
+.gpx-download-item.gpx-download-all {
+  font-weight: 600;
+  color: var(--accent-primary);
+}
+
+.gpx-download-item svg {
+  flex-shrink: 0;
+}
+
+.gpx-download-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gpx-download-divider {
+  height: 1px;
+  background: var(--border-glass);
+  margin: 0.3rem 0.25rem;
+}
+
+@media (max-width: 768px) {
+  .gpx-download-menu {
+    right: auto;
+    left: 0;
+  }
 }
 
 .trip-visualization-layout {

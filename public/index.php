@@ -99,6 +99,9 @@ if ($route === '' || $route === 'home') {
 } elseif ($route === 'trip') {
     $controller = new \App\Controllers\TripController();
     $controller->showTrip();
+} elseif ($route === 'download_gpx') {
+    $controller = new \App\Controllers\TripController();
+    $controller->handleDownloadGpx();
 } elseif ($route === 'api/track') {
     $controller = new \App\Controllers\TripController();
     $controller->apiTrackData();

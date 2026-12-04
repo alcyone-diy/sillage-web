@@ -421,4 +421,157 @@ class TripController {
         echo json_encode(['error' => 'Not found']);
         exit;
     }
+
+    private function sanitizeDownloadFilename(string $name, string $extension): string {
+        $clean = preg_replace('/[^\p{L}\p{N}._-]+/u', '_', trim($name));
+        $clean = trim($clean, '._-');
+        if ($clean === '') {
+            $clean = 'track';
+        }
+        $ext = '.' . ltrim($extension, '.');
+        if (strtolower(substr($clean, -strlen($ext))) !== strtolower($ext)) {
+            $clean .= $ext;
+        }
+        return $clean;
+    }
+
+    private function resolveSafeGpxPath(string $relativePath): ?string {
+        $baseDir = realpath(GPX_PATH);
+        if ($baseDir === false) {
+            return null;
+        }
+        $realFile = realpath(GPX_PATH . '/' . $relativePath);
+        if ($realFile === false || !is_file($realFile)) {
+            return null;
+        }
+        if (strpos($realFile, $baseDir . DIRECTORY_SEPARATOR) !== 0) {
+            return null;
+        }
+        return $realFile;
+    }
+
+    public function handleDownloadGpx() {
+        $userId = (int)$this->requireAuth();
+        $stepId = isset($_GET['step_id']) ? (int)$_GET['step_id'] : 0;
+        $tripId = isset($_GET['trip_id']) ? (int)$_GET['trip_id'] : 0;
+
+        if ($stepId > 0) {
+            $step = TripStep::findById($stepId);
+            if (!$step) {
+                http_response_code(404);
+                require SRC_PATH . '/Views/404.php';
+                exit;
+            }
+
+            $trip = Trip::findById($step->trip_id);
+            if (!$trip || (int)$trip->user_id !== $userId) {
+                http_response_code(403);
+                require SRC_PATH . '/Views/403.php';
+                exit;
+            }
+
+            $tracks = GpxTrack::findByTripStepId($step->id);
+            if (empty($tracks)) {
+                http_response_code(404);
+                require SRC_PATH . '/Views/404.php';
+                exit;
+            }
+
+            $realFile = $this->resolveSafeGpxPath($tracks[0]->file_path);
+            if (!$realFile) {
+                http_response_code(404);
+                require SRC_PATH . '/Views/404.php';
+                exit;
+            }
+
+            $downloadName = $this->sanitizeDownloadFilename($step->title ?: basename($realFile), 'gpx');
+
+            header('Content-Type: application/gpx+xml');
+            header('Content-Disposition: attachment; filename="' . str_replace('"', '', $downloadName) . '"');
+            header('Content-Length: ' . filesize($realFile));
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: private, no-store');
+            readfile($realFile);
+            exit;
+        }
+
+        if ($tripId > 0) {
+            $trip = Trip::findById($tripId);
+            if (!$trip) {
+                http_response_code(404);
+                require SRC_PATH . '/Views/404.php';
+                exit;
+            }
+            if ((int)$trip->user_id !== $userId) {
+                http_response_code(403);
+                require SRC_PATH . '/Views/403.php';
+                exit;
+            }
+            if (!class_exists('\ZipArchive')) {
+                http_response_code(501);
+                echo 'ZIP archive support is not available on this server.';
+                exit;
+            }
+
+            $steps = TripStep::findByTripId($trip->id);
+            $filesToZip = [];
+            $usedNames = [];
+
+            foreach ($steps as $step) {
+                $tracks = GpxTrack::findByTripStepId($step->id);
+                if (empty($tracks)) {
+                    continue;
+                }
+                $realFile = $this->resolveSafeGpxPath($tracks[0]->file_path);
+                if (!$realFile) {
+                    continue;
+                }
+                $entryName = $this->sanitizeDownloadFilename($step->title ?: basename($realFile), 'gpx');
+                $baseEntry = pathinfo($entryName, PATHINFO_FILENAME);
+                $counter = 2;
+                while (isset($usedNames[strtolower($entryName)])) {
+                    $entryName = $baseEntry . '_' . $counter . '.gpx';
+                    $counter++;
+                }
+                $usedNames[strtolower($entryName)] = true;
+                $filesToZip[] = ['path' => $realFile, 'name' => $entryName];
+            }
+
+            if (empty($filesToZip)) {
+                http_response_code(404);
+                require SRC_PATH . '/Views/404.php';
+                exit;
+            }
+
+            $tmpZip = tempnam(sys_get_temp_dir(), 'sillage_gpx_');
+            $zip = new \ZipArchive();
+            if ($tmpZip === false || $zip->open($tmpZip, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+                if ($tmpZip && file_exists($tmpZip)) {
+                    unlink($tmpZip);
+                }
+                http_response_code(500);
+                echo 'Failed to create ZIP archive.';
+                exit;
+            }
+
+            foreach ($filesToZip as $f) {
+                $zip->addFile($f['path'], $f['name']);
+            }
+            $zip->close();
+
+            $zipName = $this->sanitizeDownloadFilename($trip->title ?: ('trip_' . $trip->id), 'zip');
+            header('Content-Type: application/zip');
+            header('Content-Disposition: attachment; filename="' . str_replace('"', '', $zipName) . '"');
+            header('Content-Length: ' . filesize($tmpZip));
+            header('X-Content-Type-Options: nosniff');
+            header('Cache-Control: private, no-store');
+            readfile($tmpZip);
+            unlink($tmpZip);
+            exit;
+        }
+
+        http_response_code(400);
+        echo 'Missing step_id or trip_id.';
+        exit;
+    }
 }

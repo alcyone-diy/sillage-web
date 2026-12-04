@@ -113,6 +113,9 @@ return [
     'gps_format_ddm' => 'Degrees Decimal Minutes (Nautical)',
     'gps_format_dd' => 'Decimal Degrees',
     'copy_gps' => 'Copy GPS coordinates',
+    'download_gpx' => 'Download GPX file',
+    'download_all_gpx_zip' => 'Download all (.zip)',
+    'gpx_label' => 'GPX',
     
     // Profile & Passkeys
     'profile' => 'Profile',

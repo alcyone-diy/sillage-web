@@ -40,8 +40,39 @@ ob_start();
     
     <?php if ($isOwner): ?>
         <div class="trip-owner-actions">
-            <div class="d-flex" style="gap: 1rem; align-items: center; margin-bottom: 0.5rem;">
+            <div class="d-flex owner-actions-row" style="gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.5rem;">
                 <span class="badge badge-<?= htmlspecialchars($trip->visibility) ?>"><?= htmlspecialchars(__($trip->visibility)) ?></span>
+                <?php if (!empty($tracksData)): ?>
+                    <?php if (count($tracksData) === 1): ?>
+                        <a href="?route=download_gpx&step_id=<?= (int)$tracksData[0]['step_id'] ?>" class="btn btn-outline btn-sm gpx-download-btn" title="<?= htmlspecialchars(__('download_gpx')) ?>">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <?= __('gpx_label') ?>
+                        </a>
+                    <?php else: ?>
+                        <div class="gpx-download-dropdown" id="gpxDownloadDropdown">
+                            <button type="button" class="btn btn-outline btn-sm gpx-download-btn" id="gpxDownloadToggle" aria-expanded="false" aria-haspopup="true" title="<?= htmlspecialchars(__('download_gpx')) ?>">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                <?= __('gpx_label') ?>
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </button>
+                            <div class="gpx-download-menu glass" id="gpxDownloadMenu" hidden>
+                                <?php if (class_exists('\ZipArchive')): ?>
+                                    <a href="?route=download_gpx&trip_id=<?= (int)$trip->id ?>" class="gpx-download-item gpx-download-all">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                        <span><?= __('download_all_gpx_zip') ?></span>
+                                    </a>
+                                    <div class="gpx-download-divider"></div>
+                                <?php endif; ?>
+                                <?php foreach ($tracksData as $td): ?>
+                                    <a href="?route=download_gpx&step_id=<?= (int)$td['step_id'] ?>" class="gpx-download-item">
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                                        <span class="gpx-download-name"><?= htmlspecialchars($td['title']) ?>.gpx</span>
+                                    </a>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
+                <?php endif; ?>
                 <a href="?route=edit_trip&id=<?= $trip->id ?>" class="btn btn-outline btn-sm"><?= __('edit_trip') ?></a>
             </div>
             <?php if ($trip->visibility === 'unlisted'): ?>
@@ -204,6 +235,32 @@ function regenerateToken(tripId) {
     })
     .catch(err => alert(<?= json_encode(__('network_error')) ?>));
 }
+
+document.addEventListener('DOMContentLoaded', function() {
+    var toggle = document.getElementById('gpxDownloadToggle');
+    var menu = document.getElementById('gpxDownloadMenu');
+    var container = document.getElementById('gpxDownloadDropdown');
+    if (toggle && menu && container) {
+        toggle.addEventListener('click', function(e) {
+            e.stopPropagation();
+            var isOpen = !menu.hidden;
+            menu.hidden = isOpen;
+            toggle.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+        });
+        document.addEventListener('click', function(e) {
+            if (!container.contains(e.target) && !menu.hidden) {
+                menu.hidden = true;
+                toggle.setAttribute('aria-expanded', 'false');
+            }
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && !menu.hidden) {
+                menu.hidden = true;
+                toggle.setAttribute('aria-expanded', 'false');
+            }
+        });
+    }
+});
 </script>
 <script src="js/map.js?v=<?= @filemtime(PUBLIC_PATH . '/js/map.js') ?: 1 ?>"></script>
 <?php
