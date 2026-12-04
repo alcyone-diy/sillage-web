@@ -9,7 +9,11 @@ ob_start();
         <h1 class="trip-title"><?= htmlspecialchars($trip->title) ?></h1>
         <div class="trip-meta text-muted d-flex align-items-center" style="flex-wrap: wrap; gap: 0.5rem;">
             <?php if ($trip->boat_name): ?>
-                <span>⛵ <?= htmlspecialchars($trip->boat_name) ?></span> &bull; 
+                <?php if (isset($linkedBoat) && $linkedBoat): ?>
+                    <a href="?route=boat&id=<?= (int)$linkedBoat->id ?>" class="trip-boat-link"><?= $linkedBoat->getTypeIcon() ?> <?= htmlspecialchars($linkedBoat->name) ?></a> &bull;
+                <?php else: ?>
+                    <span>⛵ <?= htmlspecialchars($trip->boat_name) ?></span> &bull; 
+                <?php endif; ?>
             <?php endif; ?>
             <?php if ($trip->start_date): ?>
                 <span>📅 <?= htmlspecialchars($trip->start_date) ?></span> &bull; 

@@ -7,6 +7,7 @@ use PDO;
 class Trip {
     public int $id;
     public int $user_id;
+    public ?int $boat_id = null;
     public string $title;
     public ?string $start_date;
     public ?string $end_date;
@@ -41,9 +42,9 @@ class Trip {
         return round($this->total_distance_meters / 1852.0, 1);
     }
 
-    public static function findAllByUser(int $user_id): array {
+    public static function findAllByUser(int $user_id, ?int $boat_id = null): array {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('
+        $sql = '
             SELECT 
                 t.*,
                 COALESCE(SUM(g.distance_meters), 0) AS total_distance_meters
@@ -51,11 +52,23 @@ class Trip {
             LEFT JOIN trip_steps s ON s.trip_id = t.id
             LEFT JOIN gpx_tracks g ON g.trip_step_id = s.id
             WHERE t.user_id = :user_id
+        ';
+        $params = ['user_id' => $user_id];
+        if ($boat_id !== null) {
+            $sql .= ' AND t.boat_id = :boat_id';
+            $params['boat_id'] = $boat_id;
+        }
+        $sql .= '
             GROUP BY t.id
             ORDER BY t.start_date DESC, t.created_at DESC
-        ');
-        $stmt->execute(['user_id' => $user_id]);
+        ';
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_CLASS, self::class);
+    }
+
+    public static function findByBoatId(int $boat_id, int $user_id): array {
+        return self::findAllByUser($user_id, $boat_id);
     }
 
     public static function findById(int $id): ?Trip {
@@ -76,13 +89,14 @@ class Trip {
         return $trip ?: null;
     }
 
-    public static function create(int $user_id, string $title, ?string $start_date, ?string $end_date, ?string $boat_name, ?string $comment, string $visibility = 'private', bool $is_skipper = true): ?Trip {
+    public static function create(int $user_id, string $title, ?string $start_date, ?string $end_date, ?string $boat_name, ?string $comment, string $visibility = 'private', bool $is_skipper = true, ?int $boat_id = null): ?Trip {
         $pdo = Database::getConnection();
         $token = ($visibility === 'unlisted') ? bin2hex(random_bytes(16)) : null;
         
-        $stmt = $pdo->prepare('INSERT INTO trips (user_id, title, start_date, end_date, boat_name, comment, visibility, unlisted_token, is_skipper) VALUES (:user_id, :title, :start_date, :end_date, :boat_name, :comment, :visibility, :unlisted_token, :is_skipper)');
+        $stmt = $pdo->prepare('INSERT INTO trips (user_id, boat_id, title, start_date, end_date, boat_name, comment, visibility, unlisted_token, is_skipper) VALUES (:user_id, :boat_id, :title, :start_date, :end_date, :boat_name, :comment, :visibility, :unlisted_token, :is_skipper)');
         $stmt->execute([
             'user_id' => $user_id,
+            'boat_id' => $boat_id,
             'title' => $title,
             'start_date' => $start_date,
             'end_date' => $end_date,
@@ -98,8 +112,9 @@ class Trip {
 
     public function update(): void {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('UPDATE trips SET title = :title, start_date = :start_date, end_date = :end_date, boat_name = :boat_name, comment = :comment, visibility = :visibility, unlisted_token = :unlisted_token, is_skipper = :is_skipper, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+        $stmt = $pdo->prepare('UPDATE trips SET boat_id = :boat_id, title = :title, start_date = :start_date, end_date = :end_date, boat_name = :boat_name, comment = :comment, visibility = :visibility, unlisted_token = :unlisted_token, is_skipper = :is_skipper, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
         $stmt->execute([
+            'boat_id' => $this->boat_id,
             'title' => $this->title,
             'start_date' => $this->start_date,
             'end_date' => $this->end_date,
@@ -142,6 +157,73 @@ class Trip {
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
 
+    private static function normalizeBoatNameKey(string $name): string {
+        $trimmed = trim($name);
+        if (function_exists('mb_strtolower')) {
+            return mb_strtolower($trimmed, 'UTF-8');
+        }
+        $lower = strtolower($trimmed);
+        return strtr($lower, [
+            'À' => 'à', 'Á' => 'á', 'Â' => 'â', 'Ã' => 'ã', 'Ä' => 'ä', 'Å' => 'å',
+            'Æ' => 'æ', 'Ç' => 'ç', 'È' => 'è', 'É' => 'é', 'Ê' => 'ê', 'Ë' => 'ë',
+            'Ì' => 'ì', 'Í' => 'í', 'Î' => 'î', 'Ï' => 'ï', 'Ñ' => 'ñ',
+            'Ò' => 'ò', 'Ó' => 'ó', 'Ô' => 'ô', 'Õ' => 'õ', 'Ö' => 'ö', 'Œ' => 'œ',
+            'Ù' => 'ù', 'Ú' => 'ú', 'Û' => 'û', 'Ü' => 'ü', 'Ý' => 'ý', 'Ÿ' => 'ÿ',
+        ]);
+    }
+
+    /**
+     * @return int[]
+     */
+    private static function findUnlinkedTripIdsByBoatName(int $userId, string $boatName): array {
+        $targetKey = self::normalizeBoatNameKey($boatName);
+        if ($targetKey === '') {
+            return [];
+        }
+
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('
+            SELECT id, boat_name
+            FROM trips
+            WHERE user_id = :user_id
+              AND boat_id IS NULL
+              AND boat_name IS NOT NULL
+              AND TRIM(boat_name) != ""
+        ');
+        $stmt->execute(['user_id' => $userId]);
+
+        $ids = [];
+        foreach ($stmt->fetchAll() as $row) {
+            if (self::normalizeBoatNameKey((string)$row['boat_name']) === $targetKey) {
+                $ids[] = (int)$row['id'];
+            }
+        }
+        return $ids;
+    }
+
+    public static function countUnlinkedByBoatName(int $userId, string $boatName): int {
+        return count(self::findUnlinkedTripIdsByBoatName($userId, $boatName));
+    }
+
+    public static function linkUnlinkedByBoatName(int $userId, int $boatId, string $boatName): int {
+        $ids = self::findUnlinkedTripIdsByBoatName($userId, $boatName);
+        if (empty($ids)) {
+            return 0;
+        }
+
+        $pdo = Database::getConnection();
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $pdo->prepare("
+            UPDATE trips
+            SET boat_id = ?, boat_name = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE user_id = ?
+              AND boat_id IS NULL
+              AND id IN ($placeholders)
+        ");
+        $stmt->execute(array_merge([$boatId, $boatName, $userId], $ids));
+        return $stmt->rowCount();
+    }
+
     /**
      * Get aggregated sailing statistics for a user
      *
@@ -158,8 +240,13 @@ class Trip {
      *     crew_days: int
      * }
      */
-    public static function getUserStats(int $userId): array {
+    public static function getUserStats(int $userId, ?int $boatId = null): array {
         $pdo = Database::getConnection();
+        $boatFilterSql = $boatId !== null ? ' AND t.boat_id = :boat_id' : '';
+        $params = ['user_id' => $userId];
+        if ($boatId !== null) {
+            $params['boat_id'] = $boatId;
+        }
 
         // 1. Distance aggregates from tracks
         $stmtDist = $pdo->prepare('
@@ -170,9 +257,9 @@ class Trip {
             FROM trips t
             JOIN trip_steps s ON s.trip_id = t.id
             JOIN gpx_tracks g ON g.trip_step_id = s.id
-            WHERE t.user_id = :user_id
+            WHERE t.user_id = :user_id' . $boatFilterSql . '
         ');
-        $stmtDist->execute(['user_id' => $userId]);
+        $stmtDist->execute($params);
         $distRow = $stmtDist->fetch();
 
         $nmConversion = 1852.0;
@@ -182,10 +269,10 @@ class Trip {
             SELECT 
                 is_skipper,
                 CAST(MAX(1, COALESCE(julianday(end_date) - julianday(start_date) + 1, 1)) AS INTEGER) AS duration_days
-            FROM trips 
-            WHERE user_id = :user_id
+            FROM trips t
+            WHERE t.user_id = :user_id' . $boatFilterSql . '
         ');
-        $stmtTrips->execute(['user_id' => $userId]);
+        $stmtTrips->execute($params);
         $trips = $stmtTrips->fetchAll();
 
         $totalTrips = 0;

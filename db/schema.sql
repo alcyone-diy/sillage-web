@@ -9,9 +9,54 @@ CREATE TABLE IF NOT EXISTS users (
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS boats (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    boat_type VARCHAR(50),
+    builder VARCHAR(255),
+    model VARCHAR(255),
+    year INTEGER,
+    home_port VARCHAR(255),
+    length_m REAL,
+    beam_m REAL,
+    draft_m REAL,
+    air_draft_m REAL,
+    displacement_kg INTEGER,
+    sail_area_m2 REAL,
+    engine VARCHAR(255),
+    fuel_capacity_l INTEGER,
+    water_capacity_l INTEGER,
+    registration_number VARCHAR(100),
+    hin VARCHAR(100),
+    flag VARCHAR(100),
+    mmsi VARCHAR(20),
+    call_sign VARCHAR(50),
+    notes TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_boats_user_id ON boats(user_id);
+
+CREATE TABLE IF NOT EXISTS boat_coowners (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    boat_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(boat_id, user_id),
+    FOREIGN KEY (boat_id) REFERENCES boats(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_boat_coowners_boat_id ON boat_coowners(boat_id);
+CREATE INDEX IF NOT EXISTS idx_boat_coowners_user_id ON boat_coowners(user_id);
+
 CREATE TABLE IF NOT EXISTS trips (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
+    boat_id INTEGER DEFAULT NULL,
     title VARCHAR(255) NOT NULL,
     start_date DATE,
     end_date DATE,
@@ -23,11 +68,13 @@ CREATE TABLE IF NOT EXISTS trips (
     is_skipper BOOLEAN DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id)
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (boat_id) REFERENCES boats(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_trips_is_skipper ON trips(is_skipper);
 CREATE INDEX IF NOT EXISTS idx_trips_user_id ON trips(user_id);
+CREATE INDEX IF NOT EXISTS idx_trips_boat_id ON trips(boat_id);
 
 CREATE TABLE IF NOT EXISTS trip_steps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

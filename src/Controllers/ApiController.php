@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Middleware\ApiAuth;
+use App\Models\Boat;
 use App\Models\Trip;
 use App\Models\TripStep;
 use App\Models\GpxTrack;
@@ -18,6 +19,16 @@ class ApiController {
         http_response_code($statusCode);
         echo json_encode($data);
         exit;
+    }
+
+    /**
+     * GET /api/boats
+     * Returns the list of owned boats for the authenticated user.
+     */
+    public function listBoats() {
+        $userId = ApiAuth::authenticate();
+        $boats = Boat::findAllByUser($userId);
+        $this->jsonResponse(['success' => true, 'boats' => $boats]);
     }
 
     /**
@@ -42,6 +53,14 @@ class ApiController {
         
         $title = trim($input['title'] ?? '');
         $boatName = trim($input['boat_name'] ?? '');
+        $boatId = null;
+        if (isset($input['boat_id']) && is_numeric($input['boat_id'])) {
+            $boat = Boat::findById((int)$input['boat_id']);
+            if ($boat && $boat->hasAccess($userId)) {
+                $boatId = $boat->id;
+                $boatName = $boat->name;
+            }
+        }
         $comment = trim($input['comment'] ?? '');
         $visibility = trim($input['visibility'] ?? 'private');
         
@@ -49,7 +68,7 @@ class ApiController {
             $this->jsonResponse(['success' => false, 'error' => 'Title is required'], 400);
         }
         
-        $trip = Trip::create($userId, $title, null, null, $boatName, $comment, $visibility);
+        $trip = Trip::create($userId, $title, null, null, $boatName !== '' ? $boatName : null, $comment, $visibility, true, $boatId);
         
         if ($trip) {
             $this->jsonResponse(['success' => true, 'trip' => $trip]);

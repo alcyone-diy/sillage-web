@@ -1,6 +1,7 @@
 <?php
 namespace App\Controllers;
 
+use App\Models\Boat;
 use App\Models\Trip;
 use App\Models\TripStep;
 use App\Models\GpxTrack;
@@ -9,7 +10,7 @@ use App\Utils\GpxParser;
 
 class TripController {
     
-    private function requireAuth() {
+    private function requireAuth(): int {
         if (!isset($_SESSION['user_id'])) {
             header('Location: ?route=login');
             exit;
@@ -23,32 +24,74 @@ class TripController {
             exit;
         }
         
-        return $_SESSION['user_id'];
+        return (int)$_SESSION['user_id'];
     }
 
     public function showDashboard() {
         $userId = $this->requireAuth();
-        $trips = Trip::findAllByUser($userId);
-        $stats = Trip::getUserStats($userId);
+        $userBoats = Boat::findAllByUser($userId);
+
+        $selectedBoatId = isset($_GET['boat_id']) && $_GET['boat_id'] !== '' ? (int)$_GET['boat_id'] : null;
+        $selectedBoat = null;
+        if ($selectedBoatId !== null) {
+            foreach ($userBoats as $b) {
+                if ((int)$b->id === $selectedBoatId) {
+                    $selectedBoat = $b;
+                    break;
+                }
+            }
+            if (!$selectedBoat) {
+                $selectedBoatId = null;
+            }
+        }
+
+        $trips = Trip::findAllByUser($userId, $selectedBoatId);
+        $stats = Trip::getUserStats($userId, $selectedBoatId);
         require SRC_PATH . '/Views/dashboard.php';
     }
 
     public function showCreateForm() {
         $userId = $this->requireAuth();
+        $userBoats = Boat::findAllByUser($userId);
         $previousBoatNames = Trip::getPreviousBoatNames($userId);
+
+        $preselectedBoatId = null;
+        if (isset($_GET['boat_id']) && is_numeric($_GET['boat_id'])) {
+            $candidate = Boat::findById((int)$_GET['boat_id']);
+            if ($candidate && $candidate->hasAccess((int)$userId)) {
+                $preselectedBoatId = $candidate->id;
+            }
+        }
+
         require SRC_PATH . '/Views/trip_form.php';
+    }
+
+    private function resolveBoatSelection(int $userId, mixed $rawBoatId, mixed $rawBoatName): array {
+        $boatId = null;
+        $boatName = trim((string)($rawBoatName ?? ''));
+        $boatName = $boatName === '' ? null : $boatName;
+
+        if ($rawBoatId !== null && $rawBoatId !== '' && is_numeric($rawBoatId)) {
+            $candidate = Boat::findById((int)$rawBoatId);
+            if ($candidate && $candidate->hasAccess($userId)) {
+                $boatId = $candidate->id;
+                $boatName = $candidate->name;
+            }
+        }
+
+        return [$boatId, $boatName];
     }
 
     public function handleCreate() {
         $userId = $this->requireAuth();
         
         $title = $_POST['title'] ?? 'New Trip';
-        $boatName = $_POST['boat_name'] ?? null;
+        [$boatId, $boatName] = $this->resolveBoatSelection($userId, $_POST['boat_id'] ?? null, $_POST['boat_name'] ?? null);
         $comment = $_POST['comment'] ?? null;
         $visibility = $_POST['visibility'] ?? 'private';
         $isSkipper = isset($_POST['is_skipper']);
         
-        $trip = Trip::create($userId, $title, null, null, $boatName, $comment, $visibility, $isSkipper);
+        $trip = Trip::create($userId, $title, null, null, $boatName, $comment, $visibility, $isSkipper, $boatId);
         
         if ($trip) {
             // Handle Links
@@ -70,6 +113,8 @@ class TripController {
             exit;
         } else {
             $error = "Failed to create trip.";
+            $userBoats = Boat::findAllByUser($userId);
+            $previousBoatNames = Trip::getPreviousBoatNames($userId);
             require SRC_PATH . '/Views/trip_form.php';
         }
     }
@@ -154,6 +199,7 @@ class TripController {
         $existingSteps = TripStep::findByTripId($trip->id);
         $existingLinks = TripLink::findByTripId($trip->id);
         
+        $userBoats = Boat::findAllByUser($userId);
         $previousBoatNames = Trip::getPreviousBoatNames($userId);
         
         require SRC_PATH . '/Views/trip_form.php';
@@ -170,7 +216,9 @@ class TripController {
         }
         
         $trip->title = $_POST['title'] ?? $trip->title;
-        $trip->boat_name = $_POST['boat_name'] ?? null;
+        [$boatId, $boatName] = $this->resolveBoatSelection($userId, $_POST['boat_id'] ?? null, $_POST['boat_name'] ?? null);
+        $trip->boat_id = $boatId;
+        $trip->boat_name = $boatName;
         $trip->comment = $_POST['comment'] ?? null;
         $trip->visibility = $_POST['visibility'] ?? $trip->visibility;
         $trip->is_skipper = isset($_POST['is_skipper']);
@@ -376,6 +424,10 @@ class TripController {
         
         $steps = TripStep::findByTripId($trip->id);
         $links = TripLink::findByTripId($trip->id);
+        $linkedBoat = ($isOwner && $trip->boat_id !== null) ? Boat::findById($trip->boat_id) : null;
+        if ($linkedBoat && !$linkedBoat->hasAccess((int)$_SESSION['user_id'])) {
+            $linkedBoat = null;
+        }
         $tracksData = [];
         
         foreach ($steps as $step) {

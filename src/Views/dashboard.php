@@ -9,7 +9,7 @@ ob_start();
     <a href="?route=create_trip" class="btn btn-primary"><?= __('log_new_trip') ?></a>
 </div>
 
-<?php if (empty($trips)): ?>
+<?php if (empty($trips) && empty($selectedBoat)): ?>
     <div class="empty-state glass-card">
         <div class="empty-icon">🌊</div>
         <h3><?= __('no_trips') ?></h3>
@@ -65,43 +65,34 @@ ob_start();
         </div>
     </div>
 
-    <div class="trips-grid">
-        <?php foreach ($trips as $trip): ?>
-            <a href="?route=trip&id=<?= $trip->id ?>" class="trip-card glass-card">
-                <div class="trip-card-header">
-                    <h3 style="margin-bottom: 0; color: var(--accent-primary);"><?= htmlspecialchars($trip->title) ?></h3>
-                    <div class="d-flex align-items-center" style="gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end;">
-                        <span class="badge <?= $trip->isSkipper() ? 'badge-skipper' : 'badge-crew' ?>">
-                            <?= $trip->isSkipper() ? '🧑‍✈️ ' . __('is_skipper') : '👥 ' . __('crew_member') ?>
-                        </span>
-                        <span class="badge badge-<?= htmlspecialchars($trip->visibility) ?>"><?= htmlspecialchars(__($trip->visibility)) ?></span>
-                    </div>
-                </div>
-                
-                <div class="trip-card-body" style="margin-top: 1rem;">
-                    <?php if ($trip->boat_name): ?>
-                        <p class="text-sm"><strong><?= __('boat') ?>:</strong> <?= htmlspecialchars($trip->boat_name) ?></p>
-                    <?php endif; ?>
-                    
-                    <?php if ($trip->start_date): ?>
-                        <p class="text-sm"><strong><?= __('date') ?>:</strong> <?= htmlspecialchars($trip->start_date) ?> 
-                        <?php if ($trip->end_date && $trip->end_date != $trip->start_date) echo ' ' . __('to') . ' ' . htmlspecialchars($trip->end_date); ?>
-                        </p>
-                        <?php $daysCount = $trip->getDurationDays(); ?>
-                        <p class="text-sm"><strong><?= __('duration') ?>:</strong> <?= $daysCount ?> <?= $daysCount > 1 ? __('days') : __('day') ?></p>
-                    <?php endif; ?>
-
-                    <?php if ($trip->getTotalDistanceNm() > 0): ?>
-                        <p class="text-sm"><strong><?= __('distance') ?>:</strong> <?= number_format($trip->getTotalDistanceNm(), 1, $decPoint, ' ') ?> <?= __('distance_unit') ?></p>
-                    <?php endif; ?>
-                    
-                    <div class="trip-stats text-muted text-sm mt-2">
-                        <span>👁️ <?= $trip->views_count ?> <?= __('views') ?></span>
-                    </div>
-                </div>
+    <?php if (!empty($userBoats)): ?>
+        <div class="boat-filter-bar mb-4">
+            <a href="?route=dashboard" class="boat-filter-pill <?= empty($selectedBoat) ? 'active' : '' ?>">
+                <?= __('all_boats') ?>
             </a>
+            <?php foreach ($userBoats as $userBoat): ?>
+                <a href="?route=dashboard&boat_id=<?= (int)$userBoat->id ?>" class="boat-filter-pill <?= (!empty($selectedBoat) && (int)$selectedBoat->id === (int)$userBoat->id) ? 'active' : '' ?>">
+                    <?= $userBoat->getTypeIcon() ?> <?= htmlspecialchars($userBoat->name) ?>
+                </a>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+
+    <?php if (empty($trips) && !empty($selectedBoat)): ?>
+        <div class="empty-state glass-card">
+            <div class="empty-icon"><?= $selectedBoat->getTypeIcon() ?></div>
+            <h3><?= __('boat_no_trips') ?></h3>
+            <p class="text-muted"><?= htmlspecialchars($selectedBoat->name) ?></p>
+            <a href="?route=create_trip&boat_id=<?= (int)$selectedBoat->id ?>" class="btn btn-primary mt-4"><?= __('log_trip_with_boat') ?></a>
+        </div>
+    <?php else: ?>
+    <div class="trips-grid">
+        <?php $showBoatName = true; ?>
+        <?php foreach ($trips as $trip): ?>
+            <?php require __DIR__ . '/partials/trip_card.php'; ?>
         <?php endforeach; ?>
     </div>
+    <?php endif; ?>
 <?php endif; ?>
 
 <?php

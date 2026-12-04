@@ -29,6 +29,19 @@ class User {
         return $user ?: null;
     }
 
+    public static function findByUsernameOrEmail(string $identifier): ?User {
+        $identifier = trim($identifier);
+        if ($identifier === '') {
+            return null;
+        }
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(:id) OR LOWER(email) = LOWER(:id) LIMIT 1');
+        $stmt->execute(['id' => $identifier]);
+        $stmt->setFetchMode(PDO::FETCH_CLASS, self::class);
+        $user = $stmt->fetch();
+        return $user ?: null;
+    }
+
     public static function findById(int $id): ?User {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('SELECT * FROM users WHERE id = :id');

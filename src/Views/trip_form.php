@@ -98,10 +98,44 @@ ob_start();
                 <input type="text" id="title" name="title" required class="form-control glass-input" placeholder="<?= __('title_placeholder') ?>" value="<?= $isEdit ? htmlspecialchars($trip->title) : '' ?>">
             </div>
             
+            <?php
+                $hasOwnedBoats = isset($userBoats) && !empty($userBoats);
+                $candidateBoatId = $isEdit ? $trip->boat_id : ($preselectedBoatId ?? null);
+                $selectedBoatId = null;
+                if ($hasOwnedBoats && $candidateBoatId !== null) {
+                    foreach ($userBoats as $ownedBoat) {
+                        if ((int)$ownedBoat->id === (int)$candidateBoatId) {
+                            $selectedBoatId = (int)$ownedBoat->id;
+                            break;
+                        }
+                    }
+                }
+            ?>
+            <?php if ($hasOwnedBoats): ?>
             <div class="form-group">
-                <label for="boat_name"><?= __('boat_name') ?></label>
+                <label for="boat_id"><?= __('boat') ?></label>
+                <select id="boat_id" name="boat_id" class="form-control glass-input">
+                    <option value=""><?= __('boat_other_or_borrowed') ?></option>
+                    <?php foreach ($userBoats as $ownedBoat): ?>
+                        <?php
+                            $boatLabel = $ownedBoat->getTypeIcon() . ' ' . $ownedBoat->name;
+                            $sub = $ownedBoat->getDisplaySubtitle();
+                            if ($sub !== '') {
+                                $boatLabel .= ' (' . $sub . ')';
+                            }
+                        ?>
+                        <option value="<?= (int)$ownedBoat->id ?>" <?= ($selectedBoatId === (int)$ownedBoat->id) ? 'selected' : '' ?>>
+                            <?= htmlspecialchars($boatLabel) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <?php endif; ?>
+
+            <div class="form-group" id="boatNameGroup" <?= ($hasOwnedBoats && $selectedBoatId !== null) ? 'style="display: none;"' : '' ?>>
+                <label for="boat_name"><?= $hasOwnedBoats ? __('boat_other_name') : __('boat_name') ?></label>
                 <div class="autocomplete-wrapper">
-                    <input type="text" id="boat_name" name="boat_name" class="form-control glass-input" value="<?= $isEdit ? htmlspecialchars($trip->boat_name ?? '') : '' ?>" autocomplete="off">
+                    <input type="text" id="boat_name" name="boat_name" class="form-control glass-input" placeholder="<?= __('boat_other_placeholder') ?>" value="<?= ($isEdit && $selectedBoatId === null) ? htmlspecialchars($trip->boat_name ?? '') : '' ?>" autocomplete="off">
                     <?php if (isset($previousBoatNames) && !empty($previousBoatNames)): ?>
                     <div class="autocomplete-dropdown" id="boatNameDropdown">
                         <?php foreach ($previousBoatNames as $name): ?>
@@ -112,6 +146,11 @@ ob_start();
                     </div>
                     <?php endif; ?>
                 </div>
+                <?php if (!$hasOwnedBoats): ?>
+                    <p class="text-muted text-sm mt-2" style="margin-bottom: 0;">
+                        <?= __('boat_own_hint') ?> <a href="?route=create_boat"><?= __('boat_own_hint_link') ?></a>
+                    </p>
+                <?php endif; ?>
             </div>
             
             <div class="form-group mb-3">
@@ -265,6 +304,20 @@ document.addEventListener('DOMContentLoaded', function() {
                 e.target.closest('.link-entry').remove();
             }
         });
+    }
+
+    const boatSelect = document.getElementById('boat_id');
+    const boatNameGroup = document.getElementById('boatNameGroup');
+    if (boatSelect && boatNameGroup) {
+        const syncBoatInputVisibility = function() {
+            if (boatSelect.value === '') {
+                boatNameGroup.style.display = '';
+            } else {
+                boatNameGroup.style.display = 'none';
+            }
+        };
+        boatSelect.addEventListener('change', syncBoatInputVisibility);
+        syncBoatInputVisibility();
     }
 
     const boatNameInput = document.getElementById('boat_name');

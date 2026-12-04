@@ -69,6 +69,66 @@ if ($route === '' || $route === 'home') {
 } elseif ($route === 'dashboard') {
     $controller = new \App\Controllers\TripController();
     $controller->showDashboard();
+} elseif ($route === 'boats') {
+    $controller = new \App\Controllers\BoatController();
+    $controller->showBoats();
+} elseif ($route === 'boat') {
+    $controller = new \App\Controllers\BoatController();
+    $controller->showBoat();
+} elseif ($route === 'create_boat') {
+    $controller = new \App\Controllers\BoatController();
+    if ($method === 'POST') {
+        $controller->handleCreate();
+    } else {
+        $controller->showCreateForm();
+    }
+} elseif ($route === 'edit_boat') {
+    $controller = new \App\Controllers\BoatController();
+    if ($method === 'POST') {
+        $controller->handleEdit();
+    } else {
+        $controller->showEditForm();
+    }
+} elseif ($route === 'delete_boat') {
+    $controller = new \App\Controllers\BoatController();
+    if ($method === 'POST') {
+        $controller->handleDelete();
+    } else {
+        http_response_code(405);
+        echo "Method Not Allowed";
+    }
+} elseif ($route === 'boat_add_coowner') {
+    $controller = new \App\Controllers\BoatController();
+    if ($method === 'POST') {
+        $controller->handleAddCoowner();
+    } else {
+        http_response_code(405);
+        echo "Method Not Allowed";
+    }
+} elseif ($route === 'boat_remove_coowner') {
+    $controller = new \App\Controllers\BoatController();
+    if ($method === 'POST') {
+        $controller->handleRemoveCoowner();
+    } else {
+        http_response_code(405);
+        echo "Method Not Allowed";
+    }
+} elseif ($route === 'boat_leave') {
+    $controller = new \App\Controllers\BoatController();
+    if ($method === 'POST') {
+        $controller->handleLeaveBoat();
+    } else {
+        http_response_code(405);
+        echo "Method Not Allowed";
+    }
+} elseif ($route === 'boat_link_trips') {
+    $controller = new \App\Controllers\BoatController();
+    if ($method === 'POST') {
+        $controller->handleLinkExistingTrips();
+    } else {
+        http_response_code(405);
+        echo "Method Not Allowed";
+    }
 } elseif ($route === 'create_trip') {
     $controller = new \App\Controllers\TripController();
     if ($method === 'POST') {
@@ -145,6 +205,14 @@ if ($route === '' || $route === 'home') {
     } else {
         http_response_code(403);
         echo json_encode(['success' => false]);
+    }
+    exit;
+} elseif ($route === 'api/boats') {
+    $controller = new \App\Controllers\ApiController();
+    if ($method === 'GET') {
+        $controller->listBoats();
+    } else {
+        http_response_code(405);
     }
     exit;
 } elseif ($route === 'api/trips') {
