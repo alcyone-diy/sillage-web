@@ -20,3 +20,8 @@ src/config.local.php
 
 # Composer dependencies
 vendor/
+
+# Hosting / root server directories (preserved on alcyone-sillage.com)
+.well-known/
+oauth2/
+cgi-bin/

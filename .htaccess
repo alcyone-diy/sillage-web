@@ -1,5 +1,14 @@
+Options -Indexes
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    RewriteBase /
+
+    # Keep server-level directories accessible (Apple AASA, Let's Encrypt, GeoGarage OAuth, cPanel)
+    RewriteRule ^\.well-known/ - [L]
+    RewriteRule ^oauth2/callback/?$ oauth2/callback.html [L]
+    RewriteRule ^oauth2/ - [L]
+    RewriteRule ^cgi-bin/ - [L]
 
     # Permanent redirect from legacy /gpx path to root (preserving path & query string)
     RewriteRule ^gpx(?:/(.*))?$ /$1 [R=301,L,QSA]

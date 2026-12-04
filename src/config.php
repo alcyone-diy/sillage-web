@@ -28,7 +28,7 @@ define('MAP_POINT_INTERVAL', 60);   // 1 minute for map rendering points
 // although ideally .htaccess makes relative paths like 'css/style.css' sufficient).
 // If the site is at the root of the domain, leave empty or '/'
 // If the site is in a subfolder not managed by a VirtualHost, define e.g.: '/journaldebord'
-define('BASE_URL', '/gpx'); 
+define('BASE_URL', ''); 
 
 // Load local configuration overrides (secrets, API keys) if available
 if (file_exists(__DIR__ . '/config.local.php')) {
