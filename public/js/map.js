@@ -13,6 +13,8 @@ document.addEventListener('DOMContentLoaded', () => {
     let speedChartInstance = null;
     let currentGpsPoint = null;
     let pendingMapPoint = null;
+    let lastActiveChartElement = null;
+    let activeDatasetsMap = {};
     let gpsFormat = 'ddm';
     try {
         const savedFmt = localStorage.getItem('sillage_gps_format');
@@ -24,9 +26,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const gpsCoordsEl = document.getElementById('gpsCoordsValue');
-    const gpsMetaEl = document.getElementById('gpsPointMeta');
+    const gpsTelemetryMetaEl = document.getElementById('gpsTelemetryMeta');
+    const gpsDayDotEl = document.getElementById('gpsDayDot');
+    const gpsDayLabelEl = document.getElementById('gpsDayLabel');
+    const gpsTimeSpeedEl = document.getElementById('gpsTimeSpeed');
     const gpsCopyBtn = document.getElementById('gpsCopyBtn');
-    const gpsCopyLabel = document.getElementById('gpsCopyLabel');
     const gpsFormatBtns = document.querySelectorAll('.gps-format-btn');
     let copyResetTimeout = null;
 
@@ -66,7 +70,20 @@ document.addEventListener('DOMContentLoaded', () => {
             gpsCoordsEl.classList.remove('is-placeholder');
             if (gpsCopyBtn) gpsCopyBtn.disabled = false;
 
-            if (gpsMetaEl) {
+            if (gpsTelemetryMetaEl) {
+                const info = point.datasetKey ? activeDatasetsMap[point.datasetKey] : null;
+                if (gpsDayDotEl) {
+                    if (info && info.color) {
+                        gpsDayDotEl.style.backgroundColor = `rgb(${info.color})`;
+                        gpsDayDotEl.hidden = false;
+                    } else {
+                        gpsDayDotEl.hidden = true;
+                    }
+                }
+                if (gpsDayLabelEl) {
+                    gpsDayLabelEl.textContent = (info && info.label) ? info.label : '';
+                }
+
                 const parts = [];
                 if (point.t) {
                     const d = new Date(point.t);
@@ -77,13 +94,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (point.v !== undefined && point.v !== null && !isNaN(Number(point.v))) {
                     parts.push(`${Number(point.v).toFixed(1)} ${window.TRIP_LANG.speedUnit || 'kts'}`);
                 }
-                gpsMetaEl.textContent = parts.join(' · ');
+                if (gpsTimeSpeedEl) {
+                    const prefix = (info && info.label && parts.length > 0) ? '· ' : '';
+                    gpsTimeSpeedEl.textContent = prefix + parts.join(' · ');
+                }
+                gpsTelemetryMetaEl.classList.toggle('is-empty', !(info && info.label) && parts.length === 0);
             }
         } else {
             gpsCoordsEl.textContent = window.TRIP_LANG.gpsPlaceholder || 'Hover or tap the track or chart';
             gpsCoordsEl.classList.add('is-placeholder');
             if (gpsCopyBtn) gpsCopyBtn.disabled = true;
-            if (gpsMetaEl) gpsMetaEl.textContent = '';
+            if (gpsTelemetryMetaEl) gpsTelemetryMetaEl.classList.add('is-empty');
+            if (gpsDayDotEl) gpsDayDotEl.hidden = true;
+            if (gpsDayLabelEl) gpsDayLabelEl.textContent = '';
+            if (gpsTimeSpeedEl) gpsTimeSpeedEl.textContent = '';
         }
     }
 
@@ -120,12 +144,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const showCopiedFeedback = () => {
                 gpsCopyBtn.classList.add('is-copied');
-                if (gpsCopyLabel) gpsCopyLabel.textContent = window.TRIP_LANG.copied || 'Copied!';
+                gpsCopyBtn.title = window.TRIP_LANG.copied || 'Copied!';
                 if (copyResetTimeout) clearTimeout(copyResetTimeout);
                 copyResetTimeout = setTimeout(() => {
                     gpsCopyBtn.classList.remove('is-copied');
-                    if (gpsCopyLabel) gpsCopyLabel.textContent = window.TRIP_LANG.copy || 'Copy';
-                }, 2000);
+                    gpsCopyBtn.title = window.TRIP_LANG.copy || 'Copy';
+                }, 1800);
             };
 
             const fallbackCopy = (text) => {
@@ -211,11 +235,13 @@ document.addEventListener('DOMContentLoaded', () => {
             window.hoverMarker = null;
         }
         currentGpsPoint = null;
+        lastActiveChartElement = null;
         updateGpsBar(null);
 
         let stats = { distance: 0, duration: 0, maxSpeed: 0 };
         let tracksToRender = [];
         let datasetsMap = {};
+        activeDatasetsMap = datasetsMap;
 
         if (dayKey === 'all') {
             days.forEach((dKey, idx) => {
@@ -268,11 +294,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const datasetIndex = datasetKeys.indexOf(datasetKey);
                 if (speedChartInstance && datasetIndex !== -1 && bestIdx !== -1) {
-                    const active = [{ datasetIndex: datasetIndex, index: bestIdx }];
-                    speedChartInstance.setActiveElements(active);
-                    if (speedChartInstance.tooltip) {
-                        speedChartInstance.tooltip.setActiveElements(active, { x: 0, y: 0 });
-                    }
+                    lastActiveChartElement = { datasetIndex: datasetIndex, index: bestIdx };
+                    speedChartInstance.setActiveElements([lastActiveChartElement]);
                     speedChartInstance.update('none');
                 }
             }
@@ -449,12 +472,52 @@ document.addEventListener('DOMContentLoaded', () => {
             Chart.defaults.color = '#8b9bb4';
             Chart.defaults.font.family = 'Inter';
             
+            const verticalCrosshairPlugin = {
+                id: 'verticalCrosshair',
+                afterDatasetsDraw(chart) {
+                    const active = chart.getActiveElements();
+                    const target = (active && active.length > 0) ? active[0] : lastActiveChartElement;
+                    if (!target) return;
+
+                    const meta = chart.getDatasetMeta(target.datasetIndex);
+                    if (!meta || meta.hidden || !meta.data || !meta.data[target.index]) return;
+
+                    const el = meta.data[target.index];
+                    if (el.skip || !Number.isFinite(el.x) || !Number.isFinite(el.y)) return;
+
+                    const { ctx, chartArea: { top, bottom } } = chart;
+                    ctx.save();
+
+                    // Vertical crosshair line
+                    ctx.beginPath();
+                    ctx.setLineDash([4, 3]);
+                    ctx.lineWidth = 1.5;
+                    ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+                    ctx.moveTo(el.x, top);
+                    ctx.lineTo(el.x, bottom);
+                    ctx.stroke();
+
+                    // Active point dot (matches red map marker)
+                    ctx.setLineDash([]);
+                    ctx.beginPath();
+                    ctx.arc(el.x, el.y, 5, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fill();
+                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.stroke();
+
+                    ctx.restore();
+                }
+            };
+
             speedChartInstance = new Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: labels,
                     datasets: chartDatasets
                 },
+                plugins: [verticalCrosshairPlugin],
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
@@ -465,43 +528,35 @@ document.addEventListener('DOMContentLoaded', () => {
                     onHover: (event, activeElements) => {
                         if (activeElements.length > 0) {
                             let foundPoint = null;
+                            let foundActive = null;
                             for (let i = 0; i < activeElements.length; i++) {
                                 const active = activeElements[i];
                                 const datasetKey = datasetKeys[active.datasetIndex];
                                 const point = datasetsArrayPoints[datasetKey][active.index];
                                 if (point && point.lat !== undefined && point.lon !== undefined && point.lat !== null && point.lon !== null) {
                                     foundPoint = point;
+                                    foundActive = { datasetIndex: active.datasetIndex, index: active.index };
                                     break;
                                 }
                             }
 
                             if (foundPoint) {
+                                const changed = !lastActiveChartElement
+                                    || lastActiveChartElement.datasetIndex !== foundActive.datasetIndex
+                                    || lastActiveChartElement.index !== foundActive.index;
                                 currentGpsPoint = foundPoint;
+                                lastActiveChartElement = foundActive;
                                 showHoverMarker(Number(foundPoint.lat), Number(foundPoint.lon));
                                 updateGpsBar(foundPoint);
+                                if (changed && speedChartInstance) {
+                                    speedChartInstance.draw();
+                                }
                             }
                         }
                     },
                     plugins: {
                         legend: { display: false },
-                        tooltip: {
-                            mode: 'index',
-                            intersect: false,
-                            backgroundColor: 'rgba(20, 27, 45, 0.9)',
-                            titleColor: '#fff',
-                            callbacks: {
-                                label: function(context) {
-                                    let label = context.dataset.label || '';
-                                    if (label) {
-                                        label += ': ';
-                                    }
-                                    if (context.parsed.y !== null) {
-                                        label += context.parsed.y + ' ' + (window.TRIP_LANG.speedUnit || 'kts');
-                                    }
-                                    return label;
-                                }
-                            }
-                        }
+                        tooltip: { enabled: false }
                     },
                     scales: {
                         x: {

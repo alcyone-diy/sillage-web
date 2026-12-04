@@ -97,34 +97,39 @@ ob_start();
         </div>
     </div>
 
-    <div class="map-container glass-card mb-4">
-        <div id="map" class="leaflet-map"></div>
-        <div id="gpsInfoBar" class="gps-info-bar" aria-live="polite">
-            <div class="gps-info-left">
-                <span class="gps-badge">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-                    <?= __('gps_position') ?>
-                </span>
-                <span id="gpsCoordsValue" class="gps-coords-value is-placeholder"><?= htmlspecialchars(__('gps_placeholder')) ?></span>
-                <span id="gpsPointMeta" class="gps-point-meta"></span>
+    <div class="track-explorer-card glass-card mb-4">
+        <div class="explorer-map-section">
+            <div id="map" class="leaflet-map"></div>
+        </div>
+
+        <div id="gpsInfoBar" class="explorer-telemetry-bar" aria-live="polite">
+            <div id="gpsTelemetryMeta" class="telemetry-meta is-empty">
+                <span id="gpsDayDot" class="telemetry-day-dot" hidden></span>
+                <span id="gpsDayLabel" class="telemetry-day-label"></span>
+                <span id="gpsTimeSpeed" class="telemetry-time-speed"></span>
             </div>
-            <div class="gps-info-actions">
+
+            <div class="telemetry-gps-group">
+                <div class="gps-coord-pill">
+                    <svg class="gps-pin-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span id="gpsCoordsValue" class="gps-coords-value is-placeholder"><?= htmlspecialchars(__('gps_placeholder')) ?></span>
+                    <button type="button" id="gpsCopyBtn" class="gps-copy-icon-btn" disabled title="<?= htmlspecialchars(__('copy_gps')) ?>" aria-label="<?= htmlspecialchars(__('copy_gps')) ?>">
+                        <svg class="icon-copy" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+                        <svg class="icon-check" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                    </button>
+                </div>
                 <div class="gps-format-toggle" role="group" aria-label="GPS format">
                     <button type="button" class="gps-format-btn active" data-format="ddm" aria-pressed="true" title="<?= htmlspecialchars(__('gps_format_ddm')) ?>">DDM</button>
                     <button type="button" class="gps-format-btn" data-format="dd" aria-pressed="false" title="<?= htmlspecialchars(__('gps_format_dd')) ?>">DD</button>
                 </div>
-                <button type="button" id="gpsCopyBtn" class="gps-copy-btn" disabled title="<?= htmlspecialchars(__('copy_gps')) ?>">
-                    <svg class="gps-copy-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-                    <span id="gpsCopyLabel"><?= __('copy') ?></span>
-                </button>
             </div>
         </div>
-    </div>
-    
-    <div class="chart-panel glass-card mb-4">
-        <h3><?= __('speed_profile') ?></h3>
-        <div class="chart-wrapper">
-            <canvas id="speedChart"></canvas>
+
+        <div class="explorer-chart-section">
+            <h3 class="explorer-chart-title"><?= __('speed_profile') ?></h3>
+            <div class="chart-wrapper">
+                <canvas id="speedChart"></canvas>
+            </div>
         </div>
     </div>
 <?php endif; ?>
