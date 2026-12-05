@@ -1839,6 +1839,116 @@ ul.app-checklist li::before {
   gap: 0.15rem;
 }
 
+/* Equipment Inventory */
+.equipment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 1.15rem;
+}
+
+.equipment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+}
+
+.equipment-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.equipment-card-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.equipment-cat-icon {
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.equipment-card-title {
+  margin: 0 0 0.15rem 0;
+  font-size: 1.05rem;
+  color: var(--text-primary);
+}
+
+.equipment-qty {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--accent-primary);
+  margin-left: 0.25rem;
+}
+
+.equipment-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.badge-eq-status-good {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+.badge-eq-status-watch,
+.badge-eq-warn {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.badge-eq-status-replace,
+.badge-eq-danger,
+.badge-eq-alert {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.badge-eq-warranty {
+  background: rgba(2, 132, 199, 0.1);
+  color: var(--accent-secondary);
+  border: 1px solid rgba(2, 132, 199, 0.24);
+}
+
+.equipment-meta-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.9rem;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.equipment-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.equipment-notes {
+  margin: 0;
+  padding-top: 0.5rem;
+  border-top: 1px dashed rgba(0, 0, 0, 0.08);
+  line-height: 1.5;
+}
+
+.boat-filter-bar button.boat-filter-pill {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+@media (max-width: 768px) {
+  .equipment-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 768px) {
   .form-grid-2,
   .form-grid-3 {

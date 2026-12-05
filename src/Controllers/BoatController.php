@@ -3,6 +3,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Models\Boat;
+use App\Models\BoatEquipment;
 use App\Models\Trip;
 use App\Models\User;
 
@@ -46,6 +47,8 @@ class BoatController {
         $stats = $boat->getStats($userId);
         $trips = Trip::findByBoatId($boat->id, $userId);
         $unlinkedMatchingTripsCount = Trip::countUnlinkedByBoatName($userId, $boat->name);
+        $equipmentList = BoatEquipment::findAllByBoat($boat->id);
+        $equipmentSummary = BoatEquipment::summarize($equipmentList);
         [$success, $error] = $this->popFlashMessages();
 
         require SRC_PATH . '/Views/boat_view.php';

@@ -123,6 +123,7 @@ test('Database init & migrations are idempotent', function () use ($pdo): void {
     assertTrue(in_array('001_add_boats.sql', $migs, true), '001_add_boats.sql missing');
     assertTrue(in_array('002_add_boat_coowners.sql', $migs, true), '002_add_boat_coowners.sql missing');
     assertTrue(in_array('003_add_user_is_admin.sql', $migs, true), '003_add_user_is_admin.sql missing');
+    assertTrue(in_array('004_add_boat_equipment.sql', $migs, true), '004_add_boat_equipment.sql missing');
 });
 
 test('User is_admin flag controls Auth::isAdmin()', function () use ($pdo, $ericId, $eliseId): void {
@@ -269,6 +270,50 @@ test('Boats, co-owners, UTF-8 trip linking, JOIN resolution, and history preserv
     assertSame('Étoile II', $old1After->boat_name, 'Deleted boat trip should preserve boat_name');
 });
 
+test('BoatEquipment CRUD, URL sanitization, date alerts, summary, and cascade delete', function () use ($ericId): void {
+    $boat = \App\Models\Boat::create($ericId, ['name' => 'Alcyone Eq']);
+
+    $eq1 = \App\Models\BoatEquipment::create($boat->id, [
+        'name' => 'Fusées de détresse',
+        'category' => 'safety',
+        'quantity' => '3',
+        'status' => 'good',
+        'location' => 'Coffre tribord',
+        'purchase_price' => '25,50',
+        'warranty_end_date' => '2027-06-01',
+        'expiry_date' => '2026-11-01',
+        'next_service_date' => '2026-12-20',
+        'manual_url' => 'javascript:alert(1)',
+    ]);
+    assertTrue($eq1 !== null, 'Equipment creation failed');
+    assertSame(3, $eq1->quantity, 'Quantity mismatch');
+    assertSame(25.5, $eq1->purchase_price, 'Comma price mismatch');
+    assertSame(null, $eq1->manual_url, 'javascript: manual_url must be rejected');
+    assertSame('expired', $eq1->getExpiryAlert('2026-12-05'), 'Expired alert expected');
+    assertSame('soon', $eq1->getServiceAlert('2026-12-05'), 'Service soon alert expected');
+    assertTrue($eq1->isUnderWarranty('2026-12-05'), 'Warranty should be active');
+
+    $eq2 = \App\Models\BoatEquipment::create($boat->id, [
+        'name' => 'VHF Fixe',
+        'category' => 'electronics',
+        'quantity' => '1',
+        'status' => 'good',
+        'purchase_price' => '300',
+        'manual_url' => 'https://example.com/vhf.pdf',
+    ]);
+    assertSame('https://example.com/vhf.pdf', $eq2->manual_url, 'Valid manual URL rejected');
+
+    $list = \App\Models\BoatEquipment::findAllByBoat($boat->id);
+    $summary = \App\Models\BoatEquipment::summarize($list, '2026-12-05');
+    assertSame(2, $summary['total_items'], 'Equipment total_items mismatch');
+    assertSame(1, $summary['alerts_count'], 'Equipment alerts_count mismatch');
+    assertSame(376.5, $summary['total_value'], 'Equipment total_value mismatch (3*25.5 + 300)');
+
+    // Cascade delete when boat is deleted
+    $boat->delete();
+    assertSame(0, count(\App\Models\BoatEquipment::findAllByBoat($boat->id)), 'Equipment should cascade delete with boat');
+});
+
 // --- 4. GpxTrackService ---
 test('GpxTrackService cleans invalid uploads and recalculates dates on delete', function () use ($ericId, $tmpDir): void {
     $trip = \App\Models\Trip::create($ericId, 'GPX Test', null, null, 'Alcyone', null, 'private', true, null);
@@ -362,7 +407,14 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
         $editBoatHtml = $render('boat_form.php', ['boat' => $boat, 'isBoatOwner' => true]);
         assertTrue(str_contains($editBoatHtml, 'Alcyone'), "boat_form edit missing boat name ($lang)");
 
-        // Boat detail view (UTF-8 initials Éric & élise -> É)
+        // Boat detail view (UTF-8 initials Éric & élise -> É) + Equipment form (create & edit)
+        $eqItem = \App\Models\BoatEquipment::create($boat->id, [
+            'name' => 'Radeau 6p',
+            'category' => 'safety',
+            'purchase_price' => '1200',
+            'expiry_date' => '2026-11-01',
+        ]);
+        $eqList = \App\Models\BoatEquipment::findAllByBoat($boat->id);
         $boatViewHtml = $render('boat_view.php', [
             'boat' => $boat,
             'isBoatOwner' => true,
@@ -371,8 +423,17 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
             'stats' => $boat->getStats($ericId),
             'trips' => \App\Models\Trip::findByBoatId($boat->id, $ericId),
             'unlinkedMatchingTripsCount' => 0,
+            'equipmentList' => $eqList,
+            'equipmentSummary' => \App\Models\BoatEquipment::summarize($eqList),
         ]);
         assertSame(2, substr_count($boatViewHtml, '>É</div>'), "UTF-8 avatar initials broken ($lang)");
+        assertTrue(str_contains($boatViewHtml, 'Radeau 6p'), "boat_view missing equipment item ($lang)");
+
+        $eqCreateHtml = $render('boat_equipment_form.php', ['boat' => $boat]);
+        assertTrue(str_contains($eqCreateHtml, 'name="_csrf"'), "boat_equipment_form create missing CSRF ($lang)");
+        $eqEditHtml = $render('boat_equipment_form.php', ['boat' => $boat, 'equipment' => $eqItem]);
+        assertTrue(str_contains($eqEditHtml, 'Radeau 6p'), "boat_equipment_form edit missing item name ($lang)");
+        $eqItem->delete();
 
         // Dashboard + Trip form + Trip view
         $dashHtml = $render('dashboard.php', [

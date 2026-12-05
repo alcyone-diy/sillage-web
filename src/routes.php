@@ -6,6 +6,7 @@ use App\Controllers\ApiAuthController;
 use App\Controllers\ApiController;
 use App\Controllers\AuthController;
 use App\Controllers\BoatController;
+use App\Controllers\BoatEquipmentController;
 use App\Controllers\PageController;
 use App\Controllers\PasskeyController;
 use App\Controllers\ProfileController;
@@ -56,6 +57,13 @@ $router->post('boat_add_coowner', [BoatController::class, 'handleAddCoowner']);
 $router->post('boat_remove_coowner', [BoatController::class, 'handleRemoveCoowner']);
 $router->post('boat_leave', [BoatController::class, 'handleLeaveBoat']);
 $router->post('boat_link_trips', [BoatController::class, 'handleLinkExistingTrips']);
+
+// Boat Equipment
+$router->get('boat_equipment_create', [BoatEquipmentController::class, 'showCreateForm']);
+$router->post('boat_equipment_create', [BoatEquipmentController::class, 'handleCreate']);
+$router->get('boat_equipment_edit', [BoatEquipmentController::class, 'showEditForm']);
+$router->post('boat_equipment_edit', [BoatEquipmentController::class, 'handleEdit']);
+$router->post('boat_equipment_delete', [BoatEquipmentController::class, 'handleDelete']);
 
 // Profile, API Tokens & Passkeys
 $router->get('profile', [ProfileController::class, 'showProfile']);
