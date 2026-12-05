@@ -6,10 +6,11 @@ The system is centered around the concept of a **Trip**. A trip is a container t
 From the design phase, the application is intended to be multi-user and finely manages the privacy of trips (public, unlisted, private) with the ability to revoke/modify shared links.
 
 ## 2. Technological Choices
-*   **Backend**: PHP 8+ (Object-Oriented, custom micro-framework with native router).
-*   **Database**: **SQLite**. Extremely portable, fast, and sufficient to store metadata with zero-configuration deployment. The database is stored locally in the `db/` folder.
+*   **Backend**: PHP 8+ (Object-Oriented, declarative `Core\Router` with `src/routes.php`, centralized `Core\Auth` and `Core\Csrf` middleware, `Services\GpxTrackService`).
+*   **Database**: **SQLite**. Extremely portable, fast, and sufficient to store metadata with zero-configuration deployment. The database is stored locally in the `db/` folder with versioned SQL migrations in `db/migrations/`.
 *   **Frontend**: HTML5, Vanilla JavaScript, and Vanilla CSS for a custom, elegant, and performant design (without overloading with Tailwind).
-*   **Mapping**: **Leaflet.js** with the `leaflet-gpx` plugin (or conversion to GeoJSON by the backend) for interactive rendering of tracks on a map background (e.g., OpenStreetMap / OpenSeaMap).
+*   **Mapping & Charts**: **Leaflet.js** and **Chart.js** with backend-downsampled JSON datasets for interactive rendering of tracks on OpenStreetMap / OpenSeaMap.
+*   **Testing**: Zero-dependency PHP CLI test suite (`tests/run.php`) using an isolated temporary SQLite database.
 
 ## 3. Data Model (Relational Schema)
 
@@ -18,16 +19,35 @@ From the design phase, the application is intended to be multi-user and finely m
 *   `username` (VARCHAR, Unique)
 *   `email` (VARCHAR, Unique)
 *   `password_hash` (VARCHAR)
+*   `is_admin` (BOOLEAN, NOT NULL, Default: 0) - Administrative role flag (user #1 promoted via migration `003_add_user_is_admin.sql`).
 *   `last_login_at` (DATETIME, Nullable) - Date and time of last login / activity.
 *   `created_at` (DATETIME)
+
+### `boats` Table (Owned boats)
+*   `id` (PK, INT, Auto-increment)
+*   `user_id` (FK, INT) -> `users.id` (ON DELETE CASCADE) - Primary owner.
+*   `name` (VARCHAR, NOT NULL)
+*   `boat_type`, `builder`, `model`, `year`, `home_port` (Identity)
+*   `length_m`, `beam_m`, `draft_m`, `air_draft_m`, `displacement_kg`, `sail_area_m2`, `engine`, `fuel_capacity_l`, `water_capacity_l` (Dimensions & Technical specs)
+*   `registration_number`, `hin`, `flag`, `mmsi`, `call_sign` (Registration & Radio)
+*   `notes` (TEXT)
+*   `created_at`, `updated_at` (DATETIME)
+
+### `boat_coowners` Table (Boat sharing)
+*   `id` (PK, INT, Auto-increment)
+*   `boat_id` (FK, INT) -> `boats.id` (ON DELETE CASCADE)
+*   `user_id` (FK, INT) -> `users.id` (ON DELETE CASCADE)
+*   `created_at` (DATETIME)
+*   Unique constraint on `(boat_id, user_id)`. Co-owners can view/edit the boat sheet, link their own trips, and leave co-ownership; only the primary owner can delete the boat or manage co-owners.
 
 ### `trips` Table
 *   `id` (PK, INT, Auto-increment)
 *   `user_id` (FK, INT) -> `users.id`
+*   `boat_id` (FK, INT, Nullable) -> `boats.id` (ON DELETE SET NULL) - Linked owned/co-owned boat (`NULL` for borrowed/chartered boats).
 *   `title` (VARCHAR)
 *   `start_date` (DATE, Nullable)
 *   `end_date` (DATE, Nullable)
-*   `boat_name` (VARCHAR, Nullable) - Name of the boat
+*   `boat_name` (VARCHAR, Nullable) - Free-text name for borrowed boats, or synced snapshot of the linked boat's name (preserved if the boat is deleted or a co-owner leaves; queries always resolve `COALESCE(b.name, t.boat_name)` via `LEFT JOIN boats`).
 *   `comment` (TEXT)
 *   `visibility` (ENUM: 'public', 'unlisted', 'private') - Default: 'private'
 *   `unlisted_token` (VARCHAR, Unique, Nullable) - Random token used for unlisted URLs.
@@ -75,6 +95,14 @@ From the design phase, the application is intended to be multi-user and finely m
 *   `sign_count` (INT)
 *   `created_at` (DATETIME)
 
+### `api_tokens` Table (Mobile / External API)
+*   `id` (PK, INT)
+*   `user_id` (FK, INT) -> `users.id` (ON DELETE CASCADE)
+*   `token` (VARCHAR, Unique) - Stored hashed as `sha256:<hex>` (legacy plaintext tokens are upgraded transparently on first use or via `php migrate.php`).
+*   `device_name` (VARCHAR)
+*   `last_used_at` (DATETIME, Nullable)
+*   `created_at` (DATETIME)
+
 ### `migrations` Table (Schema versioning)
 *   `id` (PK, INT, Auto-increment)
 *   `migration` (VARCHAR, Unique) - Migration script filename
@@ -83,24 +111,20 @@ From the design phase, the application is intended to be multi-user and finely m
 ## 4. Processing Logic and Features
 
 ### A. Security & Authentication
-1.  **Authentication**: Uses modern standard passwords + **WebAuthn (Passkeys)** support for passwordless login using TouchID, FaceID, or hardware keys (via `lbuchs/webauthn`).
-2.  **Brute-Force Protection**: IP-based rate limiting (max 5 failed attempts per 15 minutes) tracked in the `login_attempts` table.
-3.  **Bot Protection**: Cloudflare Turnstile CAPTCHA integration during registration to prevent spam.
-4.  **Visibility Management**:
-    *   **Public**: The trip appears on the user's public profile. Accessible via the classic trip ID (e.g., `/trip.php?id=123`).
-    *   **Private**: Only the owner (logged in) can see it. Anyone else gets a 403 error.
-    *   **Unlisted**: The trip does not appear on public lists. It is only accessible via a unique token (e.g., `/trip.php?token=abc123xyz`). 
-        *   *Revocation*: The user can click on "Generate a new share link". The backend regenerates the `unlisted_token` in the database, making the old link instantly invalid.
+1.  **Authentication**: Passwords (`password_hash` / bcrypt) + **WebAuthn (Passkeys)** support via `lbuchs/webauthn`, centralized in `Core\Auth` (including `users.is_admin`).
+2.  **CSRF & Session Hardening**: Global `Core\Csrf` router middleware protects all web POST forms (`_csrf`) and AJAX POST calls (`X-CSRF-Token`), while stateless Bearer API routes (`/api/trips`, `/api/tracks/upload`) are exempted. Session cookies enforce `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS.
+3.  **Redirect & URL Safety**: Local post-login redirects are validated (`Auth::sanitizeLocalRedirect`), native OAuth `redirect_uri` is restricted to the `sillage://` scheme (`Auth::isAllowedOAuthRedirectUri`), and user-submitted trip links only allow `http://` and `https://`.
+4.  **Brute-Force & Bot Protection**: IP-based rate limiting (max 5 failed attempts per 15 minutes) tracked in `login_attempts`, plus Cloudflare Turnstile integration (`Utils\Turnstile`) on registration and email reveal.
+5.  **Visibility Management**:
+    *   **Public**: Accessible via trip ID (`?route=trip&id=123`) and `api/track`.
+    *   **Private**: Only the owner (logged in) can view the trip, download GPX, or fetch `api/track`. Anyone else gets a 403 error.
+    *   **Unlisted**: Accessible only via a unique token (`?route=trip&token=...`), enforced on both the trip view and `api/track`, with one-click token regeneration to revoke old links.
 
-### B. GPX Files Processing
-When a user uploads one or more GPX files for a trip:
-1.  The PHP script parses the GPX file XML (via `simplexml_load_file`).
-2.  It analyzes the `<trkpt>` tags to extract the start date, end date, calculate the cumulative distance (Haversine formula), the actual sailing time, and instantaneous speeds (to deduce average and max).
-3.  These statistics are saved in the `gpx_tracks` table.
-4.  **Downsampling**: The script generates two lightweight datasets in JSON format to optimize frontend rendering:
-    *   **Map points**: Sampled at **1 point per minute** for smooth and fast rendering on the map, even for long crossings.
-    *   **Speed points**: Sampled at **1 point every 10 minutes** to generate a readable and smoothed speed curve.
-5.  The raw file is saved in a secure folder as an archive.
+### B. GPX Files Processing (`Services\GpxTrackService`)
+Both web uploads (`TripController`) and mobile API uploads (`ApiController`) share `Services\GpxTrackService`:
+1.  `Utils\GpxParser` parses the GPX XML safely (`libxml_use_internal_errors` and guarded `DateTime` parsing), extracting start/end times, Haversine distance, sailing duration, and average/max speeds.
+2.  Invalid or duplicate GPX files (matching SHA-256 `file_hash` or `track_uuid`) are rejected and cleaned up immediately along with empty directories.
+3.  Downsampled JSON (`map_points` + `speed_points`) is saved alongside the archived raw GPX file, and `trips.start_date` / `trips.end_date` are recalculated automatically on both upload and track deletion.
 
 ### C. Visualization (Mapping and Charts)
 The visualization interface for a trip will offer a map (Leaflet), a speed chart (e.g., Chart.js), and a timeline by **Steps** (and not strictly by calendar day).

@@ -5,21 +5,22 @@ Sillage is a modern, elegant, and fast web application designed for sailors to r
 ## Features
 
 - **Interactive Maps & Charts**: Visualize your sailing tracks using Leaflet.js. The backend automatically downsamples GPX data (1 point/min for maps, 1 point/10min for speed charts) to ensure smooth rendering even for long ocean crossings.
-- **Trip Organization**: Group multiple GPX tracks into a single "Trip" with separate "Steps" (e.g., "Outward Crossing", "Return").
+- **Boat Profiles & Co-ownership**: Create detailed boat sheets (identity, dimensions & technical specs, registration & radio, notes) for owned boats, share access with co-owners, filter your logbook by boat, and still freely enter any borrowed/chartered boat name without creating a profile.
+- **Trip Organization**: Group multiple GPX tracks into a single "Trip" with separate "Steps" (e.g., "Outward Crossing", "Return"), and download original GPX files (single file or ZIP archive).
 - **Privacy Controls**: Finely manage the visibility of your trips:
   - **Public**: Visible on your public profile.
   - **Private**: Visible only to you when logged in.
   - **Unlisted**: Accessible only via a unique secret link (token can be regenerated at any time to revoke access).
-- **Passwordless Authentication**: Secure and fast login using WebAuthn (Passkeys) — supports TouchID, FaceID, and hardware security keys.
-- **Modern UI**: A premium, bilingual (English & French) interface featuring dark mode and glassmorphism design elements, built entirely with Vanilla CSS.
-- **Zero-Config Database**: Powered by SQLite for extreme portability and easy deployment.
+- **Passwordless Authentication & Security**: Login via password or WebAuthn (Passkeys — TouchID, FaceID, hardware keys), global CSRF protection on web POST endpoints, hardened session cookies (`HttpOnly`, `SameSite=Lax`, `Secure`), and SHA-256 hashed Bearer API tokens.
+- **Modern UI**: A clean, bilingual (English & French) glassmorphism interface built with Vanilla CSS.
+- **Zero-Config Database & Migrations**: Powered by SQLite with automatic idempotent SQL migrations (`db/migrations/` and `php migrate.php`).
 
 ## Technology Stack
 
-- **Backend**: PHP 8+ (Custom object-oriented micro-framework)
-- **Database**: SQLite 3
+- **Backend**: PHP 8+ (Declarative `Core\Router`, centralized `Core\Auth` & `Core\Csrf`, `Services\GpxTrackService`)
+- **Database**: SQLite 3 (with versioned SQL migrations in `db/migrations/`)
 - **Frontend**: HTML5, Vanilla JavaScript, Vanilla CSS
-- **Mapping & Charts**: Leaflet.js
+- **Mapping & Charts**: Leaflet.js & Chart.js
 - **Dependencies**: Composer (for `lbuchs/webauthn`)
 
 ## Installation
@@ -64,6 +65,17 @@ When you upload a GPX file, the backend extracts the following data:
 - Instantaneous speeds, average speed, and maximum speed.
 
 The raw GPX file is safely archived, while the optimized downsampled JSON data is served to the frontend for maximum performance.
+
+## Testing & Migrations
+
+- **Run database migrations** (also runs automatically on boot; also hashes any legacy plaintext API tokens):
+  ```bash
+  php migrate.php
+  ```
+- **Run the zero-dependency CLI test suite** (uses an isolated temporary SQLite DB and GPX directory):
+  ```bash
+  php tests/run.php
+  ```
 
 ## License
 
