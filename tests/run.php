@@ -578,6 +578,36 @@ test('BoatProvision CRUD, barcode FIFO, auto-delete at zero, alerts & OFF catego
     assertSame(false, $resInc['deleted'], 'Increment should not delete');
     assertSame(4, $resInc['provision']->quantity, 'Quantity should be 4');
 
+    // toggleOpened() splits 1 opened unit out of a multi-unit lot
+    $split = $laterLot->toggleOpened();
+    assertSame(true, $split['split'], 'Opening a lot with qty > 1 should split');
+    assertSame(1, $split['opened']->quantity, 'Opened lot should have qty 1');
+    assertSame(true, $split['opened']->isOpened(), 'Split lot should be marked opened');
+    assertSame(3, $split['remaining']->quantity, 'Remaining unopened lot should have qty 3');
+    assertSame(false, $split['remaining']->isOpened(), 'Remaining lot should stay unopened');
+
+    // FIFO with opened priority: opened lot comes first
+    $afterSplit = \App\Models\BoatProvision::findByBoatAndBarcode($boat->id, '3019081234567');
+    assertSame(2, count($afterSplit), 'Should have 2 lots after split');
+    assertSame($split['opened']->id, $afterSplit[0]->id, 'Opened lot must come first in FIFO');
+
+    // Grouping by product merges both lots under one card
+    $groups = \App\Models\BoatProvision::groupByProduct(\App\Models\BoatProvision::findAllByBoat($boat->id));
+    $tunaGroup = null;
+    foreach ($groups as $g) {
+        if ($g['key'] === 'bc:3019081234567') {
+            $tunaGroup = $g;
+        }
+    }
+    assertTrue($tunaGroup !== null, 'Tuna group should exist');
+    assertSame(2, count($tunaGroup['lots']), 'Tuna group should contain 2 lots');
+    assertSame(4, $tunaGroup['total_quantity'], 'Tuna group total should be 4');
+
+    // Toggling opened back off on single-unit lot works in-place
+    $unopened = $split['opened']->toggleOpened();
+    assertSame(false, $unopened['split'], 'Toggling single lot should not split');
+    assertSame(false, $unopened['opened']->isOpened(), 'Lot should be back to unopened');
+
     // OFF category mapping heuristic
     assertSame('drinks', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:plant-based-foods-and-beverages', 'en:beverages', 'en:waters']), 'Drinks mapping');
     assertSame('canned', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:plant-based-foods-and-beverages', 'fr:conserves-de-poissons']), 'Canned mapping');

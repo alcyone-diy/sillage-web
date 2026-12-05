@@ -27,10 +27,26 @@ class BoatProvision {
     public string $category = 'other';
     public int $quantity = 1;
     public ?string $unit = null;
+    public int|bool $is_opened = 0;
+    public ?string $added_date = null;
     public ?string $expiry_date = null;
     public ?string $notes = null;
     public string $created_at;
     public string $updated_at;
+
+    public function isOpened(): bool {
+        return (bool)$this->is_opened;
+    }
+
+    public function getAddedDate(): string {
+        if (!empty($this->added_date)) {
+            return $this->added_date;
+        }
+        if (!empty($this->created_at)) {
+            return substr($this->created_at, 0, 10);
+        }
+        return date('Y-m-d');
+    }
 
     public function getCategoryIcon(): string {
         return match ($this->category) {
@@ -82,7 +98,6 @@ class BoatProvision {
         if ($str === '' || $str === null) {
             return null;
         }
-        // Keep standard barcode characters only (EAN, UPC, Code128, etc.)
         $clean = preg_replace('/[^0-9A-Za-z\-]/', '', $str);
         if ($clean === '' || $clean === null) {
             return null;
@@ -90,7 +105,7 @@ class BoatProvision {
         return substr($clean, 0, 64);
     }
 
-    private static function normalizeData(array $data): ?array {
+    private static function normalizeData(array $data, ?string $defaultAddedDate = null): ?array {
         $name = Boat::sanitizeString($data['name'] ?? null);
         if ($name === null) {
             return null;
@@ -102,6 +117,8 @@ class BoatProvision {
         }
 
         $quantity = Boat::sanitizeInt($data['quantity'] ?? 1, 1, 9999) ?? 1;
+        $isOpened = !empty($data['is_opened']) ? 1 : 0;
+        $addedDate = Boat::sanitizeDate($data['added_date'] ?? null) ?? ($defaultAddedDate ?? date('Y-m-d'));
 
         return [
             'name' => $name,
@@ -110,6 +127,8 @@ class BoatProvision {
             'category' => $category,
             'quantity' => $quantity,
             'unit' => Boat::sanitizeString($data['unit'] ?? null),
+            'is_opened' => $isOpened,
+            'added_date' => $addedDate,
             'expiry_date' => Boat::sanitizeDate($data['expiry_date'] ?? null),
             'notes' => Boat::sanitizeString($data['notes'] ?? null),
         ];
@@ -125,10 +144,13 @@ class BoatProvision {
             FROM boat_provisions
             WHERE boat_id = :boat_id
             ORDER BY
+                is_opened DESC,
                 CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END ASC,
                 expiry_date ASC,
+                COALESCE(added_date, substr(created_at, 1, 10)) ASC,
                 category ASC,
-                name ASC
+                name ASC,
+                id ASC
         ');
         $stmt->execute(['boat_id' => $boatId]);
         return $stmt->fetchAll(PDO::FETCH_CLASS, self::class);
@@ -144,7 +166,8 @@ class BoatProvision {
     }
 
     /**
-     * Returns matching lots ordered with the earliest expiry date first (FIFO).
+     * Returns matching lots ordered for FIFO consumption:
+     * opened first, then earliest expiry date, then oldest added date.
      *
      * @return BoatProvision[]
      */
@@ -160,8 +183,10 @@ class BoatProvision {
             FROM boat_provisions
             WHERE boat_id = :boat_id AND barcode = :barcode
             ORDER BY
+                is_opened DESC,
                 CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END ASC,
                 expiry_date ASC,
+                COALESCE(added_date, substr(created_at, 1, 10)) ASC,
                 id ASC
         ');
         $stmt->execute([
@@ -181,10 +206,10 @@ class BoatProvision {
         $stmt = $pdo->prepare('
             INSERT INTO boat_provisions (
                 boat_id, name, brand, barcode, category,
-                quantity, unit, expiry_date, notes
+                quantity, unit, is_opened, added_date, expiry_date, notes
             ) VALUES (
                 :boat_id, :name, :brand, :barcode, :category,
-                :quantity, :unit, :expiry_date, :notes
+                :quantity, :unit, :is_opened, :added_date, :expiry_date, :notes
             )
         ');
         $stmt->execute(array_merge(['boat_id' => $boatId], $normalized));
@@ -193,7 +218,7 @@ class BoatProvision {
     }
 
     public function updateFromArray(array $data): bool {
-        $normalized = self::normalizeData($data);
+        $normalized = self::normalizeData($data, $this->getAddedDate());
         if ($normalized === null) {
             return false;
         }
@@ -211,6 +236,8 @@ class BoatProvision {
                 category = :category,
                 quantity = :quantity,
                 unit = :unit,
+                is_opened = :is_opened,
+                added_date = :added_date,
                 expiry_date = :expiry_date,
                 notes = :notes,
                 updated_at = CURRENT_TIMESTAMP
@@ -259,16 +286,108 @@ class BoatProvision {
         ];
     }
 
+    /**
+     * Toggles opened state. If this lot is unopened and has quantity > 1,
+     * splits 1 opened unit out into its own lot while keeping the rest unopened.
+     *
+     * @return array{split: bool, opened: BoatProvision, remaining: ?BoatProvision}
+     */
+    public function toggleOpened(): array {
+        $pdo = Database::getConnection();
+
+        if ($this->isOpened()) {
+            $this->is_opened = 0;
+            $stmt = $pdo->prepare('UPDATE boat_provisions SET is_opened = 0, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+            $stmt->execute(['id' => $this->id]);
+            return ['split' => false, 'opened' => $this, 'remaining' => null];
+        }
+
+        if ($this->quantity <= 1) {
+            $this->is_opened = 1;
+            $stmt = $pdo->prepare('UPDATE boat_provisions SET is_opened = 1, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+            $stmt->execute(['id' => $this->id]);
+            return ['split' => false, 'opened' => $this, 'remaining' => null];
+        }
+
+        // Split 1 opened unit out of the unopened batch
+        $pdo->beginTransaction();
+        try {
+            $this->quantity -= 1;
+            $upd = $pdo->prepare('UPDATE boat_provisions SET quantity = :qty, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+            $upd->execute(['qty' => $this->quantity, 'id' => $this->id]);
+
+            $openedLot = self::create($this->boat_id, [
+                'name' => $this->name,
+                'brand' => $this->brand,
+                'barcode' => $this->barcode,
+                'category' => $this->category,
+                'quantity' => 1,
+                'unit' => $this->unit,
+                'is_opened' => 1,
+                'added_date' => $this->getAddedDate(),
+                'expiry_date' => $this->expiry_date,
+                'notes' => $this->notes,
+            ]);
+
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        return ['split' => true, 'opened' => $openedLot, 'remaining' => $this];
+    }
+
     public function delete(): void {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('DELETE FROM boat_provisions WHERE id = :id');
         $stmt->execute(['id' => $this->id]);
     }
 
+    public function getGroupKey(): string {
+        if (!empty($this->barcode)) {
+            return 'bc:' . $this->barcode;
+        }
+        return 'nm:' . strtolower(trim($this->name))
+            . '|' . strtolower(trim((string)($this->brand ?? '')))
+            . '|' . strtolower(trim((string)($this->unit ?? '')));
+    }
+
+    /**
+     * Groups individual lots by product (barcode or normalized name/brand/unit).
+     *
+     * @param BoatProvision[] $items
+     * @return array<int, array{key: string, primary: BoatProvision, lots: BoatProvision[], total_quantity: int, has_opened: bool}>
+     */
+    public static function groupByProduct(array $items): array {
+        $groups = [];
+        foreach ($items as $item) {
+            $key = $item->getGroupKey();
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'key' => $key,
+                    'primary' => $item,
+                    'lots' => [],
+                    'total_quantity' => 0,
+                    'has_opened' => false,
+                ];
+            }
+            $groups[$key]['lots'][] = $item;
+            $groups[$key]['total_quantity'] += max(1, $item->quantity);
+            if ($item->isOpened()) {
+                $groups[$key]['has_opened'] = true;
+            }
+        }
+        return array_values($groups);
+    }
+
     public function toArray(?string $today = null): array {
         return [
             'id' => $this->id,
             'boat_id' => $this->boat_id,
+            'group_key' => $this->getGroupKey(),
             'name' => $this->name,
             'brand' => $this->brand,
             'barcode' => $this->barcode,
@@ -276,6 +395,8 @@ class BoatProvision {
             'category_icon' => $this->getCategoryIcon(),
             'quantity' => $this->quantity,
             'unit' => $this->unit,
+            'is_opened' => $this->isOpened(),
+            'added_date' => $this->getAddedDate(),
             'expiry_date' => $this->expiry_date,
             'expiry_alert' => $this->getExpiryAlert($today),
             'notes' => $this->notes,

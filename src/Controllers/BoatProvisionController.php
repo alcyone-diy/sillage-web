@@ -7,6 +7,14 @@ use App\Services\OpenFoodFactsService;
 
 class BoatProvisionController extends BoatResourceController {
 
+    private function buildBoatState(int $boatId): array {
+        $all = BoatProvision::findAllByBoat($boatId);
+        return [
+            'items' => array_map(fn(BoatProvision $p) => $p->toArray(), $all),
+            'summary' => BoatProvision::summarize($all),
+        ];
+    }
+
     public function showCreateForm(): void {
         $userId = Auth::requireUser();
         $boatId = (int)($_GET['boat_id'] ?? 0);
@@ -108,14 +116,42 @@ class BoatProvisionController extends BoatResourceController {
 
         $boat = $this->requireBoatAccess($provision->boat_id, $userId, true);
         $result = $provision->adjustQuantity($delta);
-        $summary = BoatProvision::getSummaryForBoat($boat->id);
+        $state = $this->buildBoatState($boat->id);
 
         $this->jsonResponse([
             'ok' => true,
             'deleted' => $result['deleted'],
             'provision' => $result['provision'] ? $result['provision']->toArray() : null,
             'snapshot' => $result['snapshot'],
-            'summary' => $summary,
+            'items' => $state['items'],
+            'summary' => $state['summary'],
+        ]);
+    }
+
+    public function apiToggleOpen(): void {
+        $userId = $this->requireApiUser();
+        $data = $this->readRequestData();
+
+        $provisionId = (int)($data['provision_id'] ?? 0);
+        if ($provisionId <= 0) {
+            $this->jsonResponse(['ok' => false, 'error' => 'Invalid request'], 400);
+        }
+
+        $provision = BoatProvision::findById($provisionId);
+        if (!$provision) {
+            $this->jsonResponse(['ok' => false, 'error' => 'Not found'], 404);
+        }
+
+        $boat = $this->requireBoatAccess($provision->boat_id, $userId, true);
+        $result = $provision->toggleOpened();
+        $state = $this->buildBoatState($boat->id);
+
+        $this->jsonResponse([
+            'ok' => true,
+            'split' => $result['split'],
+            'provision' => $result['opened']->toArray(),
+            'items' => $state['items'],
+            'summary' => $state['summary'],
         ]);
     }
 
@@ -133,6 +169,8 @@ class BoatProvisionController extends BoatResourceController {
             'category' => $data['category'] ?? 'other',
             'quantity' => max(1, (int)($data['quantity'] ?? 1)),
             'unit' => $data['unit'] ?? null,
+            'is_opened' => !empty($data['is_opened']) ? 1 : 0,
+            'added_date' => $data['added_date'] ?? null,
             'expiry_date' => $data['expiry_date'] ?? null,
             'notes' => $data['notes'] ?? null,
         ];
@@ -142,11 +180,12 @@ class BoatProvisionController extends BoatResourceController {
             $this->jsonResponse(['ok' => false, 'error' => __('provision_name_required')], 400);
         }
 
-        $summary = BoatProvision::getSummaryForBoat($boat->id);
+        $state = $this->buildBoatState($boat->id);
         $this->jsonResponse([
             'ok' => true,
             'provision' => $created->toArray(),
-            'summary' => $summary,
+            'items' => $state['items'],
+            'summary' => $state['summary'],
         ]);
     }
 
@@ -162,11 +201,12 @@ class BoatProvisionController extends BoatResourceController {
             $this->jsonResponse(['ok' => false, 'error' => __('provision_name_required')], 400);
         }
 
-        $summary = BoatProvision::getSummaryForBoat($boat->id);
+        $state = $this->buildBoatState($boat->id);
         $this->jsonResponse([
             'ok' => true,
             'provision' => $created->toArray(),
-            'summary' => $summary,
+            'items' => $state['items'],
+            'summary' => $state['summary'],
         ]);
     }
 
@@ -195,10 +235,10 @@ class BoatProvisionController extends BoatResourceController {
                 ], 404);
             }
 
-            // FIFO: decrement the lot expiring soonest first
+            // Priority: opened first, then earliest expiry, then oldest added
             $target = $matches[0];
             $result = $target->adjustQuantity(-1);
-            $summary = BoatProvision::getSummaryForBoat($boat->id);
+            $state = $this->buildBoatState($boat->id);
 
             $this->jsonResponse([
                 'ok' => true,
@@ -206,22 +246,48 @@ class BoatProvisionController extends BoatResourceController {
                 'deleted' => $result['deleted'],
                 'provision' => $result['provision'] ? $result['provision']->toArray() : null,
                 'snapshot' => $result['snapshot'],
-                'summary' => $summary,
+                'items' => $state['items'],
+                'summary' => $state['summary'],
             ]);
         }
 
         // mode === 'add'
         if (!empty($matches)) {
-            $target = $matches[count($matches) - 1];
-            $result = $target->adjustQuantity(1);
-            $summary = BoatProvision::getSummaryForBoat($boat->id);
+            $today = date('Y-m-d');
+            $todayLot = null;
+            foreach ($matches as $m) {
+                if (!$m->isOpened() && $m->getAddedDate() === $today) {
+                    $todayLot = $m;
+                    break;
+                }
+            }
 
+            if ($todayLot !== null) {
+                $result = $todayLot->adjustQuantity(1);
+                $updated = $result['provision'];
+            } else {
+                // Existing lots are opened or from an earlier day -> create a fresh lot dated today
+                $template = $matches[count($matches) - 1];
+                $updated = BoatProvision::create($boat->id, [
+                    'name' => $template->name,
+                    'brand' => $template->brand,
+                    'barcode' => $template->barcode,
+                    'category' => $template->category,
+                    'quantity' => 1,
+                    'unit' => $template->unit,
+                    'is_opened' => 0,
+                    'added_date' => $today,
+                ]);
+            }
+
+            $state = $this->buildBoatState($boat->id);
             $this->jsonResponse([
                 'ok' => true,
                 'status' => 'incremented',
                 'deleted' => false,
-                'provision' => $result['provision'] ? $result['provision']->toArray() : null,
-                'summary' => $summary,
+                'provision' => $updated ? $updated->toArray() : null,
+                'items' => $state['items'],
+                'summary' => $state['summary'],
             ]);
         }
 

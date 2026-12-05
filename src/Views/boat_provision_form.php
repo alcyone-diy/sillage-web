@@ -77,7 +77,7 @@ ob_start();
         <div class="form-section glass-card mb-4">
             <h3 class="form-section-title"><?= __('provision_section_stock') ?></h3>
 
-            <div class="form-grid-3">
+            <div class="form-grid-2">
                 <div class="form-group">
                     <label for="quantity"><?= __('provision_quantity') ?></label>
                     <input type="number" id="quantity" name="quantity" min="1" max="9999" step="1" class="form-control glass-input" value="<?= $val('quantity', '1') ?>">
@@ -89,9 +89,22 @@ ob_start();
                 </div>
 
                 <div class="form-group">
+                    <label for="added_date"><?= __('provision_added_date') ?></label>
+                    <input type="date" id="added_date" name="added_date" class="form-control glass-input" value="<?= $val('added_date', $isEdit ? $provision->getAddedDate() : date('Y-m-d')) ?>">
+                </div>
+
+                <div class="form-group">
                     <label for="expiry_date"><?= __('provision_expiry_date') ?></label>
                     <input type="date" id="expiry_date" name="expiry_date" class="form-control glass-input" value="<?= $val('expiry_date') ?>">
                 </div>
+            </div>
+
+            <?php $isOpenedChecked = isset($_POST['name']) ? !empty($_POST['is_opened']) : ($isEdit && $provision->isOpened()); ?>
+            <div class="form-group mt-2">
+                <label class="d-flex align-items-center" style="gap: 0.55rem; cursor: pointer; font-weight: 500;">
+                    <input type="checkbox" name="is_opened" value="1" <?= $isOpenedChecked ? 'checked' : '' ?> style="width: 1.1rem; height: 1.1rem; accent-color: var(--accent-primary); margin: 0;">
+                    <span>📂 <?= __('provision_is_opened_label') ?></span>
+                </label>
             </div>
 
             <div class="form-group mt-2">

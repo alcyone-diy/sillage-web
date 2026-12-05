@@ -88,6 +88,8 @@ CREATE TABLE IF NOT EXISTS boat_provisions (
     category VARCHAR(50) NOT NULL DEFAULT 'other',
     quantity INTEGER NOT NULL DEFAULT 1,
     unit VARCHAR(64),
+    is_opened BOOLEAN NOT NULL DEFAULT 0,
+    added_date DATE DEFAULT NULL,
     expiry_date DATE,
     notes TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,

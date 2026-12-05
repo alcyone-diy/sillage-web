@@ -38,6 +38,7 @@
     const categoryLabels = config.categoryLabels || {};
     const i18n = config.i18n || {};
 
+    let activeCategory = 'all';
     let scanMode = 'add';
     let html5Qr = null;
     let cameraRunning = false;
@@ -145,33 +146,139 @@
         if (grid) grid.style.display = hasItems ? '' : 'none';
     }
 
-    function buildProvisionCardHtml(p) {
+    function applyCategoryFilter() {
+        if (!grid) return;
+        grid.querySelectorAll('.provision-card').forEach(card => {
+            card.style.display = (activeCategory === 'all' || card.getAttribute('data-category') === activeCategory) ? '' : 'none';
+        });
+    }
+
+    function groupItems(items) {
+        const map = new Map();
+        for (const item of (items || [])) {
+            const key = item.group_key || ('id:' + item.id);
+            if (!map.has(key)) {
+                map.set(key, {
+                    key,
+                    primary: item,
+                    lots: [],
+                    total_quantity: 0,
+                });
+            }
+            const g = map.get(key);
+            g.lots.push(item);
+            g.total_quantity += Math.max(1, Number(item.quantity || 1));
+        }
+        return Array.from(map.values());
+    }
+
+    function buildGroupCardHtml(group) {
+        const p = group.primary;
+        const lots = group.lots;
+        const isMulti = lots.length > 1;
+
         const metaParts = [escapeHtml(categoryLabels[p.category] || p.category)];
         if (p.brand) metaParts.push(escapeHtml(p.brand));
         if (p.unit) metaParts.push(escapeHtml(p.unit));
 
-        let expiryHtml = '';
-        if (p.expiry_alert === 'expired') {
-            expiryHtml = `<span class="badge badge-eq-danger">⚠️ ${escapeHtml(i18n.expired)} (${escapeHtml(p.expiry_date)})</span>`;
-        } else if (p.expiry_alert === 'soon') {
-            expiryHtml = `<span class="badge badge-eq-warn">⏳ ${escapeHtml(i18n.soon)} (${escapeHtml(p.expiry_date)})</span>`;
-        } else if (p.expiry_date) {
-            expiryHtml = `<span class="equipment-meta-item">📆 ${escapeHtml(p.expiry_date)}</span>`;
+        let topRightHtml;
+        if (!isMulti) {
+            const lot = lots[0];
+            topRightHtml = `
+                <div class="provision-stepper" data-provision-id="${lot.id}">
+                    <button type="button" class="stepper-btn stepper-minus" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1" title="-1">&minus;</button>
+                    <span class="stepper-value">${lot.quantity}</span>
+                    <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="${lot.id}" data-delta="1" title="+1">+</button>
+                </div>
+            `;
+        } else {
+            topRightHtml = `<span class="provision-total-pill">&times;${group.total_quantity}</span>`;
         }
 
-        const barcodeHtml = p.barcode
-            ? `<span class="equipment-meta-item boat-spec-mono">║▌ ${escapeHtml(p.barcode)}</span>`
-            : '';
+        let bodyHtml = '';
+        if (!isMulti) {
+            const lot = lots[0];
+            let badges = '';
+            if (lot.is_opened) {
+                badges += `<span class="badge badge-prov-opened">📂 ${escapeHtml(i18n.opened)}</span>`;
+            }
+            if (lot.expiry_alert === 'expired') {
+                badges += `<span class="badge badge-eq-danger">⚠️ ${escapeHtml(i18n.expired)} (${escapeHtml(lot.expiry_date)})</span>`;
+            } else if (lot.expiry_alert === 'soon') {
+                badges += `<span class="badge badge-eq-warn">⏳ ${escapeHtml(i18n.soon)} (${escapeHtml(lot.expiry_date)})</span>`;
+            } else if (lot.expiry_date) {
+                badges += `<span class="equipment-meta-item">📆 ${escapeHtml(lot.expiry_date)}</span>`;
+            }
+            if (lot.added_date) {
+                badges += `<span class="equipment-meta-item">🗓️ ${escapeHtml(i18n.addedOn)} ${escapeHtml(lot.added_date)}</span>`;
+            }
+            if (lot.barcode) {
+                badges += `<span class="equipment-meta-item boat-spec-mono">║▌ ${escapeHtml(lot.barcode)}</span>`;
+            }
 
-        const notesHtml = p.notes
-            ? `<p class="equipment-notes text-sm text-muted">${escapeHtml(p.notes).replace(/\n/g, '<br>')}</p>`
-            : '';
+            const openAction = (lot.is_opened && Number(lot.quantity) === 1)
+                ? `<button type="button" class="btn btn-outline btn-xs" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1">✓ ${escapeHtml(i18n.finishBtn)}</button>`
+                : `<button type="button" class="btn btn-outline btn-xs" data-action="toggle-open" data-provision-id="${lot.id}">📂 ${escapeHtml(lot.is_opened ? i18n.unopenBtn : i18n.openBtn)}</button>`;
+
+            const notesHtml = lot.notes
+                ? `<p class="equipment-notes text-sm text-muted">${escapeHtml(lot.notes).replace(/\n/g, '<br>')}</p>`
+                : '';
+
+            bodyHtml = `
+                <div class="provision-card-bottom">
+                    <div class="equipment-badges">${badges}</div>
+                    <div class="provision-card-actions">
+                        ${openAction}
+                        <a href="?route=boat_provision_edit&id=${lot.id}" class="btn btn-outline btn-xs">${escapeHtml(i18n.edit)}</a>
+                    </div>
+                </div>
+                ${notesHtml}
+            `;
+        } else {
+            const rowsHtml = lots.map(lot => {
+                const statusBadge = lot.is_opened
+                    ? `<span class="badge badge-prov-opened">📂 ${escapeHtml(i18n.opened)}${lot.quantity > 1 ? ' ×' + lot.quantity : ''}</span>`
+                    : `<span class="provision-lot-qty">&times;${lot.quantity}</span>`;
+
+                let expHtml = '';
+                if (lot.expiry_alert === 'expired') {
+                    expHtml = `<span class="badge badge-eq-danger">⚠️ ${escapeHtml(lot.expiry_date)}</span>`;
+                } else if (lot.expiry_alert === 'soon') {
+                    expHtml = `<span class="badge badge-eq-warn">⏳ ${escapeHtml(lot.expiry_date)}</span>`;
+                } else if (lot.expiry_date) {
+                    expHtml = `<span class="text-muted text-sm">📆 ${escapeHtml(lot.expiry_date)}</span>`;
+                }
+
+                const lotActions = (lot.is_opened && Number(lot.quantity) === 1)
+                    ? `<button type="button" class="btn btn-outline btn-xs" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1">✓ ${escapeHtml(i18n.finishBtn)}</button>`
+                    : `
+                        <button type="button" class="btn btn-outline btn-xs" data-action="toggle-open" data-provision-id="${lot.id}">📂 ${escapeHtml(lot.is_opened ? i18n.unopenBtn : i18n.openBtn)}</button>
+                        <button type="button" class="lot-mini-btn" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1" title="-1">&minus;</button>
+                        <button type="button" class="lot-mini-btn" data-action="adjust" data-provision-id="${lot.id}" data-delta="1" title="+1">+</button>
+                    `;
+
+                return `
+                    <div class="provision-lot-row" data-provision-id="${lot.id}">
+                        <div class="provision-lot-info">
+                            ${statusBadge}
+                            <span class="text-muted text-sm">🗓️ ${escapeHtml(lot.added_date || '')}</span>
+                            ${expHtml}
+                        </div>
+                        <div class="provision-lot-actions">
+                            ${lotActions}
+                            <a href="?route=boat_provision_edit&id=${lot.id}" class="btn btn-outline btn-xs" title="${escapeHtml(i18n.edit)}">✎</a>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            bodyHtml = `<div class="provision-lots">${rowsHtml}</div>`;
+        }
 
         return `
             <article class="glass-card provision-card"
-                     data-provision-id="${p.id}"
                      data-category="${escapeHtml(p.category)}"
-                     data-barcode="${escapeHtml(p.barcode || '')}">
+                     data-group-key="${escapeHtml(group.key)}">
                 <div class="provision-card-top">
                     <div class="equipment-card-title-group">
                         <span class="equipment-cat-icon" aria-hidden="true">${p.category_icon || '📦'}</span>
@@ -180,36 +287,27 @@
                             <div class="text-muted text-sm">${metaParts.join(' &bull; ')}</div>
                         </div>
                     </div>
-                    <div class="provision-stepper">
-                        <button type="button" class="stepper-btn stepper-minus" data-action="adjust" data-delta="-1" title="-1">&minus;</button>
-                        <span class="stepper-value">${p.quantity}</span>
-                        <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-delta="1" title="+1">+</button>
-                    </div>
+                    ${topRightHtml}
                 </div>
-                <div class="provision-card-bottom">
-                    <div class="equipment-badges">${expiryHtml}${barcodeHtml}</div>
-                    <a href="?route=boat_provision_edit&id=${p.id}" class="btn btn-outline btn-xs">${escapeHtml(i18n.edit)}</a>
-                </div>
-                ${notesHtml}
+                ${bodyHtml}
             </article>
         `;
     }
 
-    function upsertProvisionCard(p) {
-        if (!grid || !p) return;
-        const existing = grid.querySelector(`.provision-card[data-provision-id="${p.id}"]`);
-        if (existing) {
-            const valEl = existing.querySelector('.stepper-value');
-            if (valEl) valEl.textContent = String(p.quantity);
-        } else {
-            grid.insertAdjacentHTML('afterbegin', buildProvisionCardHtml(p));
-        }
+    function renderProvisionGroups(items) {
+        if (!grid || !Array.isArray(items)) return;
+        const groups = groupItems(items);
+        grid.innerHTML = groups.map(buildGroupCardHtml).join('');
+        applyCategoryFilter();
     }
 
-    function removeProvisionCard(id) {
-        if (!grid) return;
-        const existing = grid.querySelector(`.provision-card[data-provision-id="${id}"]`);
-        if (existing) existing.remove();
+    function syncBoatState(data) {
+        if (Array.isArray(data.items)) {
+            renderProvisionGroups(data.items);
+        }
+        if (data.summary) {
+            updateSummary(data.summary);
+        }
     }
 
     async function postJson(route, payload) {
@@ -230,36 +328,37 @@
         filterBar.addEventListener('click', function (e) {
             const btn = e.target.closest('button[data-category]');
             if (!btn) return;
-            const cat = btn.getAttribute('data-category');
+            activeCategory = btn.getAttribute('data-category') || 'all';
             filterBar.querySelectorAll('button[data-category]').forEach(b => b.classList.toggle('active', b === btn));
-            grid.querySelectorAll('.provision-card').forEach(card => {
-                card.style.display = (cat === 'all' || card.getAttribute('data-category') === cat) ? '' : 'none';
-            });
+            applyCategoryFilter();
         });
     }
 
-    // Inline +/- stepper clicks
+    // Card actions: +/- adjust & toggle-open
     if (grid) {
         grid.addEventListener('click', async function (e) {
-            const btn = e.target.closest('button[data-action="adjust"]');
+            const btn = e.target.closest('button[data-action]');
             if (!btn) return;
-            const card = btn.closest('.provision-card');
-            if (!card) return;
-            const id = parseInt(card.getAttribute('data-provision-id'), 10);
-            const delta = parseInt(btn.getAttribute('data-delta'), 10);
+            const action = btn.getAttribute('data-action');
+            const id = parseInt(btn.getAttribute('data-provision-id'), 10);
+            if (!id) return;
 
             btn.disabled = true;
             try {
-                const data = await postJson('api/boat/provisions/adjust', { provision_id: id, delta });
-                if (!data.ok) return;
-                if (data.deleted) {
-                    removeProvisionCard(id);
-                    const label = data.snapshot?.name || '';
-                    showToast((i18n.removedFinished || '').replace('{name}', label), data.snapshot);
-                } else if (data.provision) {
-                    upsertProvisionCard(data.provision);
+                if (action === 'adjust') {
+                    const delta = parseInt(btn.getAttribute('data-delta'), 10);
+                    const data = await postJson('api/boat/provisions/adjust', { provision_id: id, delta });
+                    if (!data.ok) return;
+                    syncBoatState(data);
+                    if (data.deleted) {
+                        const label = data.snapshot?.name || '';
+                        showToast((i18n.removedFinished || '').replace('{name}', label), data.snapshot);
+                    }
+                } else if (action === 'toggle-open') {
+                    const data = await postJson('api/boat/provisions/toggle_open', { provision_id: id });
+                    if (!data.ok) return;
+                    syncBoatState(data);
                 }
-                updateSummary(data.summary);
             } catch (_) {
                 showToast(i18n.networkError || 'Error');
             } finally {
@@ -273,8 +372,7 @@
         toastUndoBtn.addEventListener('click', async function () {
             if (!lastDeletedSnapshot) return;
             const snap = lastDeletedSnapshot;
-            lastDeletedSnapshot = null;
-            toast.hidden = true;
+            hideToast();
             try {
                 const data = await postJson('api/boat/provisions/restore', {
                     boat_id: boatId,
@@ -284,12 +382,13 @@
                     category: snap.category,
                     quantity: 1,
                     unit: snap.unit,
+                    is_opened: snap.is_opened ? 1 : 0,
+                    added_date: snap.added_date,
                     expiry_date: snap.expiry_date,
                     notes: snap.notes,
                 });
                 if (data.ok && data.provision) {
-                    upsertProvisionCard(data.provision);
-                    updateSummary(data.summary);
+                    syncBoatState(data);
                     showToast((i18n.restored || '').replace('{name}', data.provision.name));
                 }
             } catch (_) {
@@ -432,15 +531,13 @@
                 delta,
             });
             if (!data.ok) return;
-            updateSummary(data.summary);
+            syncBoatState(data);
             if (data.deleted) {
-                removeProvisionCard(lastScannedProvision.id);
                 const msg = (i18n.removedFinished || '').replace('{name}', data.snapshot?.name || lastScannedProvision.name);
                 showScannerFeedback(msg, 'info');
                 showRepeatAction(null, null);
                 showToast(msg, data.snapshot);
             } else if (data.provision) {
-                upsertProvisionCard(data.provision);
                 lastScannedProvision = data.provision;
                 const tpl = delta > 0 ? i18n.scanAdded : i18n.scanRemoved;
                 showScannerFeedback(
@@ -460,7 +557,6 @@
     async function handleBarcodeDetected(rawCode, fromManual = false) {
         const code = String(rawCode || '').trim();
         if (!code || scanLocked) return;
-        // Ignore the same barcode continuously while camera stays live; user uses "+1 more" or scans another product
         if (!fromManual && code === lastScannedCode) return;
 
         lastScannedCode = code;
@@ -475,8 +571,7 @@
 
             if (data.status === 'incremented' && data.provision) {
                 playBeep(true);
-                upsertProvisionCard(data.provision);
-                updateSummary(data.summary);
+                syncBoatState(data);
                 showScannerFeedback(
                     (i18n.scanAdded || '')
                         .replace('{name}', data.provision.name)
@@ -486,8 +581,7 @@
                 showRepeatAction(data.provision, 'add');
             } else if (data.status === 'removed' && data.provision) {
                 playBeep(true);
-                upsertProvisionCard(data.provision);
-                updateSummary(data.summary);
+                syncBoatState(data);
                 showScannerFeedback(
                     (i18n.scanRemoved || '')
                         .replace('{name}', data.provision.name)
@@ -498,8 +592,7 @@
             } else if (data.status === 'removed_deleted') {
                 playBeep(true);
                 const snap = data.snapshot;
-                if (snap?.id) removeProvisionCard(snap.id);
-                updateSummary(data.summary);
+                syncBoatState(data);
                 const msg = (i18n.removedFinished || '').replace('{name}', snap?.name || code);
                 showScannerFeedback(msg, 'info');
                 showRepeatAction(null, null);
@@ -566,8 +659,7 @@
             const data = await postJson('api/boat/provisions/create', payload);
             if (data.ok && data.provision) {
                 lastScannedCode = payload.barcode || lastScannedCode;
-                upsertProvisionCard(data.provision);
-                updateSummary(data.summary);
+                syncBoatState(data);
                 quickAddForm.hidden = true;
                 cameraPanel.hidden = false;
                 showScannerFeedback(
