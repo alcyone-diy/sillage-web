@@ -9,9 +9,11 @@
  */
 $showBoatName = $showBoatName ?? true;
 ?>
-<a href="?route=trip&id=<?= (int)$trip->id ?>" class="trip-card glass-card">
+<article class="trip-card glass-card">
     <div class="trip-card-header">
-        <h3 style="margin-bottom: 0; color: var(--accent-primary);"><?= htmlspecialchars($trip->title) ?></h3>
+        <h3 style="margin-bottom: 0;">
+            <a href="?route=trip&id=<?= (int)$trip->id ?>" class="trip-card-title-link"><?= htmlspecialchars($trip->title) ?></a>
+        </h3>
         <div class="d-flex align-items-center" style="gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end;">
             <span class="badge <?= $trip->isSkipper() ? 'badge-skipper' : 'badge-crew' ?>">
                 <?= $trip->isSkipper() ? '🧑‍✈️ ' . __('is_skipper') : '👥 ' . __('crew_member') ?>
@@ -22,7 +24,14 @@ $showBoatName = $showBoatName ?? true;
 
     <div class="trip-card-body" style="margin-top: 1rem;">
         <?php if ($showBoatName && $trip->boat_name): ?>
-            <p class="text-sm"><strong><?= __('boat') ?>:</strong> <?= htmlspecialchars($trip->boat_name) ?></p>
+            <p class="text-sm">
+                <strong><?= __('boat') ?>:</strong>
+                <?php if ($trip->boat_id !== null): ?>
+                    <a href="?route=boat&id=<?= (int)$trip->boat_id ?>" class="trip-boat-link trip-card-nested-link"><?= htmlspecialchars($trip->boat_name) ?></a>
+                <?php else: ?>
+                    <?= htmlspecialchars($trip->boat_name) ?>
+                <?php endif; ?>
+            </p>
         <?php endif; ?>
 
         <?php if ($trip->start_date): ?>
@@ -41,4 +50,4 @@ $showBoatName = $showBoatName ?? true;
             <span>👁️ <?= (int)$trip->views_count ?> <?= __('views') ?></span>
         </div>
     </div>
-</a>
+</article>

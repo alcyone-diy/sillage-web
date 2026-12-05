@@ -382,6 +382,7 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
             'selectedBoat' => null,
         ]);
         assertTrue(str_contains($dashHtml, 'Croisière'), "dashboard missing trip ($lang)");
+        assertTrue(str_contains($dashHtml, '?route=boat&id=' . $boat->id), "dashboard missing boat link for known boat ($lang)");
 
         $tripFormHtml = $render('trip_form.php', [
             'userBoats' => \App\Models\Boat::findAllByUser($ericId),
