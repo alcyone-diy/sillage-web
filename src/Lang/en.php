@@ -385,8 +385,6 @@ return [
     'equipment_category' => 'Category',
     'equipment_quantity' => 'Quantity',
     'equipment_status' => 'Condition',
-    'equipment_location' => 'Location on Board',
-    'equipment_location_placeholder' => 'e.g., Starboard cockpit locker, Chart table...',
     'equipment_brand' => 'Brand',
     'equipment_brand_placeholder' => 'e.g., Plastimo, Raymarine, Spinlock...',
     'equipment_model' => 'Model / Part Number',

@@ -61,7 +61,6 @@ CREATE TABLE IF NOT EXISTS boat_equipment (
     category VARCHAR(50) NOT NULL DEFAULT 'other',
     quantity INTEGER NOT NULL DEFAULT 1,
     status VARCHAR(30) NOT NULL DEFAULT 'good',
-    location VARCHAR(255),
     brand VARCHAR(255),
     model VARCHAR(255),
     serial_number VARCHAR(100),

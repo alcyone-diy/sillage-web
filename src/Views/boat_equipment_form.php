@@ -78,11 +78,6 @@ ob_start();
                         <?php endforeach; ?>
                     </select>
                 </div>
-
-                <div class="form-group" style="grid-column: 1 / -1;">
-                    <label for="location"><?= __('equipment_location') ?></label>
-                    <input type="text" id="location" name="location" class="form-control glass-input" placeholder="<?= __('equipment_location_placeholder') ?>" value="<?= $val('location') ?>">
-                </div>
             </div>
         </div>
 

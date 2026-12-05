@@ -31,7 +31,6 @@ class BoatEquipment {
     public string $category = 'other';
     public int $quantity = 1;
     public string $status = 'good';
-    public ?string $location = null;
     public ?string $brand = null;
     public ?string $model = null;
     public ?string $serial_number = null;
@@ -142,7 +141,6 @@ class BoatEquipment {
             'category' => $category,
             'quantity' => $quantity,
             'status' => $status,
-            'location' => Boat::sanitizeString($data['location'] ?? null),
             'brand' => Boat::sanitizeString($data['brand'] ?? null),
             'model' => Boat::sanitizeString($data['model'] ?? null),
             'serial_number' => Boat::sanitizeString($data['serial_number'] ?? null),
@@ -189,12 +187,12 @@ class BoatEquipment {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('
             INSERT INTO boat_equipment (
-                boat_id, name, category, quantity, status, location,
+                boat_id, name, category, quantity, status,
                 brand, model, serial_number,
                 purchase_date, purchase_price, warranty_end_date,
                 expiry_date, next_service_date, manual_url, notes
             ) VALUES (
-                :boat_id, :name, :category, :quantity, :status, :location,
+                :boat_id, :name, :category, :quantity, :status,
                 :brand, :model, :serial_number,
                 :purchase_date, :purchase_price, :warranty_end_date,
                 :expiry_date, :next_service_date, :manual_url, :notes
@@ -222,7 +220,6 @@ class BoatEquipment {
                 category = :category,
                 quantity = :quantity,
                 status = :status,
-                location = :location,
                 brand = :brand,
                 model = :model,
                 serial_number = :serial_number,

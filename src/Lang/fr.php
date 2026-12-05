@@ -385,8 +385,6 @@ return [
     'equipment_category' => 'Catégorie',
     'equipment_quantity' => 'Quantité',
     'equipment_status' => 'État',
-    'equipment_location' => 'Emplacement à bord',
-    'equipment_location_placeholder' => 'ex: Coffre tribord arrière, Table à cartes...',
     'equipment_brand' => 'Marque',
     'equipment_brand_placeholder' => 'ex: Plastimo, Raymarine, Spinlock...',
     'equipment_model' => 'Modèle / Référence',

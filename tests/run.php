@@ -124,6 +124,7 @@ test('Database init & migrations are idempotent', function () use ($pdo): void {
     assertTrue(in_array('002_add_boat_coowners.sql', $migs, true), '002_add_boat_coowners.sql missing');
     assertTrue(in_array('003_add_user_is_admin.sql', $migs, true), '003_add_user_is_admin.sql missing');
     assertTrue(in_array('004_add_boat_equipment.sql', $migs, true), '004_add_boat_equipment.sql missing');
+    assertTrue(in_array('005_drop_boat_equipment_location.sql', $migs, true), '005_drop_boat_equipment_location.sql missing');
 });
 
 test('User is_admin flag controls Auth::isAdmin()', function () use ($pdo, $ericId, $eliseId): void {
@@ -278,7 +279,6 @@ test('BoatEquipment CRUD, URL sanitization, date alerts, summary, and cascade de
         'category' => 'safety',
         'quantity' => '3',
         'status' => 'good',
-        'location' => 'Coffre tribord',
         'purchase_price' => '25,50',
         'warranty_end_date' => '2027-06-01',
         'expiry_date' => '2026-11-01',

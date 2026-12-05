@@ -286,9 +286,6 @@ ob_start();
                     </div>
 
                     <div class="equipment-meta-grid">
-                        <?php if ($eq->location): ?>
-                            <span class="equipment-meta-item">📍 <?= htmlspecialchars($eq->location) ?></span>
-                        <?php endif; ?>
                         <?php if ($eq->serial_number): ?>
                             <span class="equipment-meta-item boat-spec-mono">S/N: <?= htmlspecialchars($eq->serial_number) ?></span>
                         <?php endif; ?>
