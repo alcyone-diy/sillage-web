@@ -56,7 +56,6 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
         <div id="scannerFeedback" class="scanner-feedback" hidden></div>
 
         <div id="scannerPausedActions" class="scanner-paused-actions" hidden>
-            <button type="button" id="btnScanNext" class="btn btn-primary btn-sm">📷 <?= __('provision_scan_next') ?></button>
             <button type="button" id="btnScanRepeat" class="btn btn-outline btn-sm" hidden>+1</button>
         </div>
 

@@ -27,7 +27,6 @@
     const quickAddForm = document.getElementById('scannerQuickAddForm');
     const feedbackEl = document.getElementById('scannerFeedback');
     const pausedActionsEl = document.getElementById('scannerPausedActions');
-    const btnScanNext = document.getElementById('btnScanNext');
     const btnScanRepeat = document.getElementById('btnScanRepeat');
     const modeHintEl = document.getElementById('scannerModeHint');
     const viewportEl = document.getElementById('scannerViewport');
@@ -42,9 +41,8 @@
     let scanMode = 'add';
     let html5Qr = null;
     let cameraRunning = false;
-    let cameraPaused = false;
-    let scanPaused = false;
     let scanLocked = false;
+    let lastScannedCode = '';
     let lastScannedProvision = null;
     let lastScannedMode = null;
     let toastTimer = null;
@@ -113,20 +111,21 @@
         lastScannedMode = null;
     }
 
-    function showPausedActions(provision, mode) {
-        if (!pausedActionsEl) return;
-        pausedActionsEl.hidden = false;
-        if (btnScanRepeat && provision && provision.id && (mode === 'add' || mode === 'remove')) {
+    function showRepeatAction(provision, mode) {
+        if (!pausedActionsEl || !btnScanRepeat) return;
+        if (provision && provision.id && (mode === 'add' || mode === 'remove')) {
             lastScannedProvision = provision;
             lastScannedMode = mode;
             btnScanRepeat.textContent = mode === 'remove'
                 ? (i18n.scanRemoveAnother || '−1')
                 : (i18n.scanAddAnother || '+1');
             btnScanRepeat.hidden = false;
-        } else if (btnScanRepeat) {
+            pausedActionsEl.hidden = false;
+        } else {
             lastScannedProvision = null;
             lastScannedMode = null;
             btnScanRepeat.hidden = true;
+            pausedActionsEl.hidden = true;
         }
     }
 
@@ -339,38 +338,10 @@
                 () => {}
             );
             cameraRunning = true;
-            cameraPaused = false;
-            scanPaused = false;
         } catch (_) {
             cameraRunning = false;
-            cameraPaused = false;
             viewport.innerHTML = `<div class="scanner-placeholder text-muted text-sm">${escapeHtml(i18n.cameraError)}</div>`;
             if (manualDetails) manualDetails.open = true;
-        }
-    }
-
-    function pauseCamera() {
-        scanPaused = true;
-        if (html5Qr && cameraRunning && !cameraPaused) {
-            try {
-                html5Qr.pause(true);
-                cameraPaused = true;
-            } catch (_) {}
-        }
-    }
-
-    function resumeCamera() {
-        scanPaused = false;
-        hideScannerFeedback();
-        if (html5Qr && cameraRunning && cameraPaused) {
-            try {
-                html5Qr.resume();
-                cameraPaused = false;
-                return;
-            } catch (_) {}
-        }
-        if (!cameraRunning) {
-            startCamera();
         }
     }
 
@@ -382,8 +353,6 @@
             } catch (_) {}
         }
         cameraRunning = false;
-        cameraPaused = false;
-        scanPaused = false;
         html5Qr = null;
     }
 
@@ -409,6 +378,7 @@
             closeScanner();
             return;
         }
+        lastScannedCode = '';
         hideScannerFeedback();
         syncScanModeUI();
         if (manualDetails) manualDetails.open = false;
@@ -420,6 +390,7 @@
     }
 
     async function closeScanner() {
+        lastScannedCode = '';
         await stopCamera();
         if (scannerPanel) scannerPanel.hidden = true;
     }
@@ -436,12 +407,9 @@
         btn.addEventListener('click', function () {
             scanMode = btn.getAttribute('data-mode') === 'remove' ? 'remove' : 'add';
             scannerPanel.querySelectorAll('.scanner-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+            lastScannedCode = '';
             syncScanModeUI();
-            if (scanPaused) {
-                resumeCamera();
-            } else {
-                hideScannerFeedback();
-            }
+            hideScannerFeedback();
         });
     });
 
@@ -452,10 +420,6 @@
         if (!code) return;
         manualInput.value = '';
         handleBarcodeDetected(code, true);
-    });
-
-    btnScanNext?.addEventListener('click', function () {
-        resumeCamera();
     });
 
     btnScanRepeat?.addEventListener('click', async function () {
@@ -473,7 +437,7 @@
                 removeProvisionCard(lastScannedProvision.id);
                 const msg = (i18n.removedFinished || '').replace('{name}', data.snapshot?.name || lastScannedProvision.name);
                 showScannerFeedback(msg, 'info');
-                showPausedActions(null, null);
+                showRepeatAction(null, null);
                 showToast(msg, data.snapshot);
             } else if (data.provision) {
                 upsertProvisionCard(data.provision);
@@ -496,10 +460,11 @@
     async function handleBarcodeDetected(rawCode, fromManual = false) {
         const code = String(rawCode || '').trim();
         if (!code || scanLocked) return;
-        if (!fromManual && scanPaused) return;
+        // Ignore the same barcode continuously while camera stays live; user uses "+1 more" or scans another product
+        if (!fromManual && code === lastScannedCode) return;
 
+        lastScannedCode = code;
         scanLocked = true;
-        pauseCamera();
 
         try {
             const data = await postJson('api/boat/provisions/scan', {
@@ -518,7 +483,7 @@
                         .replace('{qty}', String(data.provision.quantity)),
                     'success'
                 );
-                showPausedActions(data.provision, 'add');
+                showRepeatAction(data.provision, 'add');
             } else if (data.status === 'removed' && data.provision) {
                 playBeep(true);
                 upsertProvisionCard(data.provision);
@@ -529,7 +494,7 @@
                         .replace('{qty}', String(data.provision.quantity)),
                     'info'
                 );
-                showPausedActions(data.provision, 'remove');
+                showRepeatAction(data.provision, 'remove');
             } else if (data.status === 'removed_deleted') {
                 playBeep(true);
                 const snap = data.snapshot;
@@ -537,7 +502,7 @@
                 updateSummary(data.summary);
                 const msg = (i18n.removedFinished || '').replace('{name}', snap?.name || code);
                 showScannerFeedback(msg, 'info');
-                showPausedActions(null, null);
+                showRepeatAction(null, null);
                 showToast(msg, snap);
             } else if (data.status === 'new_product') {
                 playBeep(true);
@@ -556,27 +521,28 @@
                 document.getElementById('quickAddExpiry').value = '';
 
                 showScannerFeedback(lookup.found ? i18n.offFound : i18n.offNotFound, lookup.found ? 'success' : 'warn');
-                if (pausedActionsEl) pausedActionsEl.hidden = true;
+                showRepeatAction(null, null);
                 document.getElementById('quickAddName').focus();
             } else if (data.status === 'not_in_stock') {
                 playBeep(false);
                 showScannerFeedback((i18n.scanNotFound || '') + ' (' + code + ')', 'warn');
-                showPausedActions(null, null);
+                showRepeatAction(null, null);
             } else {
                 playBeep(false);
                 showScannerFeedback(data.error || i18n.networkError, 'error');
-                showPausedActions(null, null);
+                showRepeatAction(null, null);
             }
         } catch (_) {
             playBeep(false);
             showScannerFeedback(i18n.networkError || 'Error', 'error');
-            showPausedActions(null, null);
+            showRepeatAction(null, null);
         } finally {
             scanLocked = false;
         }
     }
 
     document.getElementById('btnCancelQuickAdd')?.addEventListener('click', function () {
+        lastScannedCode = '';
         quickAddForm.hidden = true;
         cameraPanel.hidden = false;
         hideScannerFeedback();
@@ -599,6 +565,7 @@
         try {
             const data = await postJson('api/boat/provisions/create', payload);
             if (data.ok && data.provision) {
+                lastScannedCode = payload.barcode || lastScannedCode;
                 upsertProvisionCard(data.provision);
                 updateSummary(data.summary);
                 quickAddForm.hidden = true;
@@ -609,6 +576,7 @@
                         .replace('{qty}', String(data.provision.quantity)),
                     'success'
                 );
+                showRepeatAction(data.provision, 'add');
                 startCamera();
             } else {
                 showScannerFeedback(data.error || i18n.networkError, 'error');
