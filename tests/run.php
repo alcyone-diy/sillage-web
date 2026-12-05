@@ -452,7 +452,7 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
 
         $provTabHtml = $render('boat_view.php', array_merge($commonBoatVars, ['activeTab' => 'provisions']));
         assertTrue(str_contains($provTabHtml, 'Pâtes Penne'), "boat_view provisions tab missing item ($lang)");
-        assertTrue(str_contains($provTabHtml, 'scannerModal'), "boat_view provisions tab missing scanner modal ($lang)");
+        assertTrue(str_contains($provTabHtml, 'scannerPanel'), "boat_view provisions tab missing scanner panel ($lang)");
 
         $eqCreateHtml = $render('boat_equipment_form.php', ['boat' => $boat]);
         assertTrue(str_contains($eqCreateHtml, 'name="_csrf"'), "boat_equipment_form create missing CSRF ($lang)");

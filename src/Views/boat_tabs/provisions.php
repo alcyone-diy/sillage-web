@@ -32,6 +32,93 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
         </div>
     </div>
 
+    <!-- Inline Barcode Scanner Panel -->
+    <div id="scannerPanel" class="scanner-panel glass-card mb-4" hidden>
+        <div class="scanner-panel-header">
+            <h3 style="margin: 0;">📷 <?= __('provision_scanner_title') ?></h3>
+            <button type="button" id="btnCloseScanner" class="btn btn-outline btn-xs"><?= __('provision_scanner_done') ?></button>
+        </div>
+
+        <div class="scanner-action-label"><?= __('provision_scan_action_label') ?></div>
+        <div class="scanner-mode-toggle" role="tablist">
+            <button type="button" class="scanner-mode-btn active mode-add" data-mode="add">
+                + <?= __('provision_mode_add') ?>
+            </button>
+            <button type="button" class="scanner-mode-btn mode-remove" data-mode="remove">
+                &minus; <?= __('provision_mode_remove') ?>
+            </button>
+        </div>
+
+        <div id="scannerModeHint" class="scanner-mode-hint mode-add">
+            <?= __('provision_mode_add_hint') ?>
+        </div>
+
+        <div id="scannerFeedback" class="scanner-feedback" hidden></div>
+
+        <div id="scannerCameraPanel">
+            <div id="scannerViewport" class="scanner-viewport mode-add">
+                <div class="scanner-placeholder text-muted text-sm"><?= __('provision_camera_starting') ?></div>
+            </div>
+
+            <details id="scannerManualDetails" class="scanner-manual-details mt-3">
+                <summary>⌨️ <?= __('provision_manual_toggle') ?></summary>
+                <form id="manualBarcodeForm" class="scanner-manual-form mt-2">
+                    <input type="text" id="manualBarcodeInput" inputmode="numeric" class="form-control glass-input boat-spec-mono" placeholder="<?= __('provision_manual_barcode_placeholder') ?>">
+                    <button type="submit" id="manualBarcodeSubmit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('provision_manual_add_btn') ?></button>
+                </form>
+            </details>
+        </div>
+
+        <!-- Quick-add form shown when a scanned barcode isn't in the boat yet -->
+        <form id="scannerQuickAddForm" class="scanner-quick-add mt-3" hidden>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <strong id="quickAddHeader"><?= __('provision_new_product_title') ?></strong>
+                <span id="quickAddBarcodeLabel" class="boat-spec-mono text-muted text-sm"></span>
+            </div>
+            <input type="hidden" id="quickAddBarcode" name="barcode">
+
+            <div class="form-grid-2">
+                <div class="form-group">
+                    <label for="quickAddName"><?= __('provision_name') ?> <span class="required">*</span></label>
+                    <input type="text" id="quickAddName" name="name" required class="form-control glass-input" placeholder="<?= __('provision_name_placeholder') ?>">
+                </div>
+                <div class="form-group">
+                    <label for="quickAddBrand"><?= __('provision_brand') ?></label>
+                    <input type="text" id="quickAddBrand" name="brand" class="form-control glass-input">
+                </div>
+            </div>
+
+            <div class="form-grid-3">
+                <div class="form-group">
+                    <label for="quickAddCategory"><?= __('provision_category') ?></label>
+                    <select id="quickAddCategory" name="category" class="form-control glass-input">
+                        <?php foreach (\App\Models\BoatProvision::CATEGORIES as $cat): ?>
+                            <option value="<?= htmlspecialchars($cat) ?>"><?= htmlspecialchars(__('prov_cat_' . $cat)) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="quickAddQuantity"><?= __('provision_quantity') ?></label>
+                    <input type="number" id="quickAddQuantity" name="quantity" min="1" max="9999" value="1" class="form-control glass-input">
+                </div>
+                <div class="form-group">
+                    <label for="quickAddUnit"><?= __('provision_unit') ?></label>
+                    <input type="text" id="quickAddUnit" name="unit" class="form-control glass-input" placeholder="<?= __('provision_unit_placeholder') ?>">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="quickAddExpiry"><?= __('provision_expiry_date') ?></label>
+                <input type="date" id="quickAddExpiry" name="expiry_date" class="form-control glass-input">
+            </div>
+
+            <div class="d-flex justify-content-between mt-3" style="gap: 0.5rem;">
+                <button type="button" id="btnCancelQuickAdd" class="btn btn-outline btn-sm"><?= __('cancel') ?></button>
+                <button type="submit" class="btn btn-primary btn-sm"><?= __('provision_quick_add_submit') ?></button>
+            </div>
+        </form>
+    </div>
+
     <div id="provisionsEmptyState" class="glass-card" style="text-align: center; padding: 2rem; <?= empty($provisionsList) ? '' : 'display: none;' ?>">
         <p class="text-muted mb-3"><?= __('provisions_empty') ?></p>
         <div class="d-flex justify-content-center" style="gap: 0.6rem; flex-wrap: wrap;">
@@ -116,99 +203,6 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
     <div class="provision-toast-actions">
         <button type="button" id="provisionToastUndo" class="btn btn-outline btn-xs" hidden><?= __('provision_undo') ?></button>
         <button type="button" id="provisionToastClose" class="btn btn-primary btn-xs">OK</button>
-    </div>
-</div>
-
-<!-- Barcode Scanner Modal -->
-<div id="scannerModal" class="scanner-modal-backdrop" hidden>
-    <div class="scanner-modal glass-card" role="dialog" aria-modal="true" aria-labelledby="scannerModalTitle">
-        <div class="scanner-modal-header">
-            <h3 id="scannerModalTitle" style="margin: 0;">📷 <?= __('provision_scanner_title') ?></h3>
-            <button type="button" id="btnCloseScanner" class="btn btn-outline btn-xs" aria-label="<?= __('close') ?>">&times;</button>
-        </div>
-
-        <div class="scanner-action-label"><?= __('provision_scan_action_label') ?></div>
-        <div class="scanner-mode-toggle" role="tablist">
-            <button type="button" class="scanner-mode-btn active mode-add" data-mode="add">
-                + <?= __('provision_mode_add') ?>
-            </button>
-            <button type="button" class="scanner-mode-btn mode-remove" data-mode="remove">
-                &minus; <?= __('provision_mode_remove') ?>
-            </button>
-        </div>
-
-        <div id="scannerModeHint" class="scanner-mode-hint mode-add">
-            <?= __('provision_mode_add_hint') ?>
-        </div>
-
-        <div id="scannerFeedback" class="scanner-feedback" hidden></div>
-
-        <div id="scannerCameraPanel">
-            <div id="scannerViewport" class="scanner-viewport mode-add">
-                <div class="scanner-placeholder text-muted text-sm"><?= __('provision_camera_starting') ?></div>
-            </div>
-
-            <details id="scannerManualDetails" class="scanner-manual-details mt-3">
-                <summary>⌨️ <?= __('provision_manual_toggle') ?></summary>
-                <form id="manualBarcodeForm" class="scanner-manual-form mt-2">
-                    <input type="text" id="manualBarcodeInput" inputmode="numeric" class="form-control glass-input boat-spec-mono" placeholder="<?= __('provision_manual_barcode_placeholder') ?>">
-                    <button type="submit" id="manualBarcodeSubmit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('provision_manual_add_btn') ?></button>
-                </form>
-            </details>
-
-            <div class="scanner-modal-footer mt-3">
-                <button type="button" id="btnDoneScanner" class="btn btn-outline btn-sm" style="width: 100%;"><?= __('provision_scanner_done') ?></button>
-            </div>
-        </div>
-
-        <!-- Quick-add form shown when a scanned barcode isn't in the boat yet -->
-        <form id="scannerQuickAddForm" class="scanner-quick-add mt-3" hidden>
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <strong id="quickAddHeader"><?= __('provision_new_product_title') ?></strong>
-                <span id="quickAddBarcodeLabel" class="boat-spec-mono text-muted text-sm"></span>
-            </div>
-            <input type="hidden" id="quickAddBarcode" name="barcode">
-
-            <div class="form-grid-2">
-                <div class="form-group">
-                    <label for="quickAddName"><?= __('provision_name') ?> <span class="required">*</span></label>
-                    <input type="text" id="quickAddName" name="name" required class="form-control glass-input" placeholder="<?= __('provision_name_placeholder') ?>">
-                </div>
-                <div class="form-group">
-                    <label for="quickAddBrand"><?= __('provision_brand') ?></label>
-                    <input type="text" id="quickAddBrand" name="brand" class="form-control glass-input">
-                </div>
-            </div>
-
-            <div class="form-grid-3">
-                <div class="form-group">
-                    <label for="quickAddCategory"><?= __('provision_category') ?></label>
-                    <select id="quickAddCategory" name="category" class="form-control glass-input">
-                        <?php foreach (\App\Models\BoatProvision::CATEGORIES as $cat): ?>
-                            <option value="<?= htmlspecialchars($cat) ?>"><?= htmlspecialchars(__('prov_cat_' . $cat)) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="quickAddQuantity"><?= __('provision_quantity') ?></label>
-                    <input type="number" id="quickAddQuantity" name="quantity" min="1" max="9999" value="1" class="form-control glass-input">
-                </div>
-                <div class="form-group">
-                    <label for="quickAddUnit"><?= __('provision_unit') ?></label>
-                    <input type="text" id="quickAddUnit" name="unit" class="form-control glass-input" placeholder="<?= __('provision_unit_placeholder') ?>">
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label for="quickAddExpiry"><?= __('provision_expiry_date') ?></label>
-                <input type="date" id="quickAddExpiry" name="expiry_date" class="form-control glass-input">
-            </div>
-
-            <div class="d-flex justify-content-between mt-3" style="gap: 0.5rem;">
-                <button type="button" id="btnCancelQuickAdd" class="btn btn-outline btn-sm"><?= __('cancel') ?></button>
-                <button type="submit" class="btn btn-primary btn-sm"><?= __('provision_quick_add_submit') ?></button>
-            </div>
-        </form>
     </div>
 </div>
 

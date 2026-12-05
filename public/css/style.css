@@ -2208,32 +2208,16 @@ ul.app-checklist li::before {
   flex-shrink: 0;
 }
 
-.scanner-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1100;
-  background: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1rem;
-  overflow-y: auto;
+.scanner-panel {
+  width: 100%;
+  border-color: rgba(2, 132, 199, 0.25);
 }
 
-.scanner-modal-backdrop[hidden] {
+.scanner-panel[hidden] {
   display: none;
 }
 
-.scanner-modal {
-  width: 100%;
-  max-width: 520px;
-  max-height: 92vh;
-  overflow-y: auto;
-  background: rgba(255, 255, 255, 0.97);
-}
-
-.scanner-modal-header {
+.scanner-panel-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2301,6 +2285,8 @@ ul.app-checklist li::before {
 
 .scanner-viewport {
   width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
   min-height: 220px;
   border-radius: 12px;
   overflow: hidden;
@@ -2426,7 +2412,7 @@ ul.app-checklist li::before {
     flex-direction: column;
   }
 
-  .scanner-modal {
-    padding: 1.1rem;
+  .scanner-panel {
+    padding: 1rem;
   }
 }

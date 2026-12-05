@@ -22,7 +22,7 @@
     const toastUndoBtn = document.getElementById('provisionToastUndo');
     const toastCloseBtn = document.getElementById('provisionToastClose');
 
-    const modal = document.getElementById('scannerModal');
+    const scannerPanel = document.getElementById('scannerPanel');
     const cameraPanel = document.getElementById('scannerCameraPanel');
     const quickAddForm = document.getElementById('scannerQuickAddForm');
     const feedbackEl = document.getElementById('scannerFeedback');
@@ -348,38 +348,38 @@
     }
 
     function openScanner() {
+        if (!scannerPanel) return;
+        if (!scannerPanel.hidden) {
+            closeScanner();
+            return;
+        }
         hideScannerFeedback();
         syncScanModeUI();
         if (manualDetails) manualDetails.open = false;
         quickAddForm.hidden = true;
         cameraPanel.hidden = false;
-        modal.hidden = false;
-        document.body.style.overflow = 'hidden';
+        scannerPanel.hidden = false;
+        scannerPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         startCamera();
     }
 
     async function closeScanner() {
         await stopCamera();
-        modal.hidden = true;
-        document.body.style.overflow = '';
+        if (scannerPanel) scannerPanel.hidden = true;
     }
 
     document.getElementById('btnOpenScanner')?.addEventListener('click', openScanner);
     document.querySelectorAll('.js-open-scanner').forEach(btn => btn.addEventListener('click', openScanner));
     document.getElementById('btnCloseScanner')?.addEventListener('click', closeScanner);
-    document.getElementById('btnDoneScanner')?.addEventListener('click', closeScanner);
-    modal?.addEventListener('click', function (e) {
-        if (e.target === modal) closeScanner();
-    });
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && modal && !modal.hidden) closeScanner();
+        if (e.key === 'Escape' && scannerPanel && !scannerPanel.hidden) closeScanner();
     });
 
     // Mode toggle (+ Add / - Remove)
-    modal?.querySelectorAll('.scanner-mode-btn').forEach(btn => {
+    scannerPanel?.querySelectorAll('.scanner-mode-btn').forEach(btn => {
         btn.addEventListener('click', function () {
             scanMode = btn.getAttribute('data-mode') === 'remove' ? 'remove' : 'add';
-            modal.querySelectorAll('.scanner-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+            scannerPanel.querySelectorAll('.scanner-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
             syncScanModeUI();
             hideScannerFeedback();
         });
