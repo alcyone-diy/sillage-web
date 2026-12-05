@@ -40,10 +40,6 @@
                             <span class="hide-on-mobile"><?= __('my_boats') ?></span>
                         </a>
                     <?php endif; ?>
-                    <a href="?route=app" class="nav-link">
-                        <span class="hide-on-mobile"><?= __('nav_ios_app') ?></span>
-                        <span class="show-on-mobile" style="display:none;">iOS</span>
-                    </a>
                 </div>
             </div>
 
@@ -118,9 +114,7 @@
     <footer class="footer">
         <p>
             &copy; <?= date('Y') ?> <?= __('site_title') ?>. 
-            <a href="?route=app" style="color: inherit; text-decoration: underline; margin-left: 0.5rem;"><?= __('nav_ios_app') ?></a>
-            &middot;
-            <a href="?route=about" style="color: inherit; text-decoration: underline; margin-left: 0.25rem;"><?= __('about') ?></a>
+            <a href="?route=about" style="color: inherit; text-decoration: underline; margin-left: 0.5rem;"><?= __('about') ?></a>
         </p>
     </footer>
 
