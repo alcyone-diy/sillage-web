@@ -63,7 +63,7 @@ ob_start();
                 <td style="padding: 1rem; color: var(--text-muted);">#<?= htmlspecialchars($user['id']) ?></td>
                 <td style="padding: 1rem;">
                     <strong><?= htmlspecialchars($user['username']) ?></strong>
-                    <?php if ($user['id'] == 1): ?>
+                    <?php if (!empty($user['is_admin'])): ?>
                         <span class="badge badge-public" style="margin-left: 0.5rem; font-size: 0.7rem;">Admin</span>
                     <?php endif; ?>
                 </td>

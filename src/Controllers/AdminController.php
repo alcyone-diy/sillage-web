@@ -29,6 +29,7 @@ class AdminController {
                 u.id, 
                 u.username, 
                 u.email, 
+                u.is_admin,
                 u.created_at,
                 u.last_login_at,
                 (SELECT COUNT(*) FROM trips t WHERE t.user_id = u.id) as trips_count,

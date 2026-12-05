@@ -2325,7 +2325,48 @@ ul.app-checklist li::before {
 }
 
 @media (max-width: 768px) {
-  .provisions-grid {
+  .provisions-grid,
+  .trips-grid,
+  .features-grid {
     grid-template-columns: 1fr;
+  }
+
+  .dashboard-header {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .boat-header-actions {
+    width: 100%;
+  }
+
+  .boat-header-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* Prevent iOS Safari auto-zoom on focused form inputs */
+  input.form-control,
+  select.form-control,
+  textarea.form-control {
+    font-size: 16px;
+  }
+
+  /* Larger touch targets for provision +/- controls */
+  .stepper-btn {
+    width: 2.35rem;
+    height: 2.35rem;
+    font-size: 1.2rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .scanner-manual-form {
+    flex-direction: column;
+  }
+
+  .scanner-modal {
+    padding: 1.1rem;
   }
 }
