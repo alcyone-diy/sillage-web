@@ -2,25 +2,9 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
-use App\Models\Boat;
 use App\Models\BoatEquipment;
 
-class BoatEquipmentController {
-
-    private function requireBoatAccess(int $boatId, int $userId): Boat {
-        $boat = Boat::findById($boatId);
-        if (!$boat) {
-            http_response_code(404);
-            require SRC_PATH . '/Views/404.php';
-            exit;
-        }
-        if (!$boat->hasAccess($userId)) {
-            http_response_code(403);
-            require SRC_PATH . '/Views/403.php';
-            exit;
-        }
-        return $boat;
-    }
+class BoatEquipmentController extends BoatResourceController {
 
     public function showCreateForm(): void {
         $userId = Auth::requireUser();
@@ -39,7 +23,7 @@ class BoatEquipmentController {
         $created = BoatEquipment::create($boat->id, $_POST);
         if ($created) {
             $_SESSION['flash_success'] = __('equipment_added_success');
-            header('Location: ?route=boat&id=' . $boat->id . '#equipment');
+            header('Location: ?route=boat&id=' . $boat->id . '&tab=equipment');
             exit;
         }
 
@@ -83,7 +67,7 @@ class BoatEquipmentController {
         }
 
         $_SESSION['flash_success'] = __('equipment_updated_success');
-        header('Location: ?route=boat&id=' . $boat->id . '#equipment');
+        header('Location: ?route=boat&id=' . $boat->id . '&tab=equipment');
         exit;
     }
 
@@ -102,7 +86,7 @@ class BoatEquipmentController {
         $equipment->delete();
 
         $_SESSION['flash_success'] = __('equipment_deleted_success');
-        header('Location: ?route=boat&id=' . $boat->id . '#equipment');
+        header('Location: ?route=boat&id=' . $boat->id . '&tab=equipment');
         exit;
     }
 }

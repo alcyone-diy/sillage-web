@@ -7,6 +7,7 @@ use App\Controllers\ApiController;
 use App\Controllers\AuthController;
 use App\Controllers\BoatController;
 use App\Controllers\BoatEquipmentController;
+use App\Controllers\BoatProvisionController;
 use App\Controllers\PageController;
 use App\Controllers\PasskeyController;
 use App\Controllers\ProfileController;
@@ -64,6 +65,18 @@ $router->post('boat_equipment_create', [BoatEquipmentController::class, 'handleC
 $router->get('boat_equipment_edit', [BoatEquipmentController::class, 'showEditForm']);
 $router->post('boat_equipment_edit', [BoatEquipmentController::class, 'handleEdit']);
 $router->post('boat_equipment_delete', [BoatEquipmentController::class, 'handleDelete']);
+
+// Boat Provisions & Barcode Scanner
+$router->get('boat_provision_create', [BoatProvisionController::class, 'showCreateForm']);
+$router->post('boat_provision_create', [BoatProvisionController::class, 'handleCreate']);
+$router->get('boat_provision_edit', [BoatProvisionController::class, 'showEditForm']);
+$router->post('boat_provision_edit', [BoatProvisionController::class, 'handleEdit']);
+$router->post('boat_provision_delete', [BoatProvisionController::class, 'handleDelete']);
+$router->post('api/boat/provisions/adjust', [BoatProvisionController::class, 'apiAdjust']);
+$router->post('api/boat/provisions/restore', [BoatProvisionController::class, 'apiRestore']);
+$router->post('api/boat/provisions/create', [BoatProvisionController::class, 'apiQuickCreate']);
+$router->post('api/boat/provisions/scan', [BoatProvisionController::class, 'apiScan']);
+$router->get('api/boat/provisions/lookup', [BoatProvisionController::class, 'apiBarcodeLookup']);
 
 // Profile, API Tokens & Passkeys
 $router->get('profile', [ProfileController::class, 'showProfile']);

@@ -1,0 +1,165 @@
+<?php
+$provision = $provision ?? null;
+$isEdit = $provision !== null;
+$pageTitle = ($isEdit ? __('edit_provision') : __('add_provision_title')) . ' - ' . $boat->name . ' - ' . __('site_title');
+
+$val = function (string $field, string $default = '') use ($isEdit, $provision): string {
+    if (isset($_POST[$field]) && is_string($_POST[$field])) {
+        return htmlspecialchars($_POST[$field]);
+    }
+    if ($isEdit && isset($provision->$field) && $provision->$field !== null) {
+        return htmlspecialchars((string)$provision->$field);
+    }
+    return htmlspecialchars($default);
+};
+
+$currentCategory = (isset($_POST['category']) && is_string($_POST['category']))
+    ? $_POST['category']
+    : ($isEdit ? $provision->category : 'canned');
+
+ob_start();
+?>
+
+<div class="mb-3">
+    <a href="?route=boat&id=<?= (int)$boat->id ?>&tab=provisions" class="text-sm text-muted boat-back-link">&larr; <?= htmlspecialchars($boat->name) ?></a>
+</div>
+
+<div class="form-container">
+    <div class="glass-card mb-4" style="text-align: center;">
+        <h2 style="margin-bottom: 0.25rem; font-size: 1.85rem; font-weight: 700;"><?= $isEdit ? __('edit_provision') : __('add_provision_title') ?></h2>
+        <p class="text-muted text-sm" style="margin: 0;"><?= $boat->getTypeIcon() ?> <?= htmlspecialchars($boat->name) ?></p>
+    </div>
+
+    <form action="?route=<?= $isEdit ? 'boat_provision_edit' : 'boat_provision_create' ?>" method="POST" class="main-form">
+        <?= \App\Core\Csrf::field() ?>
+        <?php if ($isEdit): ?>
+            <input type="hidden" name="provision_id" value="<?= (int)$provision->id ?>">
+        <?php else: ?>
+            <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
+        <?php endif; ?>
+
+        <div class="form-section glass-card mb-4">
+            <h3 class="form-section-title"><?= __('provision_section_product') ?></h3>
+
+            <div class="form-grid-2">
+                <div class="form-group">
+                    <label for="name"><?= __('provision_name') ?> <span class="required">*</span></label>
+                    <input type="text" id="name" name="name" required class="form-control glass-input" placeholder="<?= __('provision_name_placeholder') ?>" value="<?= $val('name') ?>">
+                </div>
+
+                <div class="form-group">
+                    <label for="brand"><?= __('provision_brand') ?></label>
+                    <input type="text" id="brand" name="brand" class="form-control glass-input" placeholder="<?= __('provision_brand_placeholder') ?>" value="<?= $val('brand') ?>">
+                </div>
+
+                <div class="form-group">
+                    <label for="category"><?= __('provision_category') ?></label>
+                    <select id="category" name="category" class="form-control glass-input">
+                        <?php foreach (\App\Models\BoatProvision::CATEGORIES as $cat): ?>
+                            <option value="<?= htmlspecialchars($cat) ?>" <?= $currentCategory === $cat ? 'selected' : '' ?>>
+                                <?= htmlspecialchars(__('prov_cat_' . $cat)) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="barcode"><?= __('provision_barcode') ?></label>
+                    <div class="d-flex" style="gap: 0.5rem;">
+                        <input type="text" id="barcode" name="barcode" inputmode="numeric" class="form-control glass-input boat-spec-mono" placeholder="3017620422003" value="<?= $val('barcode') ?>">
+                        <button type="button" id="btnLookupBarcode" class="btn btn-outline btn-sm" style="white-space: nowrap;"><?= __('provision_lookup_btn') ?></button>
+                    </div>
+                    <small id="barcodeLookupStatus" class="text-muted text-sm" style="display: block; margin-top: 0.25rem;"></small>
+                </div>
+            </div>
+        </div>
+
+        <div class="form-section glass-card mb-4">
+            <h3 class="form-section-title"><?= __('provision_section_stock') ?></h3>
+
+            <div class="form-grid-3">
+                <div class="form-group">
+                    <label for="quantity"><?= __('provision_quantity') ?></label>
+                    <input type="number" id="quantity" name="quantity" min="1" max="9999" step="1" class="form-control glass-input" value="<?= $val('quantity', '1') ?>">
+                </div>
+
+                <div class="form-group">
+                    <label for="unit"><?= __('provision_unit') ?></label>
+                    <input type="text" id="unit" name="unit" class="form-control glass-input" placeholder="<?= __('provision_unit_placeholder') ?>" value="<?= $val('unit') ?>">
+                </div>
+
+                <div class="form-group">
+                    <label for="expiry_date"><?= __('provision_expiry_date') ?></label>
+                    <input type="date" id="expiry_date" name="expiry_date" class="form-control glass-input" value="<?= $val('expiry_date') ?>">
+                </div>
+            </div>
+
+            <div class="form-group mt-2">
+                <label for="notes"><?= __('provision_notes') ?></label>
+                <textarea id="notes" name="notes" rows="3" class="form-control glass-input" placeholder="<?= __('provision_notes_placeholder') ?>"><?= $val('notes') ?></textarea>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <a href="?route=boat&id=<?= (int)$boat->id ?>&tab=provisions" class="btn btn-outline"><?= __('cancel') ?></a>
+            <button type="submit" class="btn btn-primary"><?= $isEdit ? __('save_changes') : __('add_provision') ?></button>
+        </div>
+    </form>
+
+    <?php if ($isEdit): ?>
+        <div class="glass-card mt-4" style="border-color: rgba(239, 68, 68, 0.25);">
+            <div class="d-flex justify-content-between align-items-center" style="gap: 1rem; flex-wrap: wrap;">
+                <div>
+                    <h3 style="color: var(--error); margin-bottom: 0.25rem;"><?= __('delete_provision') ?></h3>
+                    <p class="text-muted text-sm" style="margin: 0;"><?= __('delete_provision_warning') ?></p>
+                </div>
+                <form action="?route=boat_provision_delete" method="POST" style="margin: 0;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_provision')) ?>');">
+                    <?= \App\Core\Csrf::field() ?>
+                    <input type="hidden" name="provision_id" value="<?= (int)$provision->id ?>">
+                    <button type="submit" class="btn btn-outline btn-sm" style="color: var(--error); border-color: rgba(239,68,68,0.4);"><?= __('delete_provision') ?></button>
+                </form>
+            </div>
+        </div>
+    <?php endif; ?>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const btn = document.getElementById('btnLookupBarcode');
+    const barcodeInput = document.getElementById('barcode');
+    const statusEl = document.getElementById('barcodeLookupStatus');
+    if (!btn || !barcodeInput) return;
+
+    btn.addEventListener('click', async function() {
+        const code = barcodeInput.value.trim();
+        if (!code) return;
+        btn.disabled = true;
+        statusEl.textContent = '<?= addslashes(__('provision_lookup_loading')) ?>';
+        try {
+            const resp = await fetch('?route=api/boat/provisions/lookup&barcode=' + encodeURIComponent(code));
+            const data = await resp.json();
+            if (data.ok && data.lookup && data.lookup.found) {
+                const nameEl = document.getElementById('name');
+                const brandEl = document.getElementById('brand');
+                const unitEl = document.getElementById('unit');
+                const catEl = document.getElementById('category');
+                if (data.lookup.name) nameEl.value = data.lookup.name;
+                if (data.lookup.brand) brandEl.value = data.lookup.brand;
+                if (data.lookup.unit) unitEl.value = data.lookup.unit;
+                if (data.lookup.category && catEl) catEl.value = data.lookup.category;
+                statusEl.textContent = '<?= addslashes(__('provision_lookup_found')) ?>';
+            } else {
+                statusEl.textContent = '<?= addslashes(__('provision_lookup_not_found')) ?>';
+            }
+        } catch (err) {
+            statusEl.textContent = '<?= addslashes(__('provision_lookup_error')) ?>';
+        } finally {
+            btn.disabled = false;
+        }
+    });
+});
+</script>
+
+<?php
+$content = ob_get_clean();
+require SRC_PATH . '/Views/layout.php';

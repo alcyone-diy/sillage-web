@@ -108,6 +108,18 @@ class Boat {
         return $str === '' ? null : $str;
     }
 
+    public static function sanitizeDate(mixed $value): ?string {
+        if ($value === null) {
+            return null;
+        }
+        $str = trim((string)$value);
+        if ($str === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $str)) {
+            return null;
+        }
+        $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $str);
+        return ($dt && $dt->format('Y-m-d') === $str) ? $str : null;
+    }
+
     public static function sanitizeType(?string $type): ?string {
         $type = self::sanitizeString($type);
         if ($type === null) {

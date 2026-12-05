@@ -4,6 +4,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Models\Boat;
 use App\Models\BoatEquipment;
+use App\Models\BoatProvision;
 use App\Models\Trip;
 use App\Models\User;
 
@@ -41,14 +42,44 @@ class BoatController {
             exit;
         }
 
+        $allowedTabs = ['overview', 'trips', 'equipment', 'provisions'];
+        $activeTab = (string)($_GET['tab'] ?? 'overview');
+        if (!in_array($activeTab, $allowedTabs, true)) {
+            $activeTab = 'overview';
+        }
+
         $isBoatOwner = $boat->isOwner($userId);
-        $boatOwner = $boat->getOwner();
-        $coowners = $boat->getCoowners();
         $stats = $boat->getStats($userId);
-        $trips = Trip::findByBoatId($boat->id, $userId);
-        $unlinkedMatchingTripsCount = Trip::countUnlinkedByBoatName($userId, $boat->name);
-        $equipmentList = BoatEquipment::findAllByBoat($boat->id);
-        $equipmentSummary = BoatEquipment::summarize($equipmentList);
+
+        $boatOwner = null;
+        $coowners = [];
+        $trips = [];
+        $unlinkedMatchingTripsCount = 0;
+        $equipmentList = [];
+        $provisionsList = [];
+
+        if ($activeTab === 'equipment') {
+            $equipmentList = BoatEquipment::findAllByBoat($boat->id);
+            $equipmentSummary = BoatEquipment::summarize($equipmentList);
+        } else {
+            $equipmentSummary = BoatEquipment::getSummaryForBoat($boat->id);
+        }
+
+        if ($activeTab === 'provisions') {
+            $provisionsList = BoatProvision::findAllByBoat($boat->id);
+            $provisionsSummary = BoatProvision::summarize($provisionsList);
+        } else {
+            $provisionsSummary = BoatProvision::getSummaryForBoat($boat->id);
+        }
+
+        if ($activeTab === 'overview') {
+            $boatOwner = $boat->getOwner();
+            $coowners = $boat->getCoowners();
+        } elseif ($activeTab === 'trips') {
+            $trips = Trip::findByBoatId($boat->id, $userId);
+            $unlinkedMatchingTripsCount = Trip::countUnlinkedByBoatName($userId, $boat->name);
+        }
+
         [$success, $error] = $this->popFlashMessages();
 
         require SRC_PATH . '/Views/boat_view.php';
@@ -156,7 +187,7 @@ class BoatController {
             $_SESSION['flash_success'] = $linkedCount . ' ' . ($linkedCount > 1 ? __('boat_trips_linked_plural') : __('boat_trips_linked_singular'));
         }
 
-        header('Location: ?route=boat&id=' . $boat->id);
+        header('Location: ?route=boat&id=' . $boat->id . '&tab=trips');
         exit;
     }
 

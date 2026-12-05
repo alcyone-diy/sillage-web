@@ -407,15 +407,26 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
         $editBoatHtml = $render('boat_form.php', ['boat' => $boat, 'isBoatOwner' => true]);
         assertTrue(str_contains($editBoatHtml, 'Alcyone'), "boat_form edit missing boat name ($lang)");
 
-        // Boat detail view (UTF-8 initials Éric & élise -> É) + Equipment form (create & edit)
+        // Boat detail view across all tabs (overview, trips, equipment, provisions)
         $eqItem = \App\Models\BoatEquipment::create($boat->id, [
             'name' => 'Radeau 6p',
             'category' => 'safety',
             'purchase_price' => '1200',
             'expiry_date' => '2026-11-01',
         ]);
+        $provItem = \App\Models\BoatProvision::create($boat->id, [
+            'name' => 'Pâtes Penne',
+            'brand' => 'Barilla',
+            'barcode' => '8076809513753',
+            'category' => 'dry',
+            'quantity' => '2',
+            'unit' => '500 g',
+            'expiry_date' => '2026-12-15',
+        ]);
         $eqList = \App\Models\BoatEquipment::findAllByBoat($boat->id);
-        $boatViewHtml = $render('boat_view.php', [
+        $provList = \App\Models\BoatProvision::findAllByBoat($boat->id);
+
+        $commonBoatVars = [
             'boat' => $boat,
             'isBoatOwner' => true,
             'boatOwner' => $boat->getOwner(),
@@ -425,15 +436,36 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
             'unlinkedMatchingTripsCount' => 0,
             'equipmentList' => $eqList,
             'equipmentSummary' => \App\Models\BoatEquipment::summarize($eqList),
-        ]);
-        assertSame(2, substr_count($boatViewHtml, '>É</div>'), "UTF-8 avatar initials broken ($lang)");
-        assertTrue(str_contains($boatViewHtml, 'Radeau 6p'), "boat_view missing equipment item ($lang)");
+            'provisionsList' => $provList,
+            'provisionsSummary' => \App\Models\BoatProvision::summarize($provList),
+        ];
+
+        $overviewHtml = $render('boat_view.php', array_merge($commonBoatVars, ['activeTab' => 'overview']));
+        assertSame(2, substr_count($overviewHtml, '>É</div>'), "UTF-8 avatar initials broken ($lang)");
+        assertTrue(str_contains($overviewHtml, 'boat-tabs-nav'), "boat_view missing tabs nav ($lang)");
+
+        $tripsTabHtml = $render('boat_view.php', array_merge($commonBoatVars, ['activeTab' => 'trips']));
+        assertTrue(str_contains($tripsTabHtml, 'Croisière'), "boat_view trips tab missing trip ($lang)");
+
+        $eqTabHtml = $render('boat_view.php', array_merge($commonBoatVars, ['activeTab' => 'equipment']));
+        assertTrue(str_contains($eqTabHtml, 'Radeau 6p'), "boat_view equipment tab missing item ($lang)");
+
+        $provTabHtml = $render('boat_view.php', array_merge($commonBoatVars, ['activeTab' => 'provisions']));
+        assertTrue(str_contains($provTabHtml, 'Pâtes Penne'), "boat_view provisions tab missing item ($lang)");
+        assertTrue(str_contains($provTabHtml, 'scannerModal'), "boat_view provisions tab missing scanner modal ($lang)");
 
         $eqCreateHtml = $render('boat_equipment_form.php', ['boat' => $boat]);
         assertTrue(str_contains($eqCreateHtml, 'name="_csrf"'), "boat_equipment_form create missing CSRF ($lang)");
         $eqEditHtml = $render('boat_equipment_form.php', ['boat' => $boat, 'equipment' => $eqItem]);
         assertTrue(str_contains($eqEditHtml, 'Radeau 6p'), "boat_equipment_form edit missing item name ($lang)");
+
+        $provCreateHtml = $render('boat_provision_form.php', ['boat' => $boat]);
+        assertTrue(str_contains($provCreateHtml, 'name="_csrf"'), "boat_provision_form create missing CSRF ($lang)");
+        $provEditHtml = $render('boat_provision_form.php', ['boat' => $boat, 'provision' => $provItem]);
+        assertTrue(str_contains($provEditHtml, 'Pâtes Penne'), "boat_provision_form edit missing item name ($lang)");
+
         $eqItem->delete();
+        $provItem->delete();
 
         // Dashboard + Trip form + Trip view
         $dashHtml = $render('dashboard.php', [
@@ -459,6 +491,101 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
         ]);
         assertTrue(str_contains($tripViewHtml, 'Alcyone'), "trip_view missing linked boat ($lang)");
     }
+});
+
+test('BoatProvision CRUD, barcode FIFO, auto-delete at zero, alerts & OFF category mapping', function () use ($ericId): void {
+    $boat = \App\Models\Boat::create($ericId, ['name' => 'GalleyBoat', 'boat_type' => 'sailboat']);
+
+    // Empty name rejected
+    assertSame(null, \App\Models\BoatProvision::create($boat->id, ['name' => '   ']), 'Empty provision name should fail');
+
+    // Barcode sanitization
+    assertSame('3017620422003', \App\Models\BoatProvision::sanitizeBarcode(' 3017 6204 22003 '), 'Whitespace should be stripped from barcode');
+    assertSame('3017620422003', \App\Models\BoatProvision::sanitizeBarcode('3017620422003!@#'), 'Invalid chars should be stripped from barcode');
+
+    // Create two lots with same barcode and different expiry dates
+    $laterLot = \App\Models\BoatProvision::create($boat->id, [
+        'name' => 'Thon au naturel',
+        'brand' => 'Petit Navire',
+        'barcode' => '3019081234567',
+        'category' => 'canned',
+        'quantity' => '2',
+        'unit' => '160 g',
+        'expiry_date' => '2027-06-01',
+    ]);
+    $earlierLot = \App\Models\BoatProvision::create($boat->id, [
+        'name' => 'Thon au naturel',
+        'brand' => 'Petit Navire',
+        'barcode' => '3019081234567',
+        'category' => 'canned',
+        'quantity' => '1',
+        'unit' => '160 g',
+        'expiry_date' => '2026-12-20',
+    ]);
+    $expiredItem = \App\Models\BoatProvision::create($boat->id, [
+        'name' => 'Yaourt',
+        'category' => 'fresh',
+        'quantity' => '3',
+        'expiry_date' => '2026-11-01',
+    ]);
+
+    assertTrue($laterLot !== null && $earlierLot !== null && $expiredItem !== null, 'Provisions should be created');
+
+    // Expiry alerts relative to 2026-12-05
+    assertSame(null, $laterLot->getExpiryAlert('2026-12-05'), 'Far expiry should have no alert');
+    assertSame('soon', $earlierLot->getExpiryAlert('2026-12-05'), '15-day expiry should be soon');
+    assertSame('expired', $expiredItem->getExpiryAlert('2026-12-05'), 'Past expiry should be expired');
+
+    // Summary (both PHP summarize and SQL getSummaryForBoat must agree)
+    $all = \App\Models\BoatProvision::findAllByBoat($boat->id);
+    $summary = \App\Models\BoatProvision::summarize($all, '2026-12-05');
+    $sqlSummary = \App\Models\BoatProvision::getSummaryForBoat($boat->id, '2026-12-05');
+    assertSame(3, $summary['total_items'], 'Total items should be 3');
+    assertSame(6, $summary['total_units'], 'Total units should be 6');
+    assertSame(2, $summary['alerts_count'], 'Alerts count should be 2');
+    assertSame($summary, $sqlSummary, 'SQL provision summary must match PHP summarize');
+
+    // SQL equipment summary check as well
+    $eqCheck = \App\Models\BoatEquipment::create($boat->id, [
+        'name' => 'Fusées',
+        'category' => 'safety',
+        'quantity' => '2',
+        'purchase_price' => '45.5',
+        'expiry_date' => '2026-12-20',
+    ]);
+    $eqAll = \App\Models\BoatEquipment::findAllByBoat($boat->id);
+    assertSame(
+        \App\Models\BoatEquipment::summarize($eqAll, '2026-12-05'),
+        \App\Models\BoatEquipment::getSummaryForBoat($boat->id, '2026-12-05'),
+        'SQL equipment summary must match PHP summarize'
+    );
+    $eqCheck->delete();
+
+    // FIFO lookup by barcode: earlierLot must come first
+    $matches = \App\Models\BoatProvision::findByBoatAndBarcode($boat->id, '3019081234567');
+    assertSame(2, count($matches), 'Should find 2 lots for barcode');
+    assertSame($earlierLot->id, $matches[0]->id, 'FIFO should return earliest expiring lot first');
+
+    // Decrementing quantity 1 -> 0 deletes row automatically and returns snapshot
+    $resDel = $earlierLot->adjustQuantity(-1);
+    assertSame(true, $resDel['deleted'], 'Quantity reaching 0 should delete provision');
+    assertSame(null, $resDel['provision'], 'Deleted provision should be null');
+    assertSame('Thon au naturel', $resDel['snapshot']['name'], 'Snapshot should preserve name for undo');
+    assertSame(null, \App\Models\BoatProvision::findById($earlierLot->id), 'Deleted row must not exist in DB');
+
+    // Incrementing quantity works
+    $resInc = $laterLot->adjustQuantity(2);
+    assertSame(false, $resInc['deleted'], 'Increment should not delete');
+    assertSame(4, $resInc['provision']->quantity, 'Quantity should be 4');
+
+    // OFF category mapping heuristic
+    assertSame('drinks', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:beverages', 'en:waters']), 'Drinks mapping');
+    assertSame('canned', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['fr:conserves-de-poissons']), 'Canned mapping');
+    assertSame('dry', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:pastas']), 'Dry mapping');
+    assertSame('other', \App\Services\OpenFoodFactsService::guessCategoryFromTags([]), 'Empty tags fallback');
+
+    $boat->delete();
+    assertSame(0, count(\App\Models\BoatProvision::findAllByBoat($boat->id)), 'Cascade delete should clear provisions');
 });
 
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";

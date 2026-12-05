@@ -25,7 +25,7 @@ ob_start();
 ?>
 
 <div class="mb-3">
-    <a href="?route=boat&id=<?= (int)$boat->id ?>#equipment" class="text-sm text-muted boat-back-link">&larr; <?= htmlspecialchars($boat->name) ?></a>
+    <a href="?route=boat&id=<?= (int)$boat->id ?>&tab=equipment" class="text-sm text-muted boat-back-link">&larr; <?= htmlspecialchars($boat->name) ?></a>
 </div>
 
 <div class="form-container">

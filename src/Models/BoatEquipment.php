@@ -107,15 +107,7 @@ class BoatEquipment {
     }
 
     public static function sanitizeDate(mixed $value): ?string {
-        if ($value === null) {
-            return null;
-        }
-        $str = trim((string)$value);
-        if ($str === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $str)) {
-            return null;
-        }
-        $dt = \DateTimeImmutable::createFromFormat('!Y-m-d', $str);
-        return ($dt && $dt->format('Y-m-d') === $str) ? $str : null;
+        return Boat::sanitizeDate($value);
     }
 
     private static function normalizeData(array $data): ?array {
@@ -266,6 +258,45 @@ class BoatEquipment {
             'total_items' => count($items),
             'alerts_count' => $alerts,
             'total_value' => round($totalValue, 2),
+        ];
+    }
+
+    /**
+     * Lightweight SQL summary for tab badges and overview alerts without loading all rows.
+     *
+     * @return array{total_items: int, alerts_count: int, total_value: float}
+     */
+    public static function getSummaryForBoat(int $boatId, ?string $today = null): array {
+        $ref = new \DateTimeImmutable($today ?? date('Y-m-d'));
+        $soonCutoff = $ref->modify('+' . self::SOON_DAYS_THRESHOLD . ' days')->format('Y-m-d');
+
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('
+            SELECT
+                COUNT(*) AS total_items,
+                COALESCE(SUM(CASE
+                    WHEN status = \'replace\'
+                      OR (expiry_date IS NOT NULL AND expiry_date != \'\' AND expiry_date <= :cutoff1)
+                      OR (next_service_date IS NOT NULL AND next_service_date != \'\' AND next_service_date <= :cutoff2)
+                    THEN 1 ELSE 0 END), 0) AS alerts_count,
+                COALESCE(SUM(CASE
+                    WHEN purchase_price IS NOT NULL
+                    THEN purchase_price * CASE WHEN quantity > 0 THEN quantity ELSE 1 END
+                    ELSE 0 END), 0) AS total_value
+            FROM boat_equipment
+            WHERE boat_id = :boat_id
+        ');
+        $stmt->execute([
+            'boat_id' => $boatId,
+            'cutoff1' => $soonCutoff,
+            'cutoff2' => $soonCutoff,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+
+        return [
+            'total_items' => (int)($row['total_items'] ?? 0),
+            'alerts_count' => (int)($row['alerts_count'] ?? 0),
+            'total_value' => round((float)($row['total_value'] ?? 0), 2),
         ];
     }
 }
