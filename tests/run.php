@@ -582,6 +582,7 @@ test('BoatProvision CRUD, barcode FIFO, auto-delete at zero, alerts & OFF catego
     assertSame('drinks', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:beverages', 'en:waters']), 'Drinks mapping');
     assertSame('canned', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['fr:conserves-de-poissons']), 'Canned mapping');
     assertSame('dry', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:pastas']), 'Dry mapping');
+    assertSame('hygiene', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['fr:dentifrices']), 'Hygiene mapping');
     assertSame('other', \App\Services\OpenFoodFactsService::guessCategoryFromTags([]), 'Empty tags fallback');
 
     $boat->delete();

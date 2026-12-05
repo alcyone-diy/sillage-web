@@ -456,8 +456,8 @@ return [
     'provision_category' => 'Catégorie',
     'provision_barcode' => 'Code-barres (EAN)',
     'provision_lookup_btn' => 'Rechercher',
-    'provision_lookup_loading' => 'Recherche sur Open Food Facts...',
-    'provision_lookup_found' => 'Produit trouvé sur Open Food Facts.',
+    'provision_lookup_loading' => 'Recherche du produit...',
+    'provision_lookup_found' => 'Produit reconnu automatiquement.',
     'provision_lookup_not_found' => 'Produit non trouvé — complétez le nom manuellement.',
     'provision_lookup_error' => 'Erreur réseau lors de la requête.',
     'provision_quantity' => 'Quantité',
@@ -500,5 +500,6 @@ return [
     'prov_cat_breakfast' => 'Petit-déjeuner',
     'prov_cat_snacks' => 'Apéro & Snacks',
     'prov_cat_condiments' => 'Condiments & Épices',
+    'prov_cat_hygiene' => 'Hygiène & Ménage',
     'prov_cat_other' => 'Autre',
 ];

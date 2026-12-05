@@ -456,8 +456,8 @@ return [
     'provision_category' => 'Category',
     'provision_barcode' => 'Barcode (EAN/UPC)',
     'provision_lookup_btn' => 'Lookup',
-    'provision_lookup_loading' => 'Searching Open Food Facts...',
-    'provision_lookup_found' => 'Product found on Open Food Facts.',
+    'provision_lookup_loading' => 'Looking up product...',
+    'provision_lookup_found' => 'Product recognized automatically.',
     'provision_lookup_not_found' => 'Product not found — enter the name manually.',
     'provision_lookup_error' => 'Network error while looking up barcode.',
     'provision_quantity' => 'Quantity',
@@ -500,5 +500,6 @@ return [
     'prov_cat_breakfast' => 'Breakfast',
     'prov_cat_snacks' => 'Snacks',
     'prov_cat_condiments' => 'Condiments & Spices',
+    'prov_cat_hygiene' => 'Toiletries & Cleaning',
     'prov_cat_other' => 'Other',
 ];

@@ -13,6 +13,7 @@ class BoatProvision {
         'breakfast',
         'snacks',
         'condiments',
+        'hygiene',
         'other',
     ];
 
@@ -40,6 +41,7 @@ class BoatProvision {
             'breakfast' => '☕',
             'snacks' => '🥨',
             'condiments' => '🧂',
+            'hygiene' => '🧴',
             default => '📦',
         };
     }
