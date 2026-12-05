@@ -2346,6 +2346,21 @@ ul.app-checklist li::before {
   display: none;
 }
 
+.scanner-paused-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+}
+
+.scanner-paused-actions[hidden] {
+  display: none;
+}
+
+.scanner-paused-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+
 .scanner-feedback-success {
   background: rgba(16, 185, 129, 0.14);
   color: #065f46;

@@ -26,6 +26,9 @@
     const cameraPanel = document.getElementById('scannerCameraPanel');
     const quickAddForm = document.getElementById('scannerQuickAddForm');
     const feedbackEl = document.getElementById('scannerFeedback');
+    const pausedActionsEl = document.getElementById('scannerPausedActions');
+    const btnScanNext = document.getElementById('btnScanNext');
+    const btnScanRepeat = document.getElementById('btnScanRepeat');
     const modeHintEl = document.getElementById('scannerModeHint');
     const viewportEl = document.getElementById('scannerViewport');
     const manualDetails = document.getElementById('scannerManualDetails');
@@ -39,9 +42,11 @@
     let scanMode = 'add';
     let html5Qr = null;
     let cameraRunning = false;
+    let cameraPaused = false;
+    let scanPaused = false;
     let scanLocked = false;
-    let lastCode = '';
-    let lastCodeAt = 0;
+    let lastScannedProvision = null;
+    let lastScannedMode = null;
     let toastTimer = null;
     let lastDeletedSnapshot = null;
 
@@ -102,6 +107,27 @@
 
     function hideScannerFeedback() {
         feedbackEl.hidden = true;
+        if (pausedActionsEl) pausedActionsEl.hidden = true;
+        if (btnScanRepeat) btnScanRepeat.hidden = true;
+        lastScannedProvision = null;
+        lastScannedMode = null;
+    }
+
+    function showPausedActions(provision, mode) {
+        if (!pausedActionsEl) return;
+        pausedActionsEl.hidden = false;
+        if (btnScanRepeat && provision && provision.id && (mode === 'add' || mode === 'remove')) {
+            lastScannedProvision = provision;
+            lastScannedMode = mode;
+            btnScanRepeat.textContent = mode === 'remove'
+                ? (i18n.scanRemoveAnother || '−1')
+                : (i18n.scanAddAnother || '+1');
+            btnScanRepeat.hidden = false;
+        } else if (btnScanRepeat) {
+            lastScannedProvision = null;
+            lastScannedMode = null;
+            btnScanRepeat.hidden = true;
+        }
     }
 
     function updateSummary(summary) {
@@ -313,10 +339,38 @@
                 () => {}
             );
             cameraRunning = true;
+            cameraPaused = false;
+            scanPaused = false;
         } catch (_) {
             cameraRunning = false;
+            cameraPaused = false;
             viewport.innerHTML = `<div class="scanner-placeholder text-muted text-sm">${escapeHtml(i18n.cameraError)}</div>`;
             if (manualDetails) manualDetails.open = true;
+        }
+    }
+
+    function pauseCamera() {
+        scanPaused = true;
+        if (html5Qr && cameraRunning && !cameraPaused) {
+            try {
+                html5Qr.pause(true);
+                cameraPaused = true;
+            } catch (_) {}
+        }
+    }
+
+    function resumeCamera() {
+        scanPaused = false;
+        hideScannerFeedback();
+        if (html5Qr && cameraRunning && cameraPaused) {
+            try {
+                html5Qr.resume();
+                cameraPaused = false;
+                return;
+            } catch (_) {}
+        }
+        if (!cameraRunning) {
+            startCamera();
         }
     }
 
@@ -328,6 +382,8 @@
             } catch (_) {}
         }
         cameraRunning = false;
+        cameraPaused = false;
+        scanPaused = false;
         html5Qr = null;
     }
 
@@ -381,7 +437,11 @@
             scanMode = btn.getAttribute('data-mode') === 'remove' ? 'remove' : 'add';
             scannerPanel.querySelectorAll('.scanner-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
             syncScanModeUI();
-            hideScannerFeedback();
+            if (scanPaused) {
+                resumeCamera();
+            } else {
+                hideScannerFeedback();
+            }
         });
     });
 
@@ -394,17 +454,52 @@
         handleBarcodeDetected(code, true);
     });
 
-    async function handleBarcodeDetected(rawCode, bypassCooldown = false) {
+    btnScanNext?.addEventListener('click', function () {
+        resumeCamera();
+    });
+
+    btnScanRepeat?.addEventListener('click', async function () {
+        if (!lastScannedProvision || !lastScannedProvision.id || !lastScannedMode) return;
+        const delta = lastScannedMode === 'remove' ? -1 : 1;
+        btnScanRepeat.disabled = true;
+        try {
+            const data = await postJson('api/boat/provisions/adjust', {
+                provision_id: lastScannedProvision.id,
+                delta,
+            });
+            if (!data.ok) return;
+            updateSummary(data.summary);
+            if (data.deleted) {
+                removeProvisionCard(lastScannedProvision.id);
+                const msg = (i18n.removedFinished || '').replace('{name}', data.snapshot?.name || lastScannedProvision.name);
+                showScannerFeedback(msg, 'info');
+                showPausedActions(null, null);
+                showToast(msg, data.snapshot);
+            } else if (data.provision) {
+                upsertProvisionCard(data.provision);
+                lastScannedProvision = data.provision;
+                const tpl = delta > 0 ? i18n.scanAdded : i18n.scanRemoved;
+                showScannerFeedback(
+                    (tpl || '')
+                        .replace('{name}', data.provision.name)
+                        .replace('{qty}', String(data.provision.quantity)),
+                    delta > 0 ? 'success' : 'info'
+                );
+            }
+        } catch (_) {
+            showScannerFeedback(i18n.networkError || 'Error', 'error');
+        } finally {
+            btnScanRepeat.disabled = false;
+        }
+    });
+
+    async function handleBarcodeDetected(rawCode, fromManual = false) {
         const code = String(rawCode || '').trim();
         if (!code || scanLocked) return;
+        if (!fromManual && scanPaused) return;
 
-        const now = Date.now();
-        if (!bypassCooldown && code === lastCode && (now - lastCodeAt) < 2200) {
-            return;
-        }
-        lastCode = code;
-        lastCodeAt = now;
         scanLocked = true;
+        pauseCamera();
 
         try {
             const data = await postJson('api/boat/provisions/scan', {
@@ -423,6 +518,7 @@
                         .replace('{qty}', String(data.provision.quantity)),
                     'success'
                 );
+                showPausedActions(data.provision, 'add');
             } else if (data.status === 'removed' && data.provision) {
                 playBeep(true);
                 upsertProvisionCard(data.provision);
@@ -433,6 +529,7 @@
                         .replace('{qty}', String(data.provision.quantity)),
                     'info'
                 );
+                showPausedActions(data.provision, 'remove');
             } else if (data.status === 'removed_deleted') {
                 playBeep(true);
                 const snap = data.snapshot;
@@ -440,6 +537,7 @@
                 updateSummary(data.summary);
                 const msg = (i18n.removedFinished || '').replace('{name}', snap?.name || code);
                 showScannerFeedback(msg, 'info');
+                showPausedActions(null, null);
                 showToast(msg, snap);
             } else if (data.status === 'new_product') {
                 playBeep(true);
@@ -458,17 +556,21 @@
                 document.getElementById('quickAddExpiry').value = '';
 
                 showScannerFeedback(lookup.found ? i18n.offFound : i18n.offNotFound, lookup.found ? 'success' : 'warn');
+                if (pausedActionsEl) pausedActionsEl.hidden = true;
                 document.getElementById('quickAddName').focus();
             } else if (data.status === 'not_in_stock') {
                 playBeep(false);
                 showScannerFeedback((i18n.scanNotFound || '') + ' (' + code + ')', 'warn');
+                showPausedActions(null, null);
             } else {
                 playBeep(false);
                 showScannerFeedback(data.error || i18n.networkError, 'error');
+                showPausedActions(null, null);
             }
         } catch (_) {
             playBeep(false);
             showScannerFeedback(i18n.networkError || 'Error', 'error');
+            showPausedActions(null, null);
         } finally {
             scanLocked = false;
         }

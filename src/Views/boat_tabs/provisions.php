@@ -55,6 +55,11 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
 
         <div id="scannerFeedback" class="scanner-feedback" hidden></div>
 
+        <div id="scannerPausedActions" class="scanner-paused-actions" hidden>
+            <button type="button" id="btnScanNext" class="btn btn-primary btn-sm">📷 <?= __('provision_scan_next') ?></button>
+            <button type="button" id="btnScanRepeat" class="btn btn-outline btn-sm" hidden>+1</button>
+        </div>
+
         <div id="scannerCameraPanel">
             <div id="scannerViewport" class="scanner-viewport mode-add">
                 <div class="scanner-placeholder text-muted text-sm"><?= __('provision_camera_starting') ?></div>
@@ -227,6 +232,8 @@ $provisionsJsConfig = [
         'modeRemoveHint' => __('provision_mode_remove_hint'),
         'manualAddBtn' => __('provision_manual_add_btn'),
         'manualRemoveBtn' => __('provision_manual_remove_btn'),
+        'scanAddAnother' => __('provision_scan_add_another'),
+        'scanRemoveAnother' => __('provision_scan_remove_another'),
     ],
 ];
 ?>
