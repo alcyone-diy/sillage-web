@@ -26,8 +26,12 @@
     const cameraPanel = document.getElementById('scannerCameraPanel');
     const quickAddForm = document.getElementById('scannerQuickAddForm');
     const feedbackEl = document.getElementById('scannerFeedback');
+    const modeHintEl = document.getElementById('scannerModeHint');
+    const viewportEl = document.getElementById('scannerViewport');
+    const manualDetails = document.getElementById('scannerManualDetails');
     const manualForm = document.getElementById('manualBarcodeForm');
     const manualInput = document.getElementById('manualBarcodeInput');
+    const manualSubmitBtn = document.getElementById('manualBarcodeSubmit');
 
     const categoryLabels = config.categoryLabels || {};
     const i18n = config.i18n || {};
@@ -312,6 +316,7 @@
         } catch (_) {
             cameraRunning = false;
             viewport.innerHTML = `<div class="scanner-placeholder text-muted text-sm">${escapeHtml(i18n.cameraError)}</div>`;
+            if (manualDetails) manualDetails.open = true;
         }
     }
 
@@ -326,8 +331,26 @@
         html5Qr = null;
     }
 
+    function syncScanModeUI() {
+        const isRemove = scanMode === 'remove';
+        if (modeHintEl) {
+            modeHintEl.textContent = isRemove ? (i18n.modeRemoveHint || '') : (i18n.modeAddHint || '');
+            modeHintEl.classList.toggle('mode-add', !isRemove);
+            modeHintEl.classList.toggle('mode-remove', isRemove);
+        }
+        if (viewportEl) {
+            viewportEl.classList.toggle('mode-add', !isRemove);
+            viewportEl.classList.toggle('mode-remove', isRemove);
+        }
+        if (manualSubmitBtn) {
+            manualSubmitBtn.textContent = isRemove ? (i18n.manualRemoveBtn || '') : (i18n.manualAddBtn || '');
+        }
+    }
+
     function openScanner() {
         hideScannerFeedback();
+        syncScanModeUI();
+        if (manualDetails) manualDetails.open = false;
         quickAddForm.hidden = true;
         cameraPanel.hidden = false;
         modal.hidden = false;
@@ -344,6 +367,7 @@
     document.getElementById('btnOpenScanner')?.addEventListener('click', openScanner);
     document.querySelectorAll('.js-open-scanner').forEach(btn => btn.addEventListener('click', openScanner));
     document.getElementById('btnCloseScanner')?.addEventListener('click', closeScanner);
+    document.getElementById('btnDoneScanner')?.addEventListener('click', closeScanner);
     modal?.addEventListener('click', function (e) {
         if (e.target === modal) closeScanner();
     });
@@ -356,6 +380,7 @@
         btn.addEventListener('click', function () {
             scanMode = btn.getAttribute('data-mode') === 'remove' ? 'remove' : 'add';
             modal.querySelectorAll('.scanner-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+            syncScanModeUI();
             hideScannerFeedback();
         });
     });

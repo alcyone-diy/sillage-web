@@ -127,6 +127,7 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
             <button type="button" id="btnCloseScanner" class="btn btn-outline btn-xs" aria-label="<?= __('close') ?>">&times;</button>
         </div>
 
+        <div class="scanner-action-label"><?= __('provision_scan_action_label') ?></div>
         <div class="scanner-mode-toggle" role="tablist">
             <button type="button" class="scanner-mode-btn active mode-add" data-mode="add">
                 + <?= __('provision_mode_add') ?>
@@ -136,17 +137,28 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
             </button>
         </div>
 
+        <div id="scannerModeHint" class="scanner-mode-hint mode-add">
+            <?= __('provision_mode_add_hint') ?>
+        </div>
+
         <div id="scannerFeedback" class="scanner-feedback" hidden></div>
 
         <div id="scannerCameraPanel">
-            <div id="scannerViewport" class="scanner-viewport">
+            <div id="scannerViewport" class="scanner-viewport mode-add">
                 <div class="scanner-placeholder text-muted text-sm"><?= __('provision_camera_starting') ?></div>
             </div>
 
-            <form id="manualBarcodeForm" class="scanner-manual-form mt-3">
-                <input type="text" id="manualBarcodeInput" inputmode="numeric" class="form-control glass-input boat-spec-mono" placeholder="<?= __('provision_manual_barcode_placeholder') ?>">
-                <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('provision_manual_barcode_submit') ?></button>
-            </form>
+            <details id="scannerManualDetails" class="scanner-manual-details mt-3">
+                <summary>⌨️ <?= __('provision_manual_toggle') ?></summary>
+                <form id="manualBarcodeForm" class="scanner-manual-form mt-2">
+                    <input type="text" id="manualBarcodeInput" inputmode="numeric" class="form-control glass-input boat-spec-mono" placeholder="<?= __('provision_manual_barcode_placeholder') ?>">
+                    <button type="submit" id="manualBarcodeSubmit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('provision_manual_add_btn') ?></button>
+                </form>
+            </details>
+
+            <div class="scanner-modal-footer mt-3">
+                <button type="button" id="btnDoneScanner" class="btn btn-outline btn-sm" style="width: 100%;"><?= __('provision_scanner_done') ?></button>
+            </div>
         </div>
 
         <!-- Quick-add form shown when a scanned barcode isn't in the boat yet -->
@@ -217,6 +229,10 @@ $provisionsJsConfig = [
         'cameraError' => __('provision_camera_error'),
         'cameraStarting' => __('provision_camera_starting'),
         'networkError' => __('provision_lookup_error'),
+        'modeAddHint' => __('provision_mode_add_hint'),
+        'modeRemoveHint' => __('provision_mode_remove_hint'),
+        'manualAddBtn' => __('provision_manual_add_btn'),
+        'manualRemoveBtn' => __('provision_manual_remove_btn'),
     ],
 ];
 ?>

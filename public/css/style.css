@@ -2241,11 +2241,37 @@ ul.app-checklist li::before {
   margin-bottom: 0.9rem;
 }
 
+.scanner-action-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+
 .scanner-mode-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
-  margin-bottom: 0.9rem;
+  margin-bottom: 0.65rem;
+}
+
+.scanner-mode-hint {
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.45rem 0.75rem;
+  border-radius: 8px;
+  margin-bottom: 0.85rem;
+}
+
+.scanner-mode-hint.mode-add {
+  background: rgba(16, 185, 129, 0.1);
+  color: #065f46;
+}
+
+.scanner-mode-hint.mode-remove {
+  background: rgba(239, 68, 68, 0.1);
+  color: #991b1b;
 }
 
 .scanner-mode-btn {
@@ -2279,9 +2305,36 @@ ul.app-checklist li::before {
   border-radius: 12px;
   overflow: hidden;
   background: #0f172a;
+  border: 3px solid transparent;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: border-color 0.15s ease;
+}
+
+.scanner-viewport.mode-add {
+  border-color: #10b981;
+}
+
+.scanner-viewport.mode-remove {
+  border-color: #ef4444;
+}
+
+.scanner-manual-details {
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  padding-top: 0.75rem;
+}
+
+.scanner-manual-details summary {
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.scanner-manual-details summary:hover {
+  color: var(--text-primary);
 }
 
 .scanner-placeholder {
