@@ -20,6 +20,7 @@
     const toast = document.getElementById('provisionToast');
     const toastText = document.getElementById('provisionToastText');
     const toastUndoBtn = document.getElementById('provisionToastUndo');
+    const toastCloseBtn = document.getElementById('provisionToastClose');
 
     const modal = document.getElementById('scannerModal');
     const cameraPanel = document.getElementById('scannerCameraPanel');
@@ -67,16 +68,26 @@
         } catch (_) {}
     }
 
+    function hideToast() {
+        if (toastTimer) {
+            clearTimeout(toastTimer);
+            toastTimer = null;
+        }
+        toast.hidden = true;
+        lastDeletedSnapshot = null;
+    }
+
     function showToast(message, undoSnapshot = null) {
         if (toastTimer) clearTimeout(toastTimer);
         toastText.textContent = message;
         lastDeletedSnapshot = undoSnapshot;
         toastUndoBtn.hidden = !undoSnapshot;
         toast.hidden = false;
-        toastTimer = setTimeout(() => {
-            toast.hidden = true;
-            lastDeletedSnapshot = null;
-        }, undoSnapshot ? 7000 : 3500);
+        toastTimer = setTimeout(hideToast, undoSnapshot ? 5000 : 3500);
+    }
+
+    if (toastCloseBtn) {
+        toastCloseBtn.addEventListener('click', hideToast);
     }
 
     function showScannerFeedback(message, type) {

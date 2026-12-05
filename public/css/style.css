@@ -2201,6 +2201,13 @@ ul.app-checklist li::before {
   border-color: rgba(255, 255, 255, 0.35);
 }
 
+.provision-toast-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
 .scanner-modal-backdrop {
   position: fixed;
   inset: 0;

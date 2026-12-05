@@ -113,7 +113,10 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
 <!-- Toast notification (for +/- updates and Undo on delete) -->
 <div id="provisionToast" class="provision-toast" role="status" aria-live="polite" hidden>
     <span id="provisionToastText"></span>
-    <button type="button" id="provisionToastUndo" class="btn btn-outline btn-xs" hidden><?= __('provision_undo') ?></button>
+    <div class="provision-toast-actions">
+        <button type="button" id="provisionToastUndo" class="btn btn-outline btn-xs" hidden><?= __('provision_undo') ?></button>
+        <button type="button" id="provisionToastClose" class="btn btn-primary btn-xs">OK</button>
+    </div>
 </div>
 
 <!-- Barcode Scanner Modal -->
