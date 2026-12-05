@@ -39,6 +39,7 @@
     const i18n = config.i18n || {};
 
     let activeCategory = 'all';
+    const expandedGroups = new Set();
     let scanMode = 'add';
     let html5Qr = null;
     let cameraRunning = false;
@@ -163,11 +164,24 @@
                     primary: item,
                     lots: [],
                     total_quantity: 0,
+                    opened_count: 0,
+                    earliest_expiry: null,
+                    worst_expiry_alert: null,
                 });
             }
             const g = map.get(key);
             g.lots.push(item);
-            g.total_quantity += Math.max(1, Number(item.quantity || 1));
+            const qty = Math.max(1, Number(item.quantity || 1));
+            g.total_quantity += qty;
+            if (item.is_opened) g.opened_count += qty;
+            if (item.expiry_date) {
+                if (!g.earliest_expiry || item.expiry_date < g.earliest_expiry) {
+                    g.earliest_expiry = item.expiry_date;
+                }
+            }
+            if (item.expiry_alert === 'expired' || (item.expiry_alert === 'soon' && g.worst_expiry_alert !== 'expired')) {
+                g.worst_expiry_alert = item.expiry_alert;
+            }
         }
         return Array.from(map.values());
     }
@@ -175,105 +189,58 @@
     function buildGroupCardHtml(group) {
         const p = group.primary;
         const lots = group.lots;
-        const isMulti = lots.length > 1;
+        const totalQty = group.total_quantity;
+        const isExpanded = expandedGroups.has(group.key);
 
         const metaParts = [escapeHtml(categoryLabels[p.category] || p.category)];
         if (p.brand) metaParts.push(escapeHtml(p.brand));
         if (p.unit) metaParts.push(escapeHtml(p.unit));
 
-        let topRightHtml;
-        if (!isMulti) {
-            const lot = lots[0];
-            topRightHtml = `
-                <div class="provision-stepper" data-provision-id="${lot.id}">
-                    <button type="button" class="stepper-btn stepper-minus" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1" title="-1">&minus;</button>
-                    <span class="stepper-value">${lot.quantity}</span>
-                    <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="${lot.id}" data-delta="1" title="+1">+</button>
-                </div>
-            `;
-        } else {
-            topRightHtml = `<span class="provision-total-pill">&times;${group.total_quantity}</span>`;
+        let badges = '';
+        if (group.opened_count > 0) {
+            const openedLabel = totalQty > 1
+                ? `${group.opened_count} ${escapeHtml(i18n.openedLower || i18n.opened)}`
+                : escapeHtml(i18n.opened);
+            badges += `<span class="badge badge-prov-opened">📂 ${openedLabel}</span>`;
+        }
+        if (group.worst_expiry_alert === 'expired') {
+            badges += `<span class="badge badge-eq-danger">⚠️ ${escapeHtml(i18n.expired)} (${escapeHtml(group.earliest_expiry)})</span>`;
+        } else if (group.worst_expiry_alert === 'soon') {
+            badges += `<span class="badge badge-eq-warn">⏳ ${escapeHtml(i18n.soon)} (${escapeHtml(group.earliest_expiry)})</span>`;
+        } else if (group.earliest_expiry) {
+            badges += `<span class="equipment-meta-item">📆 ${escapeHtml(group.earliest_expiry)}</span>`;
+        }
+        if (lots.length === 1 && p.added_date) {
+            badges += `<span class="equipment-meta-item">🗓️ ${escapeHtml(i18n.addedOn)} ${escapeHtml(p.added_date)}</span>`;
         }
 
-        let bodyHtml = '';
-        if (!isMulti) {
-            const lot = lots[0];
-            let badges = '';
-            if (lot.is_opened) {
-                badges += `<span class="badge badge-prov-opened">📂 ${escapeHtml(i18n.opened)}</span>`;
-            }
-            if (lot.expiry_alert === 'expired') {
-                badges += `<span class="badge badge-eq-danger">⚠️ ${escapeHtml(i18n.expired)} (${escapeHtml(lot.expiry_date)})</span>`;
-            } else if (lot.expiry_alert === 'soon') {
-                badges += `<span class="badge badge-eq-warn">⏳ ${escapeHtml(i18n.soon)} (${escapeHtml(lot.expiry_date)})</span>`;
-            } else if (lot.expiry_date) {
-                badges += `<span class="equipment-meta-item">📆 ${escapeHtml(lot.expiry_date)}</span>`;
-            }
-            if (lot.added_date) {
-                badges += `<span class="equipment-meta-item">🗓️ ${escapeHtml(i18n.addedOn)} ${escapeHtml(lot.added_date)}</span>`;
-            }
-            if (lot.barcode) {
-                badges += `<span class="equipment-meta-item boat-spec-mono">║▌ ${escapeHtml(lot.barcode)}</span>`;
-            }
-
-            const openAction = (lot.is_opened && Number(lot.quantity) === 1)
-                ? `<button type="button" class="btn btn-outline btn-xs" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1">✓ ${escapeHtml(i18n.finishBtn)}</button>`
-                : `<button type="button" class="btn btn-outline btn-xs" data-action="toggle-open" data-provision-id="${lot.id}">📂 ${escapeHtml(lot.is_opened ? i18n.unopenBtn : i18n.openBtn)}</button>`;
-
-            const notesHtml = lot.notes
-                ? `<p class="equipment-notes text-sm text-muted">${escapeHtml(lot.notes).replace(/\n/g, '<br>')}</p>`
-                : '';
-
-            bodyHtml = `
-                <div class="provision-card-bottom">
-                    <div class="equipment-badges">${badges}</div>
-                    <div class="provision-card-actions">
-                        ${openAction}
-                        <a href="?route=boat_provision_edit&id=${lot.id}" class="btn btn-outline btn-xs">${escapeHtml(i18n.edit)}</a>
+        const rowsHtml = lots.map(lot => {
+            const qtyHtml = lot.quantity > 1 ? `<span class="provision-lot-qty">&times;${lot.quantity}</span>` : '';
+            const openClass = lot.is_opened ? 'btn-opened-active' : '';
+            const openText = lot.is_opened ? i18n.opened : i18n.openBtn;
+            return `
+                <div class="provision-lot-row" data-provision-id="${lot.id}">
+                    <div class="provision-lot-meta">
+                        <span class="text-muted text-sm">🗓️ ${escapeHtml(lot.added_date || '')}</span>
+                        ${qtyHtml}
+                    </div>
+                    <div class="provision-lot-controls">
+                        <label class="lot-expiry-field" title="${escapeHtml(i18n.expiryDate || 'DLC')}">
+                            <span class="lot-expiry-label">DLC</span>
+                            <input type="date" class="lot-expiry-input" data-action="set-expiry" data-provision-id="${lot.id}" value="${escapeHtml(lot.expiry_date || '')}">
+                        </label>
+                        <button type="button" class="btn btn-outline btn-xs ${openClass}" data-action="toggle-open" data-provision-id="${lot.id}">
+                            📂 ${escapeHtml(openText)}
+                        </button>
+                        <button type="button" class="lot-mini-btn lot-remove-btn" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1" title="${escapeHtml(i18n.remove || 'Remove')}">&times;</button>
                     </div>
                 </div>
-                ${notesHtml}
             `;
-        } else {
-            const rowsHtml = lots.map(lot => {
-                const statusBadge = lot.is_opened
-                    ? `<span class="badge badge-prov-opened">📂 ${escapeHtml(i18n.opened)}${lot.quantity > 1 ? ' ×' + lot.quantity : ''}</span>`
-                    : `<span class="provision-lot-qty">&times;${lot.quantity}</span>`;
+        }).join('');
 
-                let expHtml = '';
-                if (lot.expiry_alert === 'expired') {
-                    expHtml = `<span class="badge badge-eq-danger">⚠️ ${escapeHtml(lot.expiry_date)}</span>`;
-                } else if (lot.expiry_alert === 'soon') {
-                    expHtml = `<span class="badge badge-eq-warn">⏳ ${escapeHtml(lot.expiry_date)}</span>`;
-                } else if (lot.expiry_date) {
-                    expHtml = `<span class="text-muted text-sm">📆 ${escapeHtml(lot.expiry_date)}</span>`;
-                }
-
-                const lotActions = (lot.is_opened && Number(lot.quantity) === 1)
-                    ? `<button type="button" class="btn btn-outline btn-xs" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1">✓ ${escapeHtml(i18n.finishBtn)}</button>`
-                    : `
-                        <button type="button" class="btn btn-outline btn-xs" data-action="toggle-open" data-provision-id="${lot.id}">📂 ${escapeHtml(lot.is_opened ? i18n.unopenBtn : i18n.openBtn)}</button>
-                        <button type="button" class="lot-mini-btn" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1" title="-1">&minus;</button>
-                        <button type="button" class="lot-mini-btn" data-action="adjust" data-provision-id="${lot.id}" data-delta="1" title="+1">+</button>
-                    `;
-
-                return `
-                    <div class="provision-lot-row" data-provision-id="${lot.id}">
-                        <div class="provision-lot-info">
-                            ${statusBadge}
-                            <span class="text-muted text-sm">🗓️ ${escapeHtml(lot.added_date || '')}</span>
-                            ${expHtml}
-                        </div>
-                        <div class="provision-lot-actions">
-                            ${lotActions}
-                            <a href="?route=boat_provision_edit&id=${lot.id}" class="btn btn-outline btn-xs" title="${escapeHtml(i18n.edit)}">✎</a>
-                        </div>
-                    </div>
-                `;
-            }).join('');
-
-            bodyHtml = `<div class="provision-lots">${rowsHtml}</div>`;
-        }
+        const barcodeFooter = p.barcode
+            ? `<span class="text-muted text-sm boat-spec-mono">║▌ ${escapeHtml(p.barcode)}</span>`
+            : '<span></span>';
 
         return `
             <article class="glass-card provision-card"
@@ -287,9 +254,25 @@
                             <div class="text-muted text-sm">${metaParts.join(' &bull; ')}</div>
                         </div>
                     </div>
-                    ${topRightHtml}
+                    <div class="provision-stepper">
+                        <button type="button" class="stepper-btn stepper-minus" data-action="adjust" data-provision-id="${p.id}" data-delta="-1" title="-1">&minus;</button>
+                        <span class="stepper-value">${totalQty}</span>
+                        <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="${p.id}" data-delta="1" title="+1">+</button>
+                    </div>
                 </div>
-                ${bodyHtml}
+                <div class="provision-card-bottom">
+                    <div class="equipment-badges">${badges}</div>
+                    <button type="button" class="btn btn-outline btn-xs" data-action="toggle-details" data-group-key="${escapeHtml(group.key)}">
+                        ${isExpanded ? '▴' : '▾'} ${escapeHtml(i18n.detailsBtn || 'Details')}
+                    </button>
+                </div>
+                <div class="provision-details" data-details-for="${escapeHtml(group.key)}" ${isExpanded ? '' : 'hidden'}>
+                    <div class="provision-lots">${rowsHtml}</div>
+                    <div class="provision-details-footer">
+                        ${barcodeFooter}
+                        <a href="?route=boat_provision_edit&id=${p.id}" class="btn btn-outline btn-xs">✎ ${escapeHtml(i18n.edit)}</a>
+                    </div>
+                </div>
             </article>
         `;
     }
@@ -334,12 +317,29 @@
         });
     }
 
-    // Card actions: +/- adjust & toggle-open
+    // Card actions: toggle-details, +/- adjust & toggle-open
     if (grid) {
         grid.addEventListener('click', async function (e) {
             const btn = e.target.closest('button[data-action]');
             if (!btn) return;
             const action = btn.getAttribute('data-action');
+
+            if (action === 'toggle-details') {
+                const key = btn.getAttribute('data-group-key');
+                const card = btn.closest('.provision-card');
+                const detailsEl = card ? card.querySelector('.provision-details') : null;
+                if (!key || !detailsEl) return;
+                const willOpen = detailsEl.hidden;
+                detailsEl.hidden = !willOpen;
+                if (willOpen) {
+                    expandedGroups.add(key);
+                } else {
+                    expandedGroups.delete(key);
+                }
+                btn.textContent = (willOpen ? '▴ ' : '▾ ') + (i18n.detailsBtn || 'Details');
+                return;
+            }
+
             const id = parseInt(btn.getAttribute('data-provision-id'), 10);
             if (!id) return;
 
@@ -363,6 +363,29 @@
                 showToast(i18n.networkError || 'Error');
             } finally {
                 btn.disabled = false;
+            }
+        });
+
+        // Inline DLC date picker change
+        grid.addEventListener('change', async function (e) {
+            const input = e.target.closest('input[data-action="set-expiry"]');
+            if (!input) return;
+            const id = parseInt(input.getAttribute('data-provision-id'), 10);
+            if (!id) return;
+
+            input.disabled = true;
+            try {
+                const data = await postJson('api/boat/provisions/set_expiry', {
+                    provision_id: id,
+                    expiry_date: input.value || null,
+                });
+                if (data.ok) {
+                    syncBoatState(data);
+                }
+            } catch (_) {
+                showToast(i18n.networkError || 'Error');
+            } finally {
+                input.disabled = false;
             }
         });
     }
@@ -539,11 +562,12 @@
                 showToast(msg, data.snapshot);
             } else if (data.provision) {
                 lastScannedProvision = data.provision;
+                const qtyDisplay = data.product_total ?? data.provision.quantity;
                 const tpl = delta > 0 ? i18n.scanAdded : i18n.scanRemoved;
                 showScannerFeedback(
                     (tpl || '')
                         .replace('{name}', data.provision.name)
-                        .replace('{qty}', String(data.provision.quantity)),
+                        .replace('{qty}', String(qtyDisplay)),
                     delta > 0 ? 'success' : 'info'
                 );
             }
@@ -572,23 +596,30 @@
             if (data.status === 'incremented' && data.provision) {
                 playBeep(true);
                 syncBoatState(data);
+                const qtyDisplay = data.product_total ?? data.provision.quantity;
                 showScannerFeedback(
                     (i18n.scanAdded || '')
                         .replace('{name}', data.provision.name)
-                        .replace('{qty}', String(data.provision.quantity)),
+                        .replace('{qty}', String(qtyDisplay)),
                     'success'
                 );
                 showRepeatAction(data.provision, 'add');
-            } else if (data.status === 'removed' && data.provision) {
+            } else if (data.status === 'removed') {
                 playBeep(true);
                 syncBoatState(data);
+                const qtyDisplay = data.product_total ?? (data.provision ? data.provision.quantity : 0);
+                const nameDisplay = data.provision?.name || data.snapshot?.name || code;
                 showScannerFeedback(
                     (i18n.scanRemoved || '')
-                        .replace('{name}', data.provision.name)
-                        .replace('{qty}', String(data.provision.quantity)),
+                        .replace('{name}', nameDisplay)
+                        .replace('{qty}', String(qtyDisplay)),
                     'info'
                 );
-                showRepeatAction(data.provision, 'remove');
+                if (data.provision) {
+                    showRepeatAction(data.provision, 'remove');
+                } else {
+                    showRepeatAction(null, null);
+                }
             } else if (data.status === 'removed_deleted') {
                 playBeep(true);
                 const snap = data.snapshot;

@@ -217,6 +217,42 @@ class BoatProvision {
         return self::findById((int)$pdo->lastInsertId());
     }
 
+    /**
+     * Creates N individual unit rows (each with quantity = 1) so every unit can have
+     * its own added_date, optional expiry_date, and opened status.
+     *
+     * @return BoatProvision[]
+     */
+    public static function createUnits(int $boatId, array $data): array {
+        $count = Boat::sanitizeInt($data['quantity'] ?? 1, 1, 200) ?? 1;
+        $unitData = array_merge($data, ['quantity' => 1]);
+        $created = [];
+        for ($i = 0; $i < $count; $i++) {
+            $item = self::create($boatId, $unitData);
+            if ($item === null) {
+                return [];
+            }
+            $created[] = $item;
+        }
+        return $created;
+    }
+
+    public function setExpiryDate(?string $date): void {
+        $clean = Boat::sanitizeDate($date);
+        $this->expiry_date = $clean;
+
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('
+            UPDATE boat_provisions
+            SET expiry_date = :expiry_date, updated_at = CURRENT_TIMESTAMP
+            WHERE id = :id
+        ');
+        $stmt->execute([
+            'expiry_date' => $clean,
+            'id' => $this->id,
+        ]);
+    }
+
     public function updateFromArray(array $data): bool {
         $normalized = self::normalizeData($data, $this->getAddedDate());
         if ($normalized === null) {
@@ -371,13 +407,27 @@ class BoatProvision {
                     'primary' => $item,
                     'lots' => [],
                     'total_quantity' => 0,
+                    'opened_count' => 0,
                     'has_opened' => false,
+                    'earliest_expiry' => null,
+                    'worst_expiry_alert' => null,
                 ];
             }
             $groups[$key]['lots'][] = $item;
-            $groups[$key]['total_quantity'] += max(1, $item->quantity);
+            $qty = max(1, $item->quantity);
+            $groups[$key]['total_quantity'] += $qty;
             if ($item->isOpened()) {
                 $groups[$key]['has_opened'] = true;
+                $groups[$key]['opened_count'] += $qty;
+            }
+            if (!empty($item->expiry_date)) {
+                if ($groups[$key]['earliest_expiry'] === null || $item->expiry_date < $groups[$key]['earliest_expiry']) {
+                    $groups[$key]['earliest_expiry'] = $item->expiry_date;
+                }
+            }
+            $alert = $item->getExpiryAlert();
+            if ($alert === 'expired' || ($alert === 'soon' && $groups[$key]['worst_expiry_alert'] !== 'expired')) {
+                $groups[$key]['worst_expiry_alert'] = $alert;
             }
         }
         return array_values($groups);

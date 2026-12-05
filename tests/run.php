@@ -608,6 +608,19 @@ test('BoatProvision CRUD, barcode FIFO, auto-delete at zero, alerts & OFF catego
     assertSame(false, $unopened['split'], 'Toggling single lot should not split');
     assertSame(false, $unopened['opened']->isOpened(), 'Lot should be back to unopened');
 
+    // createUnits creates individual rows that can each receive a distinct expiry date
+    $sauces = \App\Models\BoatProvision::createUnits($boat->id, [
+        'name' => 'Sauce Panzani',
+        'barcode' => '3038359001111',
+        'category' => 'condiments',
+        'quantity' => 2,
+    ]);
+    assertSame(2, count($sauces), 'createUnits(quantity=2) should create 2 individual rows');
+    $sauces[0]->setExpiryDate('2027-05-01');
+    $sauces[1]->setExpiryDate('2027-09-15');
+    assertSame('2027-05-01', \App\Models\BoatProvision::findById($sauces[0]->id)->expiry_date, 'First unit expiry');
+    assertSame('2027-09-15', \App\Models\BoatProvision::findById($sauces[1]->id)->expiry_date, 'Second unit expiry');
+
     // OFF category mapping heuristic
     assertSame('drinks', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:plant-based-foods-and-beverages', 'en:beverages', 'en:waters']), 'Drinks mapping');
     assertSame('canned', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:plant-based-foods-and-beverages', 'fr:conserves-de-poissons']), 'Canned mapping');

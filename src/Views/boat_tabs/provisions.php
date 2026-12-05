@@ -151,7 +151,10 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
             <?php
                 $primary = $group['primary'];
                 $lots = $group['lots'];
-                $isMultiLot = count($lots) > 1;
+                $totalQty = (int)$group['total_quantity'];
+                $openedCount = (int)$group['opened_count'];
+                $earliestExpiry = $group['earliest_expiry'];
+                $worstAlert = $group['worst_expiry_alert'];
             ?>
             <article class="glass-card provision-card"
                      data-category="<?= htmlspecialchars($primary->category) ?>"
@@ -173,91 +176,66 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
                         </div>
                     </div>
 
-                    <?php if (!$isMultiLot): ?>
-                        <?php $lot = $lots[0]; ?>
-                        <div class="provision-stepper" data-provision-id="<?= (int)$lot->id ?>" aria-label="<?= __('provision_quantity') ?>">
-                            <button type="button" class="stepper-btn stepper-minus" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="-1" title="-1">&minus;</button>
-                            <span class="stepper-value"><?= (int)$lot->quantity ?></span>
-                            <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="1" title="+1">+</button>
-                        </div>
-                    <?php else: ?>
-                        <span class="provision-total-pill">&times;<?= (int)$group['total_quantity'] ?></span>
-                    <?php endif; ?>
+                    <div class="provision-stepper" aria-label="<?= __('provision_quantity') ?>">
+                        <button type="button" class="stepper-btn stepper-minus" data-action="adjust" data-provision-id="<?= (int)$primary->id ?>" data-delta="-1" title="-1">&minus;</button>
+                        <span class="stepper-value"><?= $totalQty ?></span>
+                        <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="<?= (int)$primary->id ?>" data-delta="1" title="+1">+</button>
+                    </div>
                 </div>
 
-                <?php if (!$isMultiLot): ?>
-                    <?php
-                        $lot = $lots[0];
-                        $expiryAlert = $lot->getExpiryAlert();
-                    ?>
-                    <div class="provision-card-bottom">
-                        <div class="equipment-badges">
-                            <?php if ($lot->isOpened()): ?>
-                                <span class="badge badge-prov-opened">📂 <?= __('provision_opened') ?></span>
-                            <?php endif; ?>
-                            <?php if ($expiryAlert === 'expired'): ?>
-                                <span class="badge badge-eq-danger">⚠️ <?= __('eq_alert_expired') ?> (<?= htmlspecialchars($lot->expiry_date) ?>)</span>
-                            <?php elseif ($expiryAlert === 'soon'): ?>
-                                <span class="badge badge-eq-warn">⏳ <?= __('eq_alert_expiring_soon') ?> (<?= htmlspecialchars($lot->expiry_date) ?>)</span>
-                            <?php elseif ($lot->expiry_date): ?>
-                                <span class="equipment-meta-item">📆 <?= htmlspecialchars($lot->expiry_date) ?></span>
-                            <?php endif; ?>
-                            <span class="equipment-meta-item">🗓️ <?= __('provision_added_on') ?> <?= htmlspecialchars($lot->getAddedDate()) ?></span>
-                            <?php if ($lot->barcode): ?>
-                                <span class="equipment-meta-item boat-spec-mono">║▌ <?= htmlspecialchars($lot->barcode) ?></span>
-                            <?php endif; ?>
-                        </div>
-                        <div class="provision-card-actions">
-                            <?php if ($lot->isOpened() && $lot->quantity === 1): ?>
-                                <button type="button" class="btn btn-outline btn-xs" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="-1">✓ <?= __('provision_finish_btn') ?></button>
-                            <?php else: ?>
-                                <button type="button" class="btn btn-outline btn-xs" data-action="toggle-open" data-provision-id="<?= (int)$lot->id ?>">
-                                    📂 <?= $lot->isOpened() ? __('provision_unopen_btn') : __('provision_open_btn') ?>
-                                </button>
-                            <?php endif; ?>
-                            <a href="?route=boat_provision_edit&id=<?= (int)$lot->id ?>" class="btn btn-outline btn-xs"><?= __('edit') ?></a>
-                        </div>
+                <div class="provision-card-bottom">
+                    <div class="equipment-badges">
+                        <?php if ($openedCount > 0): ?>
+                            <span class="badge badge-prov-opened">📂 <?= $totalQty > 1 ? ($openedCount . ' ' . __('provision_opened_lower')) : __('provision_opened') ?></span>
+                        <?php endif; ?>
+                        <?php if ($worstAlert === 'expired'): ?>
+                            <span class="badge badge-eq-danger">⚠️ <?= __('eq_alert_expired') ?> (<?= htmlspecialchars($earliestExpiry) ?>)</span>
+                        <?php elseif ($worstAlert === 'soon'): ?>
+                            <span class="badge badge-eq-warn">⏳ <?= __('eq_alert_expiring_soon') ?> (<?= htmlspecialchars($earliestExpiry) ?>)</span>
+                        <?php elseif ($earliestExpiry): ?>
+                            <span class="equipment-meta-item">📆 <?= htmlspecialchars($earliestExpiry) ?></span>
+                        <?php endif; ?>
+                        <?php if (count($lots) === 1): ?>
+                            <span class="equipment-meta-item">🗓️ <?= __('provision_added_on') ?> <?= htmlspecialchars($primary->getAddedDate()) ?></span>
+                        <?php endif; ?>
                     </div>
+                    <button type="button" class="btn btn-outline btn-xs" data-action="toggle-details" data-group-key="<?= htmlspecialchars($group['key']) ?>">
+                        ▾ <?= __('provision_details_btn') ?>
+                    </button>
+                </div>
 
-                    <?php if ($lot->notes): ?>
-                        <p class="equipment-notes text-sm text-muted"><?= nl2br(htmlspecialchars($lot->notes)) ?></p>
-                    <?php endif; ?>
-                <?php else: ?>
+                <div class="provision-details" data-details-for="<?= htmlspecialchars($group['key']) ?>" hidden>
                     <div class="provision-lots">
                         <?php foreach ($lots as $lot): ?>
-                            <?php $expiryAlert = $lot->getExpiryAlert(); ?>
                             <div class="provision-lot-row" data-provision-id="<?= (int)$lot->id ?>">
-                                <div class="provision-lot-info">
-                                    <?php if ($lot->isOpened()): ?>
-                                        <span class="badge badge-prov-opened">📂 <?= __('provision_opened') ?><?= $lot->quantity > 1 ? ' ×' . (int)$lot->quantity : '' ?></span>
-                                    <?php else: ?>
+                                <div class="provision-lot-meta">
+                                    <span class="text-muted text-sm">🗓️ <?= htmlspecialchars($lot->getAddedDate()) ?></span>
+                                    <?php if ($lot->quantity > 1): ?>
                                         <span class="provision-lot-qty">&times;<?= (int)$lot->quantity ?></span>
                                     <?php endif; ?>
-                                    <span class="text-muted text-sm">🗓️ <?= htmlspecialchars($lot->getAddedDate()) ?></span>
-                                    <?php if ($expiryAlert === 'expired'): ?>
-                                        <span class="badge badge-eq-danger">⚠️ <?= htmlspecialchars($lot->expiry_date) ?></span>
-                                    <?php elseif ($expiryAlert === 'soon'): ?>
-                                        <span class="badge badge-eq-warn">⏳ <?= htmlspecialchars($lot->expiry_date) ?></span>
-                                    <?php elseif ($lot->expiry_date): ?>
-                                        <span class="text-muted text-sm">📆 <?= htmlspecialchars($lot->expiry_date) ?></span>
-                                    <?php endif; ?>
                                 </div>
-                                <div class="provision-lot-actions">
-                                    <?php if ($lot->isOpened() && $lot->quantity === 1): ?>
-                                        <button type="button" class="btn btn-outline btn-xs" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="-1">✓ <?= __('provision_finish_btn') ?></button>
-                                    <?php else: ?>
-                                        <button type="button" class="btn btn-outline btn-xs" data-action="toggle-open" data-provision-id="<?= (int)$lot->id ?>">
-                                            📂 <?= $lot->isOpened() ? __('provision_unopen_btn') : __('provision_open_btn') ?>
-                                        </button>
-                                        <button type="button" class="lot-mini-btn" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="-1" title="-1">&minus;</button>
-                                        <button type="button" class="lot-mini-btn" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="1" title="+1">+</button>
-                                    <?php endif; ?>
-                                    <a href="?route=boat_provision_edit&id=<?= (int)$lot->id ?>" class="btn btn-outline btn-xs" title="<?= __('edit') ?>">✎</a>
+                                <div class="provision-lot-controls">
+                                    <label class="lot-expiry-field" title="<?= __('provision_expiry_date') ?>">
+                                        <span class="lot-expiry-label">DLC</span>
+                                        <input type="date" class="lot-expiry-input" data-action="set-expiry" data-provision-id="<?= (int)$lot->id ?>" value="<?= htmlspecialchars($lot->expiry_date ?? '') ?>">
+                                    </label>
+                                    <button type="button" class="btn btn-outline btn-xs <?= $lot->isOpened() ? 'btn-opened-active' : '' ?>" data-action="toggle-open" data-provision-id="<?= (int)$lot->id ?>">
+                                        📂 <?= $lot->isOpened() ? __('provision_opened') : __('provision_open_btn') ?>
+                                    </button>
+                                    <button type="button" class="lot-mini-btn lot-remove-btn" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="-1" title="<?= __('remove') ?>">&times;</button>
                                 </div>
                             </div>
                         <?php endforeach; ?>
                     </div>
-                <?php endif; ?>
+                    <div class="provision-details-footer">
+                        <?php if ($primary->barcode): ?>
+                            <span class="text-muted text-sm boat-spec-mono">║▌ <?= htmlspecialchars($primary->barcode) ?></span>
+                        <?php else: ?>
+                            <span></span>
+                        <?php endif; ?>
+                        <a href="?route=boat_provision_edit&id=<?= (int)$primary->id ?>" class="btn btn-outline btn-xs">✎ <?= __('edit') ?></a>
+                    </div>
+                </div>
             </article>
         <?php endforeach; ?>
     </div>
@@ -277,13 +255,15 @@ $provisionsJsConfig = [
     'categoryLabels' => $categoryLabels,
     'i18n' => [
         'edit' => __('edit'),
+        'remove' => __('remove'),
         'expired' => __('eq_alert_expired'),
         'soon' => __('eq_alert_expiring_soon'),
         'addedOn' => __('provision_added_on'),
         'opened' => __('provision_opened'),
+        'openedLower' => __('provision_opened_lower'),
         'openBtn' => __('provision_open_btn'),
-        'unopenBtn' => __('provision_unopen_btn'),
-        'finishBtn' => __('provision_finish_btn'),
+        'detailsBtn' => __('provision_details_btn'),
+        'expiryDate' => __('provision_expiry_date'),
         'removedFinished' => __('provision_removed_empty'),
         'restored' => __('provision_restored'),
         'scanAdded' => __('provision_scan_added'),

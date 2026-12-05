@@ -2204,6 +2204,65 @@ ul.app-checklist li::before {
   justify-content: center;
 }
 
+.provision-details[hidden] {
+  display: none;
+}
+
+.provision-details-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+
+.provision-lot-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.provision-lot-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.lot-expiry-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.lot-expiry-label {
+  font-weight: 600;
+}
+
+.lot-expiry-input {
+  padding: 0.2rem 0.4rem;
+  border-radius: 6px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #ffffff;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-family: inherit;
+}
+
+.btn-opened-active {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #92400e !important;
+}
+
+.lot-remove-btn {
+  color: var(--error);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
 .lot-mini-btn:hover {
   background: #f1f5f9;
 }
