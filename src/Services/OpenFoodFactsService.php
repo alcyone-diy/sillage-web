@@ -102,25 +102,44 @@ class OpenFoodFactsService {
     }
 
     public static function guessCategoryFromTags(array $tags): string {
-        $joined = strtolower(implode(' ', array_map('strval', $tags)));
-        if ($joined === '') {
+        if (empty($tags)) {
             return 'other';
         }
 
-        $rules = [
-            'hygiene' => ['hygiene', 'soap', 'shampoo', 'toothpaste', 'detergent', 'cleaning', 'toilet', 'dentifrice', 'savon', 'shampoing', 'lessive', 'vaisselle', 'nettoyant', 'sunscreen', 'solaire'],
-            'drinks' => ['beverage', 'water', 'juice', 'soda', 'beer', 'wine', 'boisson', 'eau', 'milk', 'lait'],
-            'canned' => ['canned', 'conserve', 'tinned', 'jarred', 'bocal'],
-            'breakfast' => ['breakfast', 'cereal', 'coffee', 'tea', 'jam', 'honey', 'café', 'thé', 'confiture', 'miel', 'petit-dejeuner'],
-            'snacks' => ['snack', 'biscuit', 'cookie', 'chocolate', 'chips', 'crackers', 'nuts', 'aperitif', 'chocolat'],
-            'condiments' => ['condiment', 'sauce', 'spice', 'oil', 'vinegar', 'salt', 'mustard', 'huile', 'épice', 'epice', 'vinaigre', 'moutarde'],
-            'dry' => ['pasta', 'rice', 'noodle', 'flour', 'lentil', 'couscous', 'pates', 'riz', 'farine', 'legume-sec', 'bread', 'pain'],
-            'fresh' => ['fresh', 'dairy', 'cheese', 'yogurt', 'meat', 'fish', 'fruit', 'vegetable', 'fromage', 'yaourt', 'viande', 'frais'],
+        // Open Food Facts includes broad umbrella tags like "en:plant-based-foods-and-beverages"
+        // on almost every plant-based food (pasta, sauces, bread...). Skip them.
+        $ignoredTags = [
+            'en:plant-based-foods-and-beverages',
+            'fr:aliments-et-boissons-a-base-de-vegetaux',
+            'en:beverages-and-beverages-preparations',
         ];
 
-        foreach ($rules as $cat => $keywords) {
-            foreach ($keywords as $kw) {
-                if (str_contains($joined, $kw)) {
+        $rules = [
+            'hygiene' => ['hygiene', 'soap', 'soaps', 'shampoo', 'shampoos', 'toothpaste', 'toothpastes', 'detergent', 'detergents', 'cleaning', 'toilet', 'dentifrice', 'dentifrices', 'savon', 'savons', 'shampoing', 'shampoings', 'lessive', 'vaisselle', 'nettoyant', 'sunscreen', 'solaire'],
+            'condiments' => ['condiment', 'condiments', 'sauce', 'sauces', 'pesto', 'ketchup', 'mayonnaise', 'spice', 'spices', 'vinegar', 'vinegars', 'mustard', 'mustards', 'olive', 'huile', 'huiles', 'epice', 'epices', 'vinaigre', 'moutarde'],
+            'canned' => ['canned', 'conserve', 'conserves', 'tinned', 'jarred', 'bocal', 'bocaux'],
+            'snacks' => ['snack', 'snacks', 'biscuit', 'biscuits', 'cookie', 'cookies', 'chocolate', 'chocolates', 'chips', 'crackers', 'nuts', 'aperitif', 'chocolat', 'chocolats', 'gateau', 'gateaux'],
+            'breakfast' => ['breakfast', 'cereal', 'cereals', 'coffee', 'coffees', 'tea', 'teas', 'jam', 'jams', 'honey', 'honeys', 'cafe', 'the', 'thes', 'confiture', 'confitures', 'miel'],
+            'dry' => ['pasta', 'pastas', 'rice', 'rices', 'noodle', 'noodles', 'flour', 'flours', 'lentil', 'lentils', 'couscous', 'semolina', 'pates', 'riz', 'farine', 'farines', 'bread', 'breads', 'pain', 'pains'],
+            'drinks' => ['beverage', 'beverages', 'water', 'waters', 'juice', 'juices', 'soda', 'sodas', 'beer', 'beers', 'wine', 'wines', 'boisson', 'boissons', 'eau', 'eaux', 'milk', 'milks', 'lait', 'laits'],
+            'fresh' => ['fresh', 'dairy', 'dairies', 'cheese', 'cheeses', 'yogurt', 'yogurts', 'meat', 'meats', 'fish', 'fishes', 'fruit', 'fruits', 'vegetable', 'vegetables', 'fromage', 'fromages', 'yaourt', 'yaourts', 'viande', 'viandes', 'frais'],
+        ];
+
+        // Evaluate from most specific tag to broadest parent tag
+        foreach (array_reverse($tags) as $rawTag) {
+            $tag = strtolower(trim((string)$rawTag));
+            if ($tag === '' || in_array($tag, $ignoredTags, true)) {
+                continue;
+            }
+            // Strip language prefix (e.g. "en:" / "fr:") and split into whole tokens
+            $slug = preg_replace('/^[a-z]{2}:/', '', $tag) ?? $tag;
+            $tokens = preg_split('/[\-_\/\s]+/', $slug, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            if (empty($tokens)) {
+                continue;
+            }
+
+            foreach ($rules as $cat => $keywords) {
+                if (!empty(array_intersect($tokens, $keywords))) {
                     return $cat;
                 }
             }
