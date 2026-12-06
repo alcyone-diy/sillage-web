@@ -305,22 +305,17 @@ class BoatProvisionController extends BoatResourceController {
                 ], 404);
             }
 
-            // Priority: opened first, then earliest expiry, then oldest added
-            $target = $matches[0];
-            $groupKey = $target->getGroupKey();
-            $result = $target->adjustQuantity(-1);
-            $state = $this->buildBoatState($boat->id);
-            $remainingTotal = $this->countGroupTotal($state['items'], $groupKey);
+            $totalQty = 0;
+            foreach ($matches as $m) {
+                $totalQty += max(1, (int)$m->quantity);
+            }
 
             $this->jsonResponse([
                 'ok' => true,
-                'status' => $remainingTotal <= 0 ? 'removed_deleted' : 'removed',
-                'deleted' => $result['deleted'],
-                'provision' => $result['provision'] ? $result['provision']->toArray() : null,
-                'product_total' => $remainingTotal,
-                'snapshot' => $result['snapshot'],
-                'items' => $state['items'],
-                'summary' => $state['summary'],
+                'status' => 'remove_candidates',
+                'barcode' => $barcode,
+                'product_total' => $totalQty,
+                'lots' => array_map(fn(BoatProvision $p) => $p->toArray(), $matches),
             ]);
         }
 

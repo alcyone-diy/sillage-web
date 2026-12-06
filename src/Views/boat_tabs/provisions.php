@@ -340,7 +340,7 @@ $wheelBaseYear = (int)date('Y');
                     </div>
 
                     <div class="provision-stepper" aria-label="<?= __('provision_quantity') ?>">
-                        <button type="button" class="stepper-btn stepper-minus" data-action="adjust" data-provision-id="<?= (int)$primary->id ?>" data-delta="-1" title="-1">&minus;</button>
+                        <button type="button" class="stepper-btn stepper-minus" data-action="prompt-remove" data-group-key="<?= htmlspecialchars($group['key']) ?>" title="-1">&minus;</button>
                         <span class="stepper-value"><?= $totalQty ?></span>
                         <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="<?= (int)$primary->id ?>" data-delta="1" title="+1">+</button>
                     </div>
@@ -404,6 +404,30 @@ $wheelBaseYear = (int)date('Y');
     </div>
 </section>
 
+<!-- Unified Remove / Open Lot Confirmation Dialog (used from cards, scanner, and bulk list) -->
+<div id="provisionRemoveModal" class="provision-remove-backdrop" role="dialog" aria-modal="true" aria-labelledby="removeModalTitle" hidden>
+    <div class="provision-remove-dialog">
+        <div class="provision-remove-header">
+            <div class="provision-remove-title-wrap">
+                <span id="removeModalIcon" class="equipment-cat-icon" aria-hidden="true">🥫</span>
+                <div style="min-width: 0;">
+                    <h3 id="removeModalTitle" class="provision-remove-title"></h3>
+                    <div id="removeModalSubtitle" class="text-muted text-sm"></div>
+                </div>
+            </div>
+            <button type="button" id="btnCloseRemoveModal" class="provision-remove-close" aria-label="<?= htmlspecialchars(__('close')) ?>">&times;</button>
+        </div>
+
+        <p id="removeModalHint" class="text-muted text-sm provision-remove-hint"></p>
+
+        <div id="removeModalContent" class="provision-remove-content"></div>
+
+        <div id="removeModalFooter" class="provision-remove-footer">
+            <button type="button" id="btnCancelRemoveModal" class="btn btn-outline scanner-action-btn"><?= __('cancel') ?></button>
+        </div>
+    </div>
+</div>
+
 <!-- Toast notification (for +/- updates and Undo on delete) -->
 <div id="provisionToast" class="provision-toast" role="status" aria-live="polite" hidden>
     <span id="provisionToastText"></span>
@@ -462,6 +486,15 @@ $provisionsJsConfig = [
         'noBarcodeSubtitle' => __('provision_no_barcode_subtitle'),
         'noBarcodeEmptyStock' => __('provision_no_barcode_empty_stock'),
         'onBoard' => __('provision_no_barcode_on_board'),
+        'cancel' => __('cancel'),
+        'removeSingleHint' => __('provision_remove_dialog_single_hint'),
+        'removeMultiHint' => __('provision_remove_dialog_multi_hint'),
+        'removeConfirmBtn' => __('provision_remove_confirm_btn'),
+        'removeFinishBtn' => __('provision_remove_finish_btn'),
+        'removeOneBtn' => __('provision_remove_one_btn'),
+        'sealedBadge' => __('provision_remove_sealed_badge'),
+        'inStock' => __('provision_remove_in_stock'),
+        'markedOpened' => __('provision_marked_opened'),
     ],
 ];
 ?>

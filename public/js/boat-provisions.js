@@ -25,6 +25,16 @@
     const toastUndoBtn = document.getElementById('provisionToastUndo');
     const toastCloseBtn = document.getElementById('provisionToastClose');
 
+    const removeModal = document.getElementById('provisionRemoveModal');
+    const removeModalIcon = document.getElementById('removeModalIcon');
+    const removeModalTitle = document.getElementById('removeModalTitle');
+    const removeModalSubtitle = document.getElementById('removeModalSubtitle');
+    const removeModalHint = document.getElementById('removeModalHint');
+    const removeModalContent = document.getElementById('removeModalContent');
+    const removeModalFooter = document.getElementById('removeModalFooter');
+    const btnCloseRemoveModal = document.getElementById('btnCloseRemoveModal');
+    const btnCancelRemoveModal = document.getElementById('btnCancelRemoveModal');
+
     const scannerPanel = document.getElementById('scannerPanel');
     const scannerFsBody = document.getElementById('scannerFsBody');
     const topControls = document.getElementById('scannerTopControls');
@@ -119,6 +129,8 @@
 
     let toastTimer = null;
     let lastDeletedSnapshot = null;
+    let removeModalFromScanner = false;
+    let removeModalBusy = false;
 
     function escapeHtml(str) {
         return String(str ?? '')
@@ -434,7 +446,7 @@
                         </div>
                     </div>
                     <div class="provision-stepper">
-                        <button type="button" class="stepper-btn stepper-minus" data-action="adjust" data-provision-id="${p.id}" data-delta="-1" title="-1">&minus;</button>
+                        <button type="button" class="stepper-btn stepper-minus" data-action="prompt-remove" data-group-key="${escapeHtml(group.key)}" title="-1">&minus;</button>
                         <span class="stepper-value">${totalQty}</span>
                         <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="${p.id}" data-delta="1" title="+1">+</button>
                     </div>
@@ -527,6 +539,15 @@
                 return;
             }
 
+            if (action === 'prompt-remove') {
+                const key = btn.getAttribute('data-group-key');
+                const group = groupItems(currentItems).find(g => g.key === key);
+                if (group && group.lots.length > 0) {
+                    openRemoveDialog(group.lots, { fromScanner: false });
+                }
+                return;
+            }
+
             const id = parseInt(btn.getAttribute('data-provision-id'), 10);
             if (!id) return;
 
@@ -540,9 +561,9 @@
                         return;
                     }
                     syncBoatState(data);
-                    if (data.deleted) {
-                        const label = data.snapshot?.name || '';
-                        showToast((i18n.removedFinished || '').replace('{name}', label), data.snapshot);
+                    if (delta < 0 && data.snapshot) {
+                        const msg = formatRemovedLotMessage(data.snapshot, data.product_total ?? 0);
+                        showToast(msg, data.snapshot);
                     }
                 } else if (action === 'toggle-open') {
                     const data = await postJson('api/boat/provisions/toggle_open', { provision_id: id });
@@ -893,6 +914,8 @@
             }
             lastScannedCode = '';
             pendingScanActive = false;
+            removeModalFromScanner = false;
+            if (removeModal) removeModal.hidden = true;
 
             scannerPanel.hidden = true;
             document.body.classList.remove('scanner-open');
@@ -938,7 +961,12 @@
     });
     document.getElementById('btnCloseScanner')?.addEventListener('click', () => closeScanner());
     document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && scannerPanel && !scannerPanel.hidden) {
+        if (e.key !== 'Escape') return;
+        if (removeModal && !removeModal.hidden) {
+            closeRemoveDialog();
+            return;
+        }
+        if (scannerPanel && !scannerPanel.hidden) {
             if (currentView !== 'camera' && cameraRunning) {
                 pendingScanActive = false;
                 hideScannerFeedback();
@@ -1448,32 +1476,11 @@
                 accepted = true;
                 playBeep(Boolean(data.product?.found));
                 openPostScanPanel(data, code);
-            } else if (data.status === 'removed') {
+            } else if (data.status === 'remove_candidates' && Array.isArray(data.lots) && data.lots.length > 0) {
                 accepted = true;
                 playBeep(true);
-                syncBoatState(data);
-                const qtyDisplay = data.product_total ?? (data.provision ? data.provision.quantity : 0);
-                const nameDisplay = data.provision?.name || data.snapshot?.name || code;
-                showScannerFeedback(
-                    (i18n.scanRemoved || '')
-                        .replace('{name}', nameDisplay)
-                        .replace('{qty}', String(qtyDisplay)),
-                    'info'
-                );
-                if (data.provision) {
-                    showRepeatAction(data.provision, 'remove');
-                } else {
-                    showRepeatAction(null, null);
-                }
-            } else if (data.status === 'removed_deleted') {
-                accepted = true;
-                playBeep(true);
-                const snap = data.snapshot;
-                syncBoatState(data);
-                const msg = (i18n.removedFinished || '').replace('{name}', snap?.name || code);
-                showScannerFeedback(msg, 'info');
-                showRepeatAction(null, null);
-                showToast(msg, snap);
+                pauseCamera();
+                openRemoveDialog(data.lots, { fromScanner: true });
             } else if (data.status === 'not_in_stock') {
                 accepted = true;
                 playBeep(false);
@@ -1730,7 +1737,7 @@
                             <div class="text-muted text-sm">${escapeHtml(subParts.join(' • '))}</div>
                         </div>
                     </div>
-                    <button type="button" class="scanner-remove-btn" data-remove-id="${p.id}">&minus;1</button>
+                    <button type="button" class="scanner-remove-btn" data-remove-group="${escapeHtml(g.key)}">&minus;1</button>
                 </div>
             `;
         }).join('');
@@ -1738,41 +1745,215 @@
 
     noBarcodeRemoveFilter?.addEventListener('input', renderNoBarcodeRemoveList);
 
-    noBarcodeRemoveList?.addEventListener('click', async function (e) {
-        const btn = e.target.closest('button[data-remove-id]');
+    noBarcodeRemoveList?.addEventListener('click', function (e) {
+        const btn = e.target.closest('button[data-remove-group]');
         if (!btn) return;
-        const id = parseInt(btn.getAttribute('data-remove-id'), 10);
+        const key = btn.getAttribute('data-remove-group');
+        const group = groupItems(currentItems).find(g => g.key === key);
+        if (group && group.lots.length > 0) {
+            openRemoveDialog(group.lots, { fromScanner: false });
+        }
+    });
+
+    // =========================================================================
+    // Unified Remove / Open Lot Dialog
+    // =========================================================================
+    function formatDisplayYmd(ymd) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || '').trim());
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : String(ymd || '');
+    }
+
+    function formatRemovedLotMessage(snapshot, remainingTotal) {
+        const name = snapshot?.name || '';
+        const details = [];
+        if (snapshot?.is_opened) details.push(i18n.openedLower || i18n.opened || 'opened');
+        if (snapshot?.expiry_date) details.push(`DLC ${formatDisplayYmd(snapshot.expiry_date)}`);
+        const label = details.length > 0 ? `${name} (${details.join(' · ')})` : name;
+
+        if (remainingTotal <= 0) {
+            return (i18n.removedFinished || '{name}').replace('{name}', label);
+        }
+        return (i18n.scanRemoved || '−1 {name} ({qty})')
+            .replace('{name}', label)
+            .replace('{qty}', String(remainingTotal));
+    }
+
+    function buildRemoveLotBadgesHtml(lot) {
+        let html = '';
+        if (lot.is_opened) {
+            html += `<span class="badge badge-prov-opened">📂 ${escapeHtml(i18n.opened || 'Opened')}</span>`;
+        } else {
+            html += `<span class="badge badge-prov-sealed">📦 ${escapeHtml(i18n.sealedBadge || 'Sealed')}</span>`;
+        }
+        if (lot.expiry_alert === 'expired' && lot.expiry_date) {
+            html += `<span class="badge badge-eq-danger">⚠️ ${escapeHtml(i18n.expired)} (${escapeHtml(formatDisplayYmd(lot.expiry_date))})</span>`;
+        } else if (lot.expiry_alert === 'soon' && lot.expiry_date) {
+            html += `<span class="badge badge-eq-warn">⏳ ${escapeHtml(i18n.soon)} (${escapeHtml(formatDisplayYmd(lot.expiry_date))})</span>`;
+        } else if (lot.expiry_date) {
+            html += `<span class="equipment-meta-item">📆 ${escapeHtml(formatDisplayYmd(lot.expiry_date))}</span>`;
+        } else {
+            html += `<span class="equipment-meta-item text-muted">${escapeHtml(i18n.dlcNone || 'No expiry')}</span>`;
+        }
+        return html;
+    }
+
+    function openRemoveDialog(lots, options = {}) {
+        if (!removeModal || !removeModalContent || !Array.isArray(lots) || lots.length === 0) return;
+
+        removeModalFromScanner = Boolean(options.fromScanner);
+        const primary = lots[0];
+        const totalQty = lots.reduce((sum, l) => sum + Math.max(1, Number(l.quantity || 1)), 0);
+        const isSingle = lots.length === 1 && totalQty === 1;
+
+        if (removeModalIcon) {
+            removeModalIcon.textContent = primary.category_icon || categoryIcons[primary.category] || '📦';
+        }
+        if (removeModalTitle) {
+            removeModalTitle.textContent = primary.name || '';
+        }
+        if (removeModalSubtitle) {
+            const subParts = [categoryLabels[primary.category] || primary.category];
+            if (primary.brand) subParts.push(primary.brand);
+            if (primary.unit) subParts.push(primary.unit);
+            subParts.push(`${totalQty} ${i18n.inStock || 'in stock'}`);
+            removeModalSubtitle.textContent = subParts.filter(Boolean).join(' • ');
+        }
+        if (removeModalHint) {
+            removeModalHint.textContent = isSingle
+                ? (i18n.removeSingleHint || '')
+                : (i18n.removeMultiHint || '');
+        }
+
+        if (isSingle) {
+            const lot = lots[0];
+            const addedHtml = lot.added_date
+                ? `<div class="text-muted text-sm">🗓️ ${escapeHtml(i18n.addedOn || '')} ${escapeHtml(formatDisplayYmd(lot.added_date))}</div>`
+                : '';
+            const actionsHtml = lot.is_opened
+                ? `
+                    <button type="button" class="btn btn-outline scanner-action-btn" data-modal-action="cancel">${escapeHtml(i18n.cancel || 'Cancel')}</button>
+                    <button type="button" class="btn btn-danger-soft scanner-action-btn" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(i18n.removeFinishBtn || 'Remove')}</button>
+                  `
+                : `
+                    <button type="button" class="btn btn-outline scanner-action-btn" data-modal-action="open" data-provision-id="${lot.id}">📂 ${escapeHtml(i18n.openBtn || 'Open')}</button>
+                    <button type="button" class="btn btn-danger-soft scanner-action-btn" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(i18n.removeConfirmBtn || 'Remove')}</button>
+                  `;
+
+            removeModalContent.innerHTML = `
+                <div class="remove-lot-card is-single ${lot.is_opened ? 'is-recommended' : ''}">
+                    <div class="remove-lot-info">
+                        <div class="remove-lot-badges">${buildRemoveLotBadgesHtml(lot)}</div>
+                        ${addedHtml}
+                    </div>
+                    <div class="remove-lot-actions">${actionsHtml}</div>
+                </div>
+            `;
+            if (removeModalFooter) removeModalFooter.hidden = Boolean(lot.is_opened);
+        } else {
+            removeModalContent.innerHTML = lots.map((lot, idx) => {
+                const isRec = idx === 0 && (lot.is_opened || lot.expiry_alert === 'expired' || lot.expiry_alert === 'soon');
+                const qtyText = lot.quantity > 1 ? ` &bull; <strong>&times;${lot.quantity}</strong>` : '';
+                const addedText = lot.added_date
+                    ? `<div class="text-muted text-sm">🗓️ ${escapeHtml(formatDisplayYmd(lot.added_date))}${qtyText}</div>`
+                    : (lot.quantity > 1 ? `<div class="text-muted text-sm"><strong>&times;${lot.quantity}</strong></div>` : '');
+                const actionsHtml = lot.is_opened
+                    ? `<button type="button" class="btn btn-danger-soft btn-xs" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(i18n.removeFinishBtn || 'Finish')}</button>`
+                    : `
+                        <button type="button" class="btn btn-outline btn-xs" data-modal-action="open" data-provision-id="${lot.id}">📂 ${escapeHtml(i18n.openBtn || 'Open')}</button>
+                        <button type="button" class="btn btn-danger-soft btn-xs" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(i18n.removeOneBtn || 'Remove')}</button>
+                      `;
+                return `
+                    <div class="remove-lot-card ${isRec ? 'is-recommended' : ''}">
+                        <div class="remove-lot-info">
+                            <div class="remove-lot-badges">${buildRemoveLotBadgesHtml(lot)}</div>
+                            ${addedText}
+                        </div>
+                        <div class="remove-lot-actions">${actionsHtml}</div>
+                    </div>
+                `;
+            }).join('');
+            if (removeModalFooter) removeModalFooter.hidden = false;
+        }
+
+        removeModal.hidden = false;
+    }
+
+    function closeRemoveDialog() {
+        if (!removeModal || removeModal.hidden) return;
+        const wasFromScanner = removeModalFromScanner;
+        removeModalFromScanner = false;
+        removeModal.hidden = true;
+        if (wasFromScanner && scannerPanel && !scannerPanel.hidden && currentView === 'camera') {
+            resumeCamera();
+        }
+    }
+
+    btnCloseRemoveModal?.addEventListener('click', closeRemoveDialog);
+    btnCancelRemoveModal?.addEventListener('click', closeRemoveDialog);
+    removeModal?.addEventListener('click', function (e) {
+        if (e.target === removeModal) {
+            closeRemoveDialog();
+        }
+    });
+
+    removeModalContent?.addEventListener('click', async function (e) {
+        const btn = e.target.closest('button[data-modal-action]');
+        if (!btn || removeModalBusy) return;
+
+        const action = btn.getAttribute('data-modal-action');
+        if (action === 'cancel') {
+            closeRemoveDialog();
+            return;
+        }
+
+        const id = parseInt(btn.getAttribute('data-provision-id'), 10);
         if (!id) return;
 
-        btn.disabled = true;
+        removeModalBusy = true;
+        removeModalContent.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        const wasFromScanner = removeModalFromScanner;
+
         try {
-            const data = await postJson('api/boat/provisions/adjust', {
-                provision_id: id,
-                delta: -1,
-            });
-            if (!data.ok) {
-                showScannerFeedback(data.error || i18n.networkError || 'Error', 'error');
-                return;
-            }
-            playBeep(true);
-            syncBoatState(data);
-            if (data.deleted) {
-                const msg = (i18n.removedFinished || '').replace('{name}', data.snapshot?.name || '');
-                showScannerFeedback(msg, 'info');
+            if (action === 'remove') {
+                const data = await postJson('api/boat/provisions/adjust', {
+                    provision_id: id,
+                    delta: -1,
+                });
+                if (!data.ok) {
+                    showToast(data.error || i18n.networkError || 'Error');
+                    return;
+                }
+                playBeep(true);
+                syncBoatState(data);
+                closeRemoveDialog();
+                const msg = formatRemovedLotMessage(data.snapshot, data.product_total ?? 0);
+                if (wasFromScanner || (scannerPanel && !scannerPanel.hidden)) {
+                    showScannerFeedback(msg, 'info');
+                }
                 showToast(msg, data.snapshot);
-            } else if (data.provision) {
-                const qtyDisplay = data.product_total ?? data.provision.quantity;
-                showScannerFeedback(
-                    (i18n.scanRemoved || '')
-                        .replace('{name}', data.provision.name)
-                        .replace('{qty}', String(qtyDisplay)),
-                    'info'
-                );
+            } else if (action === 'open') {
+                const data = await postJson('api/boat/provisions/toggle_open', {
+                    provision_id: id,
+                });
+                if (!data.ok) {
+                    showToast(data.error || i18n.networkError || 'Error');
+                    return;
+                }
+                playBeep(true);
+                syncBoatState(data);
+                closeRemoveDialog();
+                const msg = (i18n.markedOpened || '{name}').replace('{name}', data.provision?.name || '');
+                if (wasFromScanner || (scannerPanel && !scannerPanel.hidden)) {
+                    showScannerFeedback(msg, 'info');
+                } else {
+                    showToast(msg);
+                }
             }
         } catch (_) {
-            showScannerFeedback(i18n.networkError || 'Error', 'error');
+            showToast(i18n.networkError || 'Error');
         } finally {
-            btn.disabled = false;
+            removeModalBusy = false;
+            removeModalContent.querySelectorAll('button').forEach(b => { b.disabled = false; });
         }
     });
 

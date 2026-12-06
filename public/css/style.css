@@ -2408,6 +2408,197 @@ ul.app-checklist li::before {
   flex-shrink: 0;
 }
 
+/* Unified Remove / Open Lot Modal */
+.provision-remove-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1150;
+  background: rgba(15, 23, 42, 0.56);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.85rem;
+}
+
+.provision-remove-dialog {
+  width: 100%;
+  max-width: 460px;
+  max-height: 84dvh;
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
+  padding: 1rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.provision-remove-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  flex-shrink: 0;
+}
+
+.provision-remove-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.provision-remove-title {
+  margin: 0;
+  font-size: 1.06rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.provision-remove-close {
+  background: var(--bg-secondary);
+  border: none;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.provision-remove-close:hover {
+  background: rgba(15, 23, 42, 0.1);
+  color: var(--text-primary);
+}
+
+.provision-remove-hint {
+  margin: 0.65rem 0 0.55rem;
+  flex-shrink: 0;
+}
+
+.provision-remove-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.remove-lot-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 12px;
+  background: var(--bg-primary);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+}
+
+.remove-lot-card.is-recommended {
+  background: rgba(245, 158, 11, 0.07);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.remove-lot-card.is-single {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  padding: 0.85rem;
+}
+
+.remove-lot-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.remove-lot-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.badge-prov-sealed {
+  background: rgba(15, 23, 42, 0.07);
+  color: var(--text-primary);
+  border: 1px solid rgba(15, 23, 42, 0.12);
+}
+
+.remove-lot-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.remove-lot-card.is-single .remove-lot-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  width: 100%;
+  gap: 0.55rem;
+}
+
+.btn-danger-soft {
+  background: #dc2626;
+  color: #ffffff;
+  border: 1px solid #dc2626;
+  font-weight: 700;
+}
+
+.btn-danger-soft:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+.provision-remove-footer {
+  margin-top: 0.75rem;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .provision-remove-backdrop {
+    align-items: flex-end;
+    padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .provision-remove-dialog {
+    border-radius: 18px;
+    padding: 0.9rem;
+  }
+
+  .remove-lot-card:not(.is-single) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+  }
+
+  .remove-lot-card:not(.is-single) .remove-lot-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .remove-lot-card:not(.is-single) .remove-lot-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 body.scanner-open {
   overflow: hidden;
 }

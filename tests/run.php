@@ -486,6 +486,7 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
         assertTrue(str_contains($provTabHtml, 'scanner-fullscreen'), "boat_view provisions tab missing fullscreen scanner class ($lang)");
         assertTrue(str_contains($provTabHtml, 'scannerDlcPanel'), "boat_view provisions tab missing post-scan DLC panel ($lang)");
         assertTrue(str_contains($provTabHtml, 'dlcWheelPicker'), "boat_view provisions tab missing 3-wheel date picker ($lang)");
+        assertTrue(str_contains($provTabHtml, 'provisionRemoveModal'), "boat_view provisions tab missing remove lot dialog ($lang)");
         assertTrue(str_contains($provTabHtml, 'scannerNoBarcodePanel'), "boat_view provisions tab missing non-barcode panel ($lang)");
         assertTrue(preg_match('/<script id="provisionsConfig" type="application\/json">(.*?)<\/script>/s', $provTabHtml, $cfgMatch) === 1, "provisionsConfig script missing ($lang)");
         $decodedCfg = json_decode($cfgMatch[1], true);
