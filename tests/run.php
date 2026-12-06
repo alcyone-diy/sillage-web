@@ -125,6 +125,20 @@ test('Database init & migrations are idempotent', function () use ($pdo): void {
     assertTrue(in_array('003_add_user_is_admin.sql', $migs, true), '003_add_user_is_admin.sql missing');
     assertTrue(in_array('004_add_boat_equipment.sql', $migs, true), '004_add_boat_equipment.sql missing');
     assertTrue(in_array('005_drop_boat_equipment_location.sql', $migs, true), '005_drop_boat_equipment_location.sql missing');
+
+    // Verify SQLite WAL, busy_timeout, and user_version fast-path
+    assertSame('wal', strtolower((string)$pdo->query('PRAGMA journal_mode')->fetchColumn()), 'SQLite should use WAL journal mode');
+    assertSame(5000, (int)$pdo->query('PRAGMA busy_timeout')->fetchColumn(), 'SQLite busy_timeout should be 5000ms');
+    assertSame(\App\Utils\Database::SCHEMA_VERSION, (int)$pdo->query('PRAGMA user_version')->fetchColumn(), 'PRAGMA user_version should match SCHEMA_VERSION');
+
+    // Ensure SCHEMA_VERSION is always >= highest numbered migration in db/migrations/
+    $maxMigNum = 0;
+    foreach (glob(MIGRATIONS_PATH . '/*.sql') ?: [] as $file) {
+        if (preg_match('/^(\d+)_/', basename($file), $m)) {
+            $maxMigNum = max($maxMigNum, (int)$m[1]);
+        }
+    }
+    assertSame($maxMigNum, \App\Utils\Database::SCHEMA_VERSION, 'Database::SCHEMA_VERSION must match latest migration number (' . $maxMigNum . ')');
 });
 
 test('User is_admin flag controls Auth::isAdmin()', function () use ($pdo, $ericId, $eliseId): void {

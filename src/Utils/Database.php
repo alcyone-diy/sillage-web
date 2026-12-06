@@ -5,6 +5,12 @@ use PDO;
 use PDOException;
 
 class Database {
+    /**
+     * Must match the highest numbered migration in db/migrations/
+     * (enforced by tests/run.php).
+     */
+    public const SCHEMA_VERSION = 10;
+
     private static ?PDO $instance = null;
 
     /**
@@ -16,9 +22,12 @@ class Database {
                 self::$instance = new PDO('sqlite:' . DB_PATH);
                 self::$instance->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
                 self::$instance->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
-                
-                // Enable foreign key constraints in SQLite
+
+                // Configure SQLite concurrency & integrity pragmas
+                self::$instance->exec('PRAGMA busy_timeout = 5000;');
                 self::$instance->exec('PRAGMA foreign_keys = ON;');
+                self::$instance->exec('PRAGMA journal_mode = WAL;');
+                self::$instance->exec('PRAGMA synchronous = NORMAL;');
             } catch (PDOException $e) {
                 die("Database connection error: " . $e->getMessage());
             }
@@ -39,11 +48,17 @@ class Database {
     }
 
     /**
-     * Initializes the database if it's empty and runs pending migrations
+     * Initializes the database if it's empty and runs pending migrations.
+     * Uses SQLite PRAGMA user_version as a zero-write fast path once up to date.
      */
     public static function initIfNeeded(): void {
         $pdo = self::getConnection();
-        
+
+        $currentVersion = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($currentVersion === self::SCHEMA_VERSION) {
+            return;
+        }
+
         if (!self::isDatabaseInitialized() && file_exists(SCHEMA_PATH)) {
             $schema = file_get_contents(SCHEMA_PATH);
             $pdo->exec($schema);
@@ -52,6 +67,8 @@ class Database {
             self::ensureLegacyColumns();
             self::runMigrations();
         }
+
+        $pdo->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION);
     }
 
     /**
