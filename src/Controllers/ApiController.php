@@ -46,10 +46,11 @@ class ApiController {
         $userId = ApiAuth::authenticate();
         
         // Support JSON payload or standard POST
-        $input = json_decode(file_get_contents('php://input'), true) ?? $_POST;
-        
-        $title = trim($input['title'] ?? '');
-        $boatName = trim($input['boat_name'] ?? '');
+        $decoded = json_decode((string)file_get_contents('php://input'), true);
+        $input = is_array($decoded) ? $decoded : $_POST;
+
+        $title = is_string($input['title'] ?? null) ? trim($input['title']) : '';
+        $boatName = is_string($input['boat_name'] ?? null) ? trim($input['boat_name']) : '';
         $boatId = null;
         if (isset($input['boat_id']) && is_numeric($input['boat_id'])) {
             $boat = Boat::findById((int)$input['boat_id']);
@@ -58,8 +59,8 @@ class ApiController {
                 $boatName = $boat->name;
             }
         }
-        $comment = trim($input['comment'] ?? '');
-        $visibility = trim($input['visibility'] ?? 'private');
+        $comment = is_string($input['comment'] ?? null) ? trim($input['comment']) : '';
+        $visibility = Trip::sanitizeVisibility($input['visibility'] ?? null, 'private');
         
         if (empty($title)) {
             $this->jsonResponse(['success' => false, 'error' => 'Title is required'], 400);

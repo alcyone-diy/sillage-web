@@ -5,6 +5,8 @@ use App\Utils\Database;
 use PDO;
 
 class Trip {
+    public const VALID_VISIBILITIES = ['private', 'unlisted', 'public'];
+
     public int $id;
     public ?int $user_id = null;
     public ?int $boat_id = null;
@@ -156,8 +158,19 @@ class Trip {
         return $trip ?: null;
     }
 
+    public static function sanitizeVisibility(mixed $value, string $fallback = 'private'): string {
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if (in_array($trimmed, self::VALID_VISIBILITIES, true)) {
+                return $trimmed;
+            }
+        }
+        return in_array($fallback, self::VALID_VISIBILITIES, true) ? $fallback : 'private';
+    }
+
     public static function create(int $user_id, string $title, ?string $start_date, ?string $end_date, ?string $boat_name, ?string $comment, string $visibility = 'private', bool $is_skipper = true, ?int $boat_id = null): ?Trip {
         $pdo = Database::getConnection();
+        $visibility = self::sanitizeVisibility($visibility, 'private');
         $token = ($visibility === 'unlisted') ? bin2hex(random_bytes(16)) : null;
         
         $stmt = $pdo->prepare('INSERT INTO trips (user_id, boat_id, title, start_date, end_date, boat_name, comment, visibility, unlisted_token, is_skipper) VALUES (:user_id, :boat_id, :title, :start_date, :end_date, :boat_name, :comment, :visibility, :unlisted_token, :is_skipper)');

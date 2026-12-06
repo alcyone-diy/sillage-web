@@ -101,10 +101,11 @@ class TripController {
     public function handleCreate() {
         $userId = Auth::requireUser();
         
-        $title = $_POST['title'] ?? 'New Trip';
+        $rawTitle = is_string($_POST['title'] ?? null) ? trim($_POST['title']) : '';
+        $title = ($rawTitle !== '') ? $rawTitle : 'New Trip';
         [$boatId, $boatName] = $this->resolveBoatSelection($userId, $_POST['boat_id'] ?? null, $_POST['boat_name'] ?? null);
-        $comment = $_POST['comment'] ?? null;
-        $visibility = $_POST['visibility'] ?? 'private';
+        $comment = is_string($_POST['comment'] ?? null) ? $_POST['comment'] : null;
+        $visibility = Trip::sanitizeVisibility($_POST['visibility'] ?? null, 'private');
         $isSkipper = isset($_POST['is_skipper']);
         
         $trip = Trip::create($userId, $title, null, null, $boatName, $comment, $visibility, $isSkipper, $boatId);
@@ -181,7 +182,10 @@ class TripController {
             die("Access denied.");
         }
         
-        $trip->title = $_POST['title'] ?? $trip->title;
+        $rawTitle = is_string($_POST['title'] ?? null) ? trim($_POST['title']) : '';
+        if ($rawTitle !== '') {
+            $trip->title = $rawTitle;
+        }
         [$boatId, $boatName] = $this->resolveBoatSelection($userId, $_POST['boat_id'] ?? null, $_POST['boat_name'] ?? null);
         // Preserve existing boat_id if the acting member isn't a member of that boat and kept the same boat name
         if ($boatId === null && $trip->boat_id !== null && $boatName === $trip->boat_name) {
@@ -192,8 +196,8 @@ class TripController {
         }
         $trip->boat_id = $boatId;
         $trip->boat_name = $boatName;
-        $trip->comment = $_POST['comment'] ?? null;
-        $trip->visibility = $_POST['visibility'] ?? $trip->visibility;
+        $trip->comment = is_string($_POST['comment'] ?? null) ? $_POST['comment'] : $trip->comment;
+        $trip->visibility = Trip::sanitizeVisibility($_POST['visibility'] ?? null, $trip->visibility);
         $viewerIsSkipper = isset($_POST['is_skipper']);
         if ($trip->user_id !== null && (int)$trip->user_id === $userId) {
             $trip->is_skipper = $viewerIsSkipper;
@@ -239,25 +243,26 @@ class TripController {
 
     public function handleDeleteTrack() {
         $userId = Auth::requireUser(true);
-        
-        $data = json_decode(file_get_contents('php://input'), true);
-        $stepId = (int)($data['step_id'] ?? 0);
-        
+        header('Content-Type: application/json');
+
+        $decoded = json_decode((string)file_get_contents('php://input'), true);
+        $data = is_array($decoded) ? $decoded : [];
+        $stepId = is_numeric($data['step_id'] ?? null) ? (int)$data['step_id'] : 0;
+
         $step = TripStep::findById($stepId);
         if (!$step) {
             http_response_code(404);
             die(json_encode(['error' => 'Step not found']));
         }
-        
+
         $trip = Trip::findById($step->trip_id);
         if (!$trip || !$trip->hasAccess($userId)) {
             http_response_code(403);
             die(json_encode(['error' => 'Access denied']));
         }
-        
+
         GpxTrackService::deleteStep($trip, $stepId);
 
-        header('Content-Type: application/json');
         echo json_encode(['success' => true]);
         exit;
     }
@@ -301,16 +306,18 @@ class TripController {
 
     public function handleRegenerateToken() {
         $userId = Auth::requireUser(true);
-        
-        $data = json_decode(file_get_contents('php://input'), true);
-        $tripId = (int)($data['trip_id'] ?? 0);
-        
+        header('Content-Type: application/json');
+
+        $decoded = json_decode((string)file_get_contents('php://input'), true);
+        $data = is_array($decoded) ? $decoded : [];
+        $tripId = is_numeric($data['trip_id'] ?? null) ? (int)$data['trip_id'] : 0;
+
         $trip = Trip::findById($tripId);
         if (!$trip || !$trip->hasAccess($userId)) {
             http_response_code(403);
             die(json_encode(['error' => 'Access denied']));
         }
-        
+
         if ($trip->visibility === 'unlisted') {
             $trip->unlisted_token = bin2hex(random_bytes(16));
             $trip->update();
