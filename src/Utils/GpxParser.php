@@ -88,18 +88,20 @@ class GpxParser {
             }
 
             $lastRefPoint = $segment[0];
+            $mapPoints[] = [$segment[0]['lat'], $segment[0]['lon']];
+            $lastMapTime = $segment[0]['time'];
 
             for ($i = 1; $i < count($segment); $i++) {
                 $p = $segment[$i];
+                $isLastPoint = ($i === count($segment) - 1);
 
-                // Map downsampling: keep drawing the track at the configured interval
-                if ($p['time'] - $lastMapTime >= MAP_POINT_INTERVAL) {
+                // Map downsampling: keep drawing the track at the configured interval (always keep final point)
+                if ($p['time'] - $lastMapTime >= MAP_POINT_INTERVAL || $isLastPoint) {
                     $mapPoints[] = [$p['lat'], $p['lon']];
                     $lastMapTime = $p['time'];
                 }
 
                 $timeDiff = $p['time'] - $lastRefPoint['time'];
-                $isLastPoint = ($i === count($segment) - 1);
 
                 // Calculate stats strictly in configured slices (or the final slice of the segment)
                 if ($timeDiff >= STATS_CALC_INTERVAL || $isLastPoint) {
