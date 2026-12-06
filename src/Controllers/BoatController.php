@@ -75,9 +75,13 @@ class BoatController {
         if ($activeTab === 'overview') {
             $boatOwner = $boat->getOwner();
             $coowners = $boat->getCoowners();
-        } elseif ($activeTab === 'trips') {
-            $trips = Trip::findByBoatId($boat->id, $userId);
-            $unlinkedMatchingTripsCount = Trip::countUnlinkedByBoatName($userId, $boat->name);
+            $hasCoowners = !empty($coowners);
+        } else {
+            $hasCoowners = $boat->hasCoowners();
+            if ($activeTab === 'trips') {
+                $trips = Trip::findByBoatId($boat->id, $userId);
+                $unlinkedMatchingTripsCount = Trip::countUnlinkedByBoatName($userId, $boat->name);
+            }
         }
 
         [$success, $error] = $this->popFlashMessages();
@@ -130,6 +134,7 @@ class BoatController {
         }
 
         $isBoatOwner = $boat->isOwner($userId);
+        $canDeleteBoat = $isBoatOwner && !$boat->hasCoowners();
         require SRC_PATH . '/Views/boat_form.php';
     }
 
@@ -145,6 +150,7 @@ class BoatController {
         }
 
         $isBoatOwner = $boat->isOwner($userId);
+        $canDeleteBoat = $isBoatOwner && !$boat->hasCoowners();
         if (!$boat->updateFromArray($_POST)) {
             $error = __('boat_name_required');
             require SRC_PATH . '/Views/boat_form.php';
@@ -160,7 +166,7 @@ class BoatController {
         $boatId = (int)($_POST['boat_id'] ?? 0);
 
         $boat = Boat::findById($boatId);
-        if (!$boat || !$boat->isOwner($userId)) {
+        if (!$boat || !$boat->isOwner($userId) || $boat->hasCoowners()) {
             http_response_code(403);
             require SRC_PATH . '/Views/403.php';
             exit;
@@ -197,7 +203,7 @@ class BoatController {
         $identifier = trim((string)($_POST['identifier'] ?? ''));
 
         $boat = Boat::findById($boatId);
-        if (!$boat || !$boat->isOwner($userId)) {
+        if (!$boat || !$boat->hasAccess($userId)) {
             http_response_code(403);
             require SRC_PATH . '/Views/403.php';
             exit;
@@ -264,13 +270,18 @@ class BoatController {
         $boatId = (int)($_POST['boat_id'] ?? 0);
 
         $boat = Boat::findById($boatId);
-        if (!$boat || !$boat->isCoowner($userId)) {
+        if (!$boat || !$boat->hasAccess($userId)) {
             http_response_code(403);
             require SRC_PATH . '/Views/403.php';
             exit;
         }
 
-        $boat->removeCoowner($userId);
+        if (!$boat->leaveCoownership($userId)) {
+            http_response_code(403);
+            require SRC_PATH . '/Views/403.php';
+            exit;
+        }
+
         $_SESSION['flash_success'] = __('coowner_left_success');
         header('Location: ?route=boats');
         exit;

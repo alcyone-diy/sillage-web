@@ -200,7 +200,11 @@ if ((int)($provisionsSummary['alerts_count'] ?? 0) > 0) {
                             <strong><?= htmlspecialchars($boatOwner->username) ?></strong>
                         </div>
                     </div>
-                    <span class="badge badge-boat-type"><?= __('boat_owner_badge') ?></span>
+                    <?php if (!empty($coowners)): ?>
+                        <span class="badge badge-coowner">🤝 <?= __('coowner_badge') ?></span>
+                    <?php else: ?>
+                        <span class="badge badge-boat-type"><?= __('boat_owner_badge') ?></span>
+                    <?php endif; ?>
                 </li>
             <?php endif; ?>
 
@@ -227,15 +231,15 @@ if ((int)($provisionsSummary['alerts_count'] ?? 0) > 0) {
             <?php endforeach; ?>
         </ul>
 
-        <?php if (!empty($isBoatOwner)): ?>
-            <form action="?route=boat_add_coowner" method="POST" class="coowner-add-form mt-4">
-                <?= \App\Core\Csrf::field() ?>
-                <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
-                <input type="text" name="identifier" required class="form-control glass-input" placeholder="<?= __('coowner_identifier_placeholder') ?>">
-                <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('add_coowner') ?></button>
-            </form>
-        <?php else: ?>
-            <form action="?route=boat_leave" method="POST" class="mt-4" style="text-align: right;" onsubmit="return confirm('<?= addslashes(__('confirm_leave_boat')) ?>');">
+        <form action="?route=boat_add_coowner" method="POST" class="coowner-add-form mt-4">
+            <?= \App\Core\Csrf::field() ?>
+            <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
+            <input type="text" name="identifier" required class="form-control glass-input" placeholder="<?= __('coowner_identifier_placeholder') ?>">
+            <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('add_coowner') ?></button>
+        </form>
+
+        <?php if (!empty($coowners)): ?>
+            <form action="?route=boat_leave" method="POST" class="mt-3" style="text-align: right;" onsubmit="return confirm('<?= addslashes(__('confirm_leave_boat')) ?>');">
                 <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
                 <button type="submit" class="btn btn-outline btn-sm" style="color: var(--error); border-color: rgba(239,68,68,0.3);"><?= __('leave_coownership') ?></button>

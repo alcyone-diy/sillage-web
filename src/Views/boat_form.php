@@ -171,7 +171,7 @@ ob_start();
         </div>
     </form>
 
-    <?php if ($isEdit && !empty($isBoatOwner)): ?>
+    <?php if ($isEdit && !empty($canDeleteBoat)): ?>
         <form action="?route=delete_boat" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_boat')) ?>');">
             <?= \App\Core\Csrf::field() ?>
             <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">

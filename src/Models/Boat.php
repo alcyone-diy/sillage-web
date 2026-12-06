@@ -45,6 +45,7 @@ class Boat {
     public float $total_distance_meters = 0.0;
     public int $total_days = 0;
     public bool $is_coowner = false;
+    public int $coowners_count = 0;
     public ?string $owner_username = null;
 
     public function getTotalDistanceNm(): float {
@@ -219,6 +220,7 @@ class Boat {
                 b.*,
                 u.username AS owner_username,
                 CASE WHEN b.user_id = :user_id_case THEN 0 ELSE 1 END AS is_coowner,
+                (SELECT COUNT(*) FROM boat_coowners bc_cnt WHERE bc_cnt.boat_id = b.id) AS coowners_count,
                 COALESCE(trip_agg.trips_count, 0) AS trips_count,
                 COALESCE(trip_agg.total_days, 0) AS total_days,
                 COALESCE(dist_agg.total_distance_meters, 0) AS total_distance_meters
@@ -278,6 +280,13 @@ class Boat {
         return $this->isOwner($userId) || $this->isCoowner($userId);
     }
 
+    public function hasCoowners(): bool {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('SELECT 1 FROM boat_coowners WHERE boat_id = :boat_id LIMIT 1');
+        $stmt->execute(['boat_id' => $this->id]);
+        return (bool)$stmt->fetchColumn();
+    }
+
     public function getOwner(): ?User {
         return User::findById($this->user_id);
     }
@@ -334,6 +343,60 @@ class Boat {
                 'user_id' => $userId,
             ]);
         });
+    }
+
+    /**
+     * Allows any co-owner (including the original creator, if another co-owner exists)
+     * to leave the boat cleanly while preserving trip history and transferring ownership if needed.
+     */
+    public function leaveCoownership(int $userId): bool {
+        if ($this->isCoowner($userId)) {
+            $this->removeCoowner($userId);
+            return true;
+        }
+
+        if (!$this->isOwner($userId)) {
+            return false;
+        }
+
+        $pdo = Database::getConnection();
+        $nextStmt = $pdo->prepare('SELECT user_id FROM boat_coowners WHERE boat_id = :boat_id ORDER BY id ASC LIMIT 1');
+        $nextStmt->execute(['boat_id' => $this->id]);
+        $nextOwnerId = $nextStmt->fetchColumn();
+        if (!$nextOwnerId) {
+            return false;
+        }
+        $nextOwnerId = (int)$nextOwnerId;
+
+        self::runInTransaction(function (PDO $pdo) use ($userId, $nextOwnerId): void {
+            // Snapshot current boat name before unlinking the leaving owner's trips
+            $unlinkStmt = $pdo->prepare('
+                UPDATE trips
+                SET boat_name = :boat_name, boat_id = NULL
+                WHERE boat_id = :boat_id AND user_id = :user_id
+            ');
+            $unlinkStmt->execute([
+                'boat_name' => $this->name,
+                'boat_id' => $this->id,
+                'user_id' => $userId,
+            ]);
+
+            // Promote next co-owner to primary owner and remove them from boat_coowners
+            $promoteStmt = $pdo->prepare('UPDATE boats SET user_id = :new_owner_id, updated_at = CURRENT_TIMESTAMP WHERE id = :boat_id');
+            $promoteStmt->execute([
+                'new_owner_id' => $nextOwnerId,
+                'boat_id' => $this->id,
+            ]);
+
+            $delStmt = $pdo->prepare('DELETE FROM boat_coowners WHERE boat_id = :boat_id AND user_id = :user_id');
+            $delStmt->execute([
+                'boat_id' => $this->id,
+                'user_id' => $nextOwnerId,
+            ]);
+        });
+
+        $this->user_id = $nextOwnerId;
+        return true;
     }
 
     public static function findById(int $id): ?Boat {

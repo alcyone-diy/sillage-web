@@ -264,6 +264,16 @@ test('Boats, co-owners, UTF-8 trip linking, JOIN resolution, and history preserv
     assertSame(null, $eliseAfter->boat_id, 'Removed co-owner trip should be unlinked');
     assertSame('Étoile II', $eliseAfter->boat_name, 'Removed co-owner trip should preserve boat_name');
 
+    // Creator leaving a shared boat transfers ownership to remaining co-owner
+    $boat->addCoowner($eliseId);
+    assertSame(true, $boat->hasCoowners(), 'Boat should report hasCoowners=true');
+    assertSame(true, $boat->leaveCoownership($ericId), 'Creator should be able to leave when co-owner exists');
+    $transferred = \App\Models\Boat::findById($boat->id);
+    assertSame($eliseId, $transferred->user_id, 'Remaining co-owner should be promoted');
+    assertSame(false, $transferred->hasCoowners(), 'No remaining co-owners after transfer');
+    assertSame(false, $transferred->leaveCoownership($eliseId), 'Sole owner cannot leave without deleting');
+    $boat = $transferred;
+
     // Deleting boat preserves boat_name on owner trips
     $boat->delete();
     $old1After = \App\Models\Trip::findById($old1->id);

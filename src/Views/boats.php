@@ -29,7 +29,7 @@ ob_start();
                         <?php endif; ?>
                     </div>
                     <div class="d-flex align-items-center" style="gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end;">
-                        <?php if ($boat->is_coowner): ?>
+                        <?php if ($boat->is_coowner || $boat->coowners_count > 0): ?>
                             <span class="badge badge-coowner">🤝 <?= __('coowner_badge') ?></span>
                         <?php endif; ?>
                         <?php if ($boat->boat_type): ?>
