@@ -64,11 +64,19 @@ class Trip {
     }
 
     public function leaveTrip(int $userId): bool {
-        if (!$this->canLeave($userId)) {
-            return false;
-        }
-        TripCrew::removeMember($this->id, $userId);
-        return true;
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('
+            DELETE FROM trip_crew
+            WHERE trip_id = :trip_id
+              AND user_id = :user_id
+              AND (SELECT COUNT(*) FROM trip_crew WHERE trip_id = :trip_id_cnt AND user_id IS NOT NULL) > 1
+        ');
+        $stmt->execute([
+            'trip_id' => $this->id,
+            'user_id' => $userId,
+            'trip_id_cnt' => $this->id,
+        ]);
+        return $stmt->rowCount() > 0;
     }
 
     public function getDurationDays(): int {

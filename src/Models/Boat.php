@@ -326,23 +326,27 @@ class Boat {
      * Preserves trip history and updates boats.user_id reference if needed.
      */
     public function leaveCoownership(int $userId): bool {
-        if (!$this->hasAccess($userId) || $this->getMemberCount() <= 1) {
-            return false;
-        }
+        $left = false;
+        $promotedOwnerId = null;
 
-        $pdo = Database::getConnection();
-        $nextOwnerId = null;
-        if ((int)$this->user_id === $userId) {
-            $nextStmt = $pdo->prepare('SELECT user_id FROM boat_coowners WHERE boat_id = :boat_id AND user_id != :user_id ORDER BY id ASC LIMIT 1');
-            $nextStmt->execute(['boat_id' => $this->id, 'user_id' => $userId]);
-            $nextOwnerId = $nextStmt->fetchColumn();
-            if (!$nextOwnerId) {
-                return false;
+        self::runInTransaction(function (PDO $pdo) use ($userId, &$left, &$promotedOwnerId): void {
+            // Atomically remove this member only if at least one other member remains
+            $delStmt = $pdo->prepare('
+                DELETE FROM boat_coowners
+                WHERE boat_id = :boat_id
+                  AND user_id = :user_id
+                  AND (SELECT COUNT(*) FROM boat_coowners WHERE boat_id = :boat_id_cnt) > 1
+            ');
+            $delStmt->execute([
+                'boat_id' => $this->id,
+                'user_id' => $userId,
+                'boat_id_cnt' => $this->id,
+            ]);
+
+            if ($delStmt->rowCount() === 0) {
+                return;
             }
-            $nextOwnerId = (int)$nextOwnerId;
-        }
 
-        self::runInTransaction(function (PDO $pdo) use ($userId, $nextOwnerId): void {
             // Snapshot boat_name and unlink only trips that no remaining boat member participates in
             $unlinkStmt = $pdo->prepare('
                 UPDATE trips
@@ -355,7 +359,6 @@ class Boat {
                       JOIN boat_coowners bc2 ON bc2.user_id = tc2.user_id
                       WHERE tc2.trip_id = trips.id
                         AND bc2.boat_id = :boat_id_keep
-                        AND bc2.user_id != :user_id_keep
                   )
             ');
             $unlinkStmt->execute([
@@ -363,28 +366,29 @@ class Boat {
                 'boat_id' => $this->id,
                 'user_id' => $userId,
                 'boat_id_keep' => $this->id,
-                'user_id_keep' => $userId,
             ]);
 
-            $delStmt = $pdo->prepare('DELETE FROM boat_coowners WHERE boat_id = :boat_id AND user_id = :user_id');
-            $delStmt->execute([
-                'boat_id' => $this->id,
-                'user_id' => $userId,
-            ]);
-
-            if ($nextOwnerId !== null) {
-                $promoteStmt = $pdo->prepare('UPDATE boats SET user_id = :new_owner_id, updated_at = CURRENT_TIMESTAMP WHERE id = :boat_id');
-                $promoteStmt->execute([
-                    'new_owner_id' => $nextOwnerId,
-                    'boat_id' => $this->id,
-                ]);
+            if ($this->user_id !== null && (int)$this->user_id === $userId) {
+                $nextStmt = $pdo->prepare('SELECT user_id FROM boat_coowners WHERE boat_id = :boat_id ORDER BY id ASC LIMIT 1');
+                $nextStmt->execute(['boat_id' => $this->id]);
+                $nextOwnerId = $nextStmt->fetchColumn();
+                if ($nextOwnerId) {
+                    $promotedOwnerId = (int)$nextOwnerId;
+                    $promoteStmt = $pdo->prepare('UPDATE boats SET user_id = :new_owner_id, updated_at = CURRENT_TIMESTAMP WHERE id = :boat_id');
+                    $promoteStmt->execute([
+                        'new_owner_id' => $promotedOwnerId,
+                        'boat_id' => $this->id,
+                    ]);
+                }
             }
+
+            $left = true;
         });
 
-        if ($nextOwnerId !== null) {
-            $this->user_id = $nextOwnerId;
+        if ($promotedOwnerId !== null) {
+            $this->user_id = $promotedOwnerId;
         }
-        return true;
+        return $left;
     }
 
     public static function findById(int $id): ?Boat {

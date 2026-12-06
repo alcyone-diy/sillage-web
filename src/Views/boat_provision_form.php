@@ -80,7 +80,7 @@ ob_start();
             <div class="form-grid-2">
                 <div class="form-group">
                     <label for="quantity"><?= __('provision_quantity') ?></label>
-                    <input type="number" id="quantity" name="quantity" min="1" max="9999" step="1" class="form-control glass-input" value="<?= $val('quantity', '1') ?>">
+                    <input type="number" id="quantity" name="quantity" min="1" max="<?= $isEdit ? 9999 : 200 ?>" step="1" class="form-control glass-input" value="<?= $val('quantity', '1') ?>">
                 </div>
 
                 <div class="form-group">

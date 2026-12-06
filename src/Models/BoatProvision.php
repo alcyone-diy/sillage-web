@@ -224,15 +224,34 @@ class BoatProvision {
      * @return BoatProvision[]
      */
     public static function createUnits(int $boatId, array $data): array {
-        $count = Boat::sanitizeInt($data['quantity'] ?? 1, 1, 200) ?? 1;
+        $rawQty = is_numeric($data['quantity'] ?? null) ? (int)$data['quantity'] : 1;
+        $count = max(1, min(200, $rawQty));
         $unitData = array_merge($data, ['quantity' => 1]);
+        $pdo = Database::getConnection();
+        $started = !$pdo->inTransaction();
+        if ($started) {
+            $pdo->beginTransaction();
+        }
         $created = [];
-        for ($i = 0; $i < $count; $i++) {
-            $item = self::create($boatId, $unitData);
-            if ($item === null) {
-                return [];
+        try {
+            for ($i = 0; $i < $count; $i++) {
+                $item = self::create($boatId, $unitData);
+                if ($item === null) {
+                    if ($started && $pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    return [];
+                }
+                $created[] = $item;
             }
-            $created[] = $item;
+            if ($started) {
+                $pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($started && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
         }
         return $created;
     }
@@ -290,30 +309,50 @@ class BoatProvision {
      */
     public function adjustQuantity(int $delta): array {
         $snapshot = $this->toArray();
-        $newQty = $this->quantity + $delta;
-
-        if ($newQty <= 0) {
-            $this->delete();
-            return [
-                'deleted' => true,
-                'provision' => null,
-                'snapshot' => $snapshot,
-            ];
+        $pdo = Database::getConnection();
+        $started = !$pdo->inTransaction();
+        if ($started) {
+            $pdo->beginTransaction();
         }
 
-        $newQty = min(9999, $newQty);
-        $this->quantity = $newQty;
+        try {
+            $upd = $pdo->prepare('
+                UPDATE boat_provisions
+                SET quantity = MIN(9999, quantity + :delta), updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id AND (quantity + :delta_chk) > 0
+            ');
+            $upd->execute([
+                'delta' => $delta,
+                'delta_chk' => $delta,
+                'id' => $this->id,
+            ]);
 
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('
-            UPDATE boat_provisions
-            SET quantity = :quantity, updated_at = CURRENT_TIMESTAMP
-            WHERE id = :id
-        ');
-        $stmt->execute([
-            'quantity' => $newQty,
-            'id' => $this->id,
-        ]);
+            if ($upd->rowCount() === 0) {
+                $del = $pdo->prepare('DELETE FROM boat_provisions WHERE id = :id');
+                $del->execute(['id' => $this->id]);
+                if ($started) {
+                    $pdo->commit();
+                }
+                return [
+                    'deleted' => true,
+                    'provision' => null,
+                    'snapshot' => $snapshot,
+                ];
+            }
+
+            $qStmt = $pdo->prepare('SELECT quantity FROM boat_provisions WHERE id = :id');
+            $qStmt->execute(['id' => $this->id]);
+            $this->quantity = (int)$qStmt->fetchColumn();
+
+            if ($started) {
+                $pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($started && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
 
         return [
             'deleted' => false,
@@ -330,28 +369,49 @@ class BoatProvision {
      */
     public function toggleOpened(): array {
         $pdo = Database::getConnection();
-
-        if ($this->isOpened()) {
-            $this->is_opened = 0;
-            $stmt = $pdo->prepare('UPDATE boat_provisions SET is_opened = 0, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
-            $stmt->execute(['id' => $this->id]);
-            return ['split' => false, 'opened' => $this, 'remaining' => null];
+        $started = !$pdo->inTransaction();
+        if ($started) {
+            $pdo->beginTransaction();
         }
 
-        if ($this->quantity <= 1) {
-            $this->is_opened = 1;
-            $stmt = $pdo->prepare('UPDATE boat_provisions SET is_opened = 1, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
-            $stmt->execute(['id' => $this->id]);
-            return ['split' => false, 'opened' => $this, 'remaining' => null];
-        }
-
-        // Split 1 opened unit out of the unopened batch
-        $pdo->beginTransaction();
         try {
-            $this->quantity -= 1;
-            $upd = $pdo->prepare('UPDATE boat_provisions SET quantity = :qty, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
-            $upd->execute(['qty' => $this->quantity, 'id' => $this->id]);
+            $curStmt = $pdo->prepare('SELECT quantity, is_opened FROM boat_provisions WHERE id = :id');
+            $curStmt->execute(['id' => $this->id]);
+            $row = $curStmt->fetch();
+            if ($row) {
+                $this->quantity = (int)$row['quantity'];
+                $this->is_opened = (int)$row['is_opened'];
+            }
 
+            if ($this->isOpened()) {
+                $this->is_opened = 0;
+                $stmt = $pdo->prepare('UPDATE boat_provisions SET is_opened = 0, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+                $stmt->execute(['id' => $this->id]);
+                if ($started) {
+                    $pdo->commit();
+                }
+                return ['split' => false, 'opened' => $this, 'remaining' => null];
+            }
+
+            // Atomically decrement if quantity > 1 and unopened
+            $dec = $pdo->prepare('
+                UPDATE boat_provisions
+                SET quantity = quantity - 1, updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id AND is_opened = 0 AND quantity > 1
+            ');
+            $dec->execute(['id' => $this->id]);
+
+            if ($dec->rowCount() === 0) {
+                $this->is_opened = 1;
+                $stmt = $pdo->prepare('UPDATE boat_provisions SET is_opened = 1, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
+                $stmt->execute(['id' => $this->id]);
+                if ($started) {
+                    $pdo->commit();
+                }
+                return ['split' => false, 'opened' => $this, 'remaining' => null];
+            }
+
+            $this->quantity = max(1, $this->quantity - 1);
             $openedLot = self::create($this->boat_id, [
                 'name' => $this->name,
                 'brand' => $this->brand,
@@ -365,15 +425,16 @@ class BoatProvision {
                 'notes' => $this->notes,
             ]);
 
-            $pdo->commit();
+            if ($started) {
+                $pdo->commit();
+            }
+            return ['split' => true, 'opened' => $openedLot, 'remaining' => $this];
         } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
+            if ($started && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
             throw $e;
         }
-
-        return ['split' => true, 'opened' => $openedLot, 'remaining' => $this];
     }
 
     public function delete(): void {
