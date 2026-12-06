@@ -151,7 +151,7 @@ ob_start();
         </div>
 
         <div class="form-actions glass-card" style="display: flex; justify-content: flex-end; gap: 1rem; align-items: center;">
-            <a href="?route=boat&id=<?= (int)$boat->id ?>#equipment" class="btn btn-outline"><?= __('cancel') ?></a>
+            <a href="?route=boat&id=<?= (int)$boat->id ?>&tab=equipment" class="btn btn-outline"><?= __('cancel') ?></a>
             <button type="submit" class="btn btn-primary" style="margin: 0;"><?= $isEdit ? __('save_changes') : __('save_equipment') ?></button>
         </div>
     </form>
