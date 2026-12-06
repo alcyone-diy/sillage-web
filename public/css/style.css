@@ -2380,44 +2380,101 @@ ul.app-checklist li::before {
   flex-shrink: 0;
 }
 
-.scanner-panel {
-  width: 100%;
-  border-color: rgba(2, 132, 199, 0.25);
+body.scanner-open {
+  overflow: hidden;
+}
+
+.scanner-panel.scanner-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--bg-primary);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .scanner-panel[hidden] {
-  display: none;
+  display: none !important;
 }
 
-.scanner-panel-header {
+.scanner-fs-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
-  margin-bottom: 0.9rem;
+  padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 1.15rem 0.75rem;
+  background: #ffffff;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  flex-shrink: 0;
 }
 
-.scanner-action-label {
-  font-size: 0.82rem;
-  font-weight: 600;
+.scanner-fs-header-info {
+  min-width: 0;
+}
+
+.scanner-fs-title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.scanner-fs-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
   color: var(--text-muted);
-  margin-bottom: 0.4rem;
+  margin-top: 0.12rem;
+}
+
+.scanner-done-btn {
+  flex-shrink: 0;
+  font-weight: 700;
+  padding: 0.5rem 0.95rem;
+  border-radius: 999px;
+}
+
+.scanner-fs-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0.85rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scanner-top-controls[hidden] {
+  display: none;
 }
 
 .scanner-mode-toggle {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5rem;
-  margin-bottom: 0.65rem;
+  margin-bottom: 0.5rem;
 }
 
 .scanner-mode-hint {
   text-align: center;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  padding: 0.45rem 0.75rem;
+  padding: 0.38rem 0.75rem;
   border-radius: 8px;
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.65rem;
 }
 
 .scanner-mode-hint.mode-add {
@@ -2431,10 +2488,10 @@ ul.app-checklist li::before {
 }
 
 .scanner-mode-btn {
-  padding: 0.65rem 0.9rem;
+  padding: 0.62rem 0.9rem;
   border-radius: 10px;
   border: 1.5px solid rgba(15, 23, 42, 0.12);
-  background: rgba(15, 23, 42, 0.03);
+  background: #ffffff;
   color: var(--text-muted);
   font-weight: 700;
   font-size: 0.95rem;
@@ -2455,19 +2512,55 @@ ul.app-checklist li::before {
   color: #991b1b;
 }
 
+.scanner-camera-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* Keep <video> mounted at real dimensions off-screen so WebKit/html5-qrcode stays warm */
+.scanner-camera-panel.is-backgrounded {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 360px;
+  height: 280px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.scanner-stage {
+  flex: 1 1 auto;
+  min-height: 230px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
 .scanner-viewport {
   width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
-  min-height: 220px;
-  border-radius: 12px;
+  flex: 1 1 auto;
+  min-height: 230px;
+  max-height: 58vh;
+  border-radius: 16px;
   overflow: hidden;
   background: #0f172a;
   border: 3px solid transparent;
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
   transition: border-color 0.15s ease;
+}
+
+.scanner-viewport video {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
 }
 
 .scanner-viewport.mode-add {
@@ -2478,14 +2571,52 @@ ul.app-checklist li::before {
   border-color: #ef4444;
 }
 
+.scanner-bottom-dock {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding-top: 0.15rem;
+}
+
+.scanner-nobarcode-cta {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  padding: 0.8rem 1rem;
+  border-radius: 12px;
+  border: 1.5px solid rgba(2, 132, 199, 0.35);
+  background: #ffffff;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.scanner-nobarcode-cta:hover {
+  background: #f0f9ff;
+  border-color: var(--accent-primary);
+}
+
+.scanner-nobarcode-cta:active {
+  transform: scale(0.99);
+}
+
 .scanner-manual-details {
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
-  padding-top: 0.75rem;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-radius: 12px;
+  padding: 0.6rem 0.85rem;
 }
 
 .scanner-manual-details summary {
   cursor: pointer;
-  font-size: 0.86rem;
+  font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-muted);
   user-select: none;
@@ -2511,7 +2642,8 @@ ul.app-checklist li::before {
   border-radius: 10px;
   font-size: 0.88rem;
   font-weight: 600;
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.65rem;
+  flex-shrink: 0;
 }
 
 .scanner-feedback[hidden] {
@@ -2521,7 +2653,8 @@ ul.app-checklist li::before {
 .scanner-paused-actions {
   display: flex;
   gap: 0.5rem;
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.65rem;
+  flex-shrink: 0;
 }
 
 .scanner-paused-actions[hidden] {
@@ -2555,6 +2688,305 @@ ul.app-checklist li::before {
   background: rgba(239, 68, 68, 0.14);
   color: #991b1b;
   border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+/* Sheet cards inside Full-Screen Scanner (DLC prompt, New Product, No-Barcode) */
+.scanner-sheet-card {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 16px;
+  padding: 1.15rem;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+  margin: auto 0;
+}
+
+.scanner-sheet-card[hidden] {
+  display: none !important;
+}
+
+.scanner-sheet-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.scanner-sheet-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.scanner-dlc-confirmed {
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  border-radius: 12px;
+  padding: 0.8rem 0.95rem;
+  margin-bottom: 0.95rem;
+}
+
+.scanner-dlc-badge {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #065f46;
+  background: rgba(16, 185, 129, 0.18);
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  margin-bottom: 0.45rem;
+}
+
+.scanner-dlc-product-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.scanner-dlc-product-name {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.scanner-dlc-qty-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.85rem;
+  background: var(--bg-secondary);
+  border-radius: 12px;
+  margin-bottom: 0.95rem;
+}
+
+.scanner-dlc-qty-label {
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.scanner-optional-pill {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-secondary);
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+}
+
+.scanner-date-input {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.scanner-date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.55rem;
+}
+
+.scanner-preset-chip {
+  padding: 0.35rem 0.68rem;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.13);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.scanner-preset-chip:hover {
+  border-color: var(--accent-primary);
+  background: #f0f9ff;
+  color: var(--accent-secondary);
+}
+
+.scanner-preset-chip.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.scanner-preset-clear {
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.scanner-sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+.scanner-action-btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  padding: 0.72rem 0.85rem;
+  font-weight: 700;
+}
+
+.scanner-dlc-undo-wrap {
+  text-align: center;
+  margin-top: 0.75rem;
+}
+
+.scanner-link-danger {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.82rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+}
+
+.scanner-link-danger:hover {
+  color: var(--error);
+}
+
+/* Non-barcode Suggestions & Quick Form */
+.scanner-suggestions-wrap {
+  margin-bottom: 0.75rem;
+}
+
+.scanner-suggestions-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+
+.scanner-suggestion-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  max-height: 6.8rem;
+  overflow-y: auto;
+  padding-bottom: 0.15rem;
+}
+
+.scanner-suggestion-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.36rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.scanner-suggestion-chip:hover {
+  border-color: var(--accent-primary);
+  background: #f0f9ff;
+}
+
+.scanner-suggestion-chip.is-on-board {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.08);
+  color: #065f46;
+}
+
+.scanner-chip-qty {
+  font-size: 0.73rem;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.scanner-nobarcode-grid {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr 1.2fr;
+  gap: 0.65rem;
+}
+
+.scanner-qty-input-group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.scanner-qty-number {
+  text-align: center;
+  font-weight: 700;
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
+  min-width: 3.2rem;
+}
+
+.scanner-full-form-footer {
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  text-align: center;
+}
+
+.scanner-remove-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+
+.scanner-remove-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 12px;
+  background: var(--bg-primary);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.scanner-remove-row-info {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.scanner-remove-row-title {
+  font-weight: 600;
+  font-size: 0.93rem;
+  color: var(--text-primary);
+}
+
+.scanner-remove-btn {
+  flex-shrink: 0;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  border: 1.5px solid rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+  color: #991b1b;
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.scanner-remove-btn:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: #ef4444;
 }
 
 @media (max-width: 768px) {
@@ -2592,6 +3024,14 @@ ul.app-checklist li::before {
     height: 2.35rem;
     font-size: 1.2rem;
   }
+
+  .scanner-nobarcode-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .scanner-nobarcode-grid .form-group:last-child {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 480px) {
@@ -2599,8 +3039,23 @@ ul.app-checklist li::before {
     flex-direction: column;
   }
 
-  .scanner-panel {
-    padding: 1rem;
+  .scanner-fs-body {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+
+  .scanner-sheet-card {
+    padding: 0.95rem;
+    margin: 0;
+  }
+
+  .scanner-sheet-actions {
+    grid-template-columns: 1fr;
+  }
+
+  /* Put primary action on top on very narrow screens or keep intuitive thumb order */
+  .scanner-sheet-actions .btn-primary {
+    order: -1;
   }
 }
 

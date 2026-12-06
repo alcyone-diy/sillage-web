@@ -48,8 +48,8 @@ class BoatProvision {
         return date('Y-m-d');
     }
 
-    public function getCategoryIcon(): string {
-        return match ($this->category) {
+    public static function categoryIcon(string $category): string {
+        return match ($category) {
             'canned' => '🥫',
             'dry' => '🍝',
             'drinks' => '💧',
@@ -60,6 +60,10 @@ class BoatProvision {
             'hygiene' => '🧴',
             default => '📦',
         };
+    }
+
+    public function getCategoryIcon(): string {
+        return self::categoryIcon($this->category);
     }
 
     /**
@@ -443,13 +447,28 @@ class BoatProvision {
         $stmt->execute(['id' => $this->id]);
     }
 
+    private static function utf8Lower(string $value): string {
+        $trimmed = trim($value);
+        if (function_exists('mb_strtolower')) {
+            return mb_strtolower($trimmed, 'UTF-8');
+        }
+        $lower = strtolower($trimmed);
+        return strtr($lower, [
+            'À' => 'à', 'Á' => 'á', 'Â' => 'â', 'Ã' => 'ã', 'Ä' => 'ä', 'Å' => 'å',
+            'Æ' => 'æ', 'Ç' => 'ç', 'È' => 'è', 'É' => 'é', 'Ê' => 'ê', 'Ë' => 'ë',
+            'Ì' => 'ì', 'Í' => 'í', 'Î' => 'î', 'Ï' => 'ï', 'Ñ' => 'ñ',
+            'Ò' => 'ò', 'Ó' => 'ó', 'Ô' => 'ô', 'Õ' => 'õ', 'Ö' => 'ö', 'Œ' => 'œ',
+            'Ù' => 'ù', 'Ú' => 'ú', 'Û' => 'û', 'Ü' => 'ü', 'Ý' => 'ý', 'Ÿ' => 'ÿ',
+        ]);
+    }
+
     public function getGroupKey(): string {
         if (!empty($this->barcode)) {
             return 'bc:' . $this->barcode;
         }
-        return 'nm:' . strtolower(trim($this->name))
-            . '|' . strtolower(trim((string)($this->brand ?? '')))
-            . '|' . strtolower(trim((string)($this->unit ?? '')));
+        return 'nm:' . self::utf8Lower($this->name)
+            . '|' . self::utf8Lower((string)($this->brand ?? ''))
+            . '|' . self::utf8Lower((string)($this->unit ?? ''));
     }
 
     /**

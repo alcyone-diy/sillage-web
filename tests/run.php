@@ -483,6 +483,12 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
         $provTabHtml = $render('boat_view.php', array_merge($commonBoatVars, ['activeTab' => 'provisions']));
         assertTrue(str_contains($provTabHtml, 'Pâtes Penne'), "boat_view provisions tab missing item ($lang)");
         assertTrue(str_contains($provTabHtml, 'scannerPanel'), "boat_view provisions tab missing scanner panel ($lang)");
+        assertTrue(str_contains($provTabHtml, 'scanner-fullscreen'), "boat_view provisions tab missing fullscreen scanner class ($lang)");
+        assertTrue(str_contains($provTabHtml, 'scannerDlcPanel'), "boat_view provisions tab missing post-scan DLC panel ($lang)");
+        assertTrue(str_contains($provTabHtml, 'scannerNoBarcodePanel'), "boat_view provisions tab missing non-barcode panel ($lang)");
+        assertTrue(preg_match('/<script id="provisionsConfig" type="application\/json">(.*?)<\/script>/s', $provTabHtml, $cfgMatch) === 1, "provisionsConfig script missing ($lang)");
+        $decodedCfg = json_decode($cfgMatch[1], true);
+        assertTrue(is_array($decodedCfg) && !empty($decodedCfg['bulkPresets']) && count($decodedCfg['initialItems'] ?? []) === 1, "provisionsConfig JSON invalid or missing initialItems/bulkPresets ($lang)");
 
         $eqCreateHtml = $render('boat_equipment_form.php', ['boat' => $boat]);
         assertTrue(str_contains($eqCreateHtml, 'name="_csrf"'), "boat_equipment_form create missing CSRF ($lang)");
@@ -650,6 +656,40 @@ test('BoatProvision CRUD, barcode FIFO, auto-delete at zero, alerts & OFF catego
     $sauces[1]->setExpiryDate('2027-09-15');
     assertSame('2027-05-01', \App\Models\BoatProvision::findById($sauces[0]->id)->expiry_date, 'First unit expiry');
     assertSame('2027-09-15', \App\Models\BoatProvision::findById($sauces[1]->id)->expiry_date, 'Second unit expiry');
+
+    // Non-barcode produce/bulk items group UTF-8 case-insensitively (e.g. Œufs / œufs)
+    $eggs1 = \App\Models\BoatProvision::createUnits($boat->id, [
+        'name' => 'Œufs',
+        'category' => 'fresh',
+        'quantity' => 6,
+        'expiry_date' => '2026-12-28',
+    ]);
+    $eggs2 = \App\Models\BoatProvision::createUnits($boat->id, [
+        'name' => '  œufs ',
+        'category' => 'fresh',
+        'quantity' => 4,
+    ]);
+    assertSame(6, count($eggs1), 'Should create 6 egg units');
+    assertSame(4, count($eggs2), 'Should create 4 more egg units');
+    assertSame($eggs1[0]->getGroupKey(), $eggs2[0]->getGroupKey(), 'UTF-8 non-barcode group keys should match');
+    $groupsAfterBulk = \App\Models\BoatProvision::groupByProduct(\App\Models\BoatProvision::findAllByBoat($boat->id));
+    $eggGroup = null;
+    foreach ($groupsAfterBulk as $g) {
+        if ($g['key'] === $eggs1[0]->getGroupKey()) {
+            $eggGroup = $g;
+        }
+    }
+    assertTrue($eggGroup !== null && $eggGroup['total_quantity'] === 10, 'UTF-8 non-barcode items must group together with total 10');
+
+    // Language files FR/EN key parity check
+    $frKeys = array_keys(require SRC_PATH . '/Lang/fr.php');
+    $enKeys = array_keys(require SRC_PATH . '/Lang/en.php');
+    assertSame([], array_values(array_diff($frKeys, $enKeys)), 'Keys in fr.php missing from en.php');
+    assertSame([], array_values(array_diff($enKeys, $frKeys)), 'Keys in en.php missing from fr.php');
+
+    // Static category icon helper
+    assertSame('🥗', \App\Models\BoatProvision::categoryIcon('fresh'), 'Static fresh category icon');
+    assertSame('📦', \App\Models\BoatProvision::categoryIcon('unknown'), 'Static fallback category icon');
 
     // OFF category mapping heuristic
     assertSame('drinks', \App\Services\OpenFoodFactsService::guessCategoryFromTags(['en:plant-based-foods-and-beverages', 'en:beverages', 'en:waters']), 'Drinks mapping');

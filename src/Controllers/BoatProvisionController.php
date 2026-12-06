@@ -189,6 +189,69 @@ class BoatProvisionController extends BoatResourceController {
         $this->jsonResponse([
             'ok' => true,
             'provision' => $provision->toArray(),
+            'product_total' => $this->countGroupTotal($state['items'], $provision->getGroupKey()),
+            'items' => $state['items'],
+            'summary' => $state['summary'],
+        ]);
+    }
+
+    public function apiCompleteScan(): void {
+        $userId = $this->requireApiUser();
+        $data = $this->readRequestData();
+
+        $provisionId = (int)($data['provision_id'] ?? 0);
+        if ($provisionId <= 0) {
+            $this->jsonResponse(['ok' => false, 'error' => 'Invalid request'], 400);
+        }
+
+        $provision = BoatProvision::findById($provisionId);
+        if (!$provision) {
+            $this->jsonResponse(['ok' => false, 'error' => 'Not found'], 404);
+        }
+
+        $boat = $this->requireBoatAccess($provision->boat_id, $userId, true);
+        $expiry = isset($data['expiry_date']) && is_string($data['expiry_date']) ? $data['expiry_date'] : null;
+        $batchQty = isset($data['batch_quantity']) && is_numeric($data['batch_quantity'])
+            ? max(1, min(200, (int)$data['batch_quantity']))
+            : 1;
+        $extraQty = $batchQty - 1;
+
+        $pdo = \App\Utils\Database::getConnection();
+        $started = !$pdo->inTransaction();
+        if ($started) {
+            $pdo->beginTransaction();
+        }
+        try {
+            $provision->setExpiryDate($expiry);
+            if ($extraQty > 0) {
+                BoatProvision::createUnits($boat->id, [
+                    'name' => $provision->name,
+                    'brand' => $provision->brand,
+                    'barcode' => $provision->barcode,
+                    'category' => $provision->category,
+                    'quantity' => $extraQty,
+                    'unit' => $provision->unit,
+                    'is_opened' => 0,
+                    'added_date' => $provision->getAddedDate(),
+                    'expiry_date' => $provision->expiry_date,
+                ]);
+            }
+            if ($started) {
+                $pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($started && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        $state = $this->buildBoatState($boat->id);
+        $this->jsonResponse([
+            'ok' => true,
+            'provision' => $provision->toArray(),
+            'product_total' => $this->countGroupTotal($state['items'], $provision->getGroupKey()),
+            'added_count' => $batchQty,
             'items' => $state['items'],
             'summary' => $state['summary'],
         ]);
@@ -272,6 +335,8 @@ class BoatProvisionController extends BoatResourceController {
         $this->jsonResponse([
             'ok' => true,
             'provision' => $created->toArray(),
+            'added_count' => count($createdList),
+            'product_total' => $this->countGroupTotal($state['items'], $created->getGroupKey()),
             'items' => $state['items'],
             'summary' => $state['summary'],
         ]);
