@@ -148,13 +148,38 @@
     function updateSummary(summary) {
         if (!summary) return;
         const units = Number(summary.total_units ?? 0);
+        const alerts = Number(summary.alerts_count ?? 0);
         if (totalUnitsEl) {
             totalUnitsEl.textContent = String(units);
         }
-        const tabCount = document.querySelector('.boat-tab-link[data-tab="provisions"] .boat-tab-count');
-        if (tabCount) {
-            tabCount.textContent = String(units);
-            tabCount.hidden = units <= 0;
+        const alertsBadge = document.getElementById('provisionsAlertsBadge');
+        if (alertsBadge) {
+            alertsBadge.hidden = alerts <= 0;
+            if (alerts > 0) {
+                const label = alerts > 1 ? (i18n.alertsPlural || 'alerts') : (i18n.alertsSingular || 'alert');
+                alertsBadge.textContent = `⚠️ ${alerts} ${label}`;
+            }
+        }
+        const tabLink = document.querySelector('.boat-tab-link[data-tab="provisions"]');
+        if (tabLink) {
+            const tabCount = tabLink.querySelector('.boat-tab-count');
+            if (tabCount) {
+                tabCount.textContent = String(units);
+                tabCount.hidden = units <= 0;
+            }
+            let alertDot = tabLink.querySelector('.boat-tab-alert-dot');
+            if (alerts > 0) {
+                if (!alertDot) {
+                    alertDot = document.createElement('span');
+                    alertDot.className = 'boat-tab-alert-dot';
+                    tabLink.appendChild(alertDot);
+                }
+                alertDot.textContent = String(alerts);
+                alertDot.title = String(alerts);
+                alertDot.hidden = false;
+            } else if (alertDot) {
+                alertDot.hidden = true;
+            }
         }
         const hasItems = Number(summary.total_items ?? 0) > 0;
         if (emptyState) emptyState.style.display = hasItems ? 'none' : '';
@@ -362,7 +387,10 @@
                 if (action === 'adjust') {
                     const delta = parseInt(btn.getAttribute('data-delta'), 10);
                     const data = await postJson('api/boat/provisions/adjust', { provision_id: id, delta });
-                    if (!data.ok) return;
+                    if (!data.ok) {
+                        showToast(data.error || i18n.networkError || 'Error');
+                        return;
+                    }
                     syncBoatState(data);
                     if (data.deleted) {
                         const label = data.snapshot?.name || '';
@@ -370,7 +398,10 @@
                     }
                 } else if (action === 'toggle-open') {
                     const data = await postJson('api/boat/provisions/toggle_open', { provision_id: id });
-                    if (!data.ok) return;
+                    if (!data.ok) {
+                        showToast(data.error || i18n.networkError || 'Error');
+                        return;
+                    }
                     syncBoatState(data);
                 }
             } catch (_) {
@@ -395,6 +426,8 @@
                 });
                 if (data.ok) {
                     syncBoatState(data);
+                } else {
+                    showToast(data.error || i18n.networkError || 'Error');
                 }
             } catch (_) {
                 showToast(i18n.networkError || 'Error');
@@ -591,7 +624,10 @@
                 provision_id: lastScannedProvision.id,
                 delta,
             });
-            if (!data.ok) return;
+            if (!data.ok) {
+                showToast(data.error || i18n.networkError || 'Error');
+                return;
+            }
             syncBoatState(data);
             if (data.deleted) {
                 const msg = (i18n.removedFinished || '').replace('{name}', data.snapshot?.name || lastScannedProvision.name);

@@ -21,12 +21,10 @@ foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
                 <?= __('boat_provisions_title') ?>
                 (<span id="provisionsTotalUnits"><?= (int)$provisionsSummary['total_units'] ?></span>)
             </h2>
-            <?php if ((int)$provisionsSummary['alerts_count'] > 0): ?>
-                <span class="badge badge-eq-alert" id="provisionsAlertsBadge">
-                    ⚠️ <?= (int)$provisionsSummary['alerts_count'] ?>
-                    <?= ((int)$provisionsSummary['alerts_count']) > 1 ? __('provision_alerts_plural') : __('provision_alerts_singular') ?>
-                </span>
-            <?php endif; ?>
+            <span class="badge badge-eq-alert" id="provisionsAlertsBadge" <?= (int)$provisionsSummary['alerts_count'] <= 0 ? 'hidden' : '' ?>>
+                ⚠️ <?= (int)$provisionsSummary['alerts_count'] ?>
+                <?= ((int)$provisionsSummary['alerts_count']) > 1 ? __('provision_alerts_plural') : __('provision_alerts_singular') ?>
+            </span>
         </div>
         <div class="d-flex align-items-center" style="gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" id="btnOpenScanner" class="btn btn-primary btn-sm">📷 <?= __('provision_scan_btn') ?></button>
@@ -280,6 +278,8 @@ $provisionsJsConfig = [
         'manualRemoveBtn' => __('provision_manual_remove_btn'),
         'scanAddAnother' => __('provision_scan_add_another'),
         'scanRemoveAnother' => __('provision_scan_remove_another'),
+        'alertsSingular' => __('provision_alerts_singular'),
+        'alertsPlural' => __('provision_alerts_plural'),
     ],
 ];
 ?>

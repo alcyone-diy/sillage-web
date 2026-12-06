@@ -2075,6 +2075,11 @@ ul.app-checklist li::before {
   color: #ffffff;
 }
 
+.badge[hidden],
+.boat-tab-alert-dot[hidden] {
+  display: none !important;
+}
+
 .boat-alerts-summary {
   display: flex;
   flex-direction: column;
