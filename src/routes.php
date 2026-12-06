@@ -100,7 +100,8 @@ $router->get('admin', [AdminController::class, 'showAdmin']);
 $router->post('api/admin/recalculate_tracks', [AdminController::class, 'recalculateTracks']);
 
 // Mobile / External JSON API
-$router->get('api/auth/authorize', [ApiAuthController::class, 'authorize']);
+$router->get('api/auth/authorize', [ApiAuthController::class, 'showAuthorize']);
+$router->post('api/auth/authorize', [ApiAuthController::class, 'handleAuthorize']);
 $router->get('api/boats', [ApiController::class, 'listBoats']);
 $router->get('api/trips', [ApiController::class, 'listTrips']);
 $router->post('api/trips', [ApiController::class, 'createTrip']);

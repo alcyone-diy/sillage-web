@@ -534,4 +534,11 @@ return [
     'trip_shared_badge' => 'Partagée',
     'leave_trip' => 'Se retirer de cette navigation',
     'confirm_leave_trip' => 'Êtes-vous sûr de vouloir vous retirer de cette navigation ? Elle disparaîtra de votre carnet de bord, mais restera disponible pour les autres membres.',
+
+    // Mobile API Authorization
+    'api_auth_title' => 'Connexion d\'un appareil',
+    'api_auth_desc' => 'Une application souhaite connecter cet appareil à votre compte Sillage pour synchroniser vos bateaux et traces GPX.',
+    'api_auth_device_label' => 'Appareil',
+    'api_auth_note' => 'Si un jeton existe déjà pour cet appareil, il sera remplacé par un nouveau jeton sécurisé.',
+    'api_auth_confirm_btn' => 'Autoriser cet appareil',
 ];

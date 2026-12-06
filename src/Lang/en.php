@@ -534,4 +534,11 @@ return [
     'trip_shared_badge' => 'Shared',
     'leave_trip' => 'Leave this trip',
     'confirm_leave_trip' => 'Are you sure you want to leave this trip? It will be removed from your logbook, while remaining available for the other members.',
+
+    // Mobile API Authorization
+    'api_auth_title' => 'Authorize Device',
+    'api_auth_desc' => 'An application wants to connect this device to your Sillage account to sync your boats and GPX tracks.',
+    'api_auth_device_label' => 'Device',
+    'api_auth_note' => 'If a token already exists for this device, it will be replaced with a new secure token.',
+    'api_auth_confirm_btn' => 'Authorize this device',
 ];
