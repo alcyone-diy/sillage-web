@@ -173,6 +173,8 @@ test('Router dispatches GET/POST/HEAD and supports middleware short-circuiting',
 test('Auth URL & redirect sanitizers block unsafe inputs', function (): void {
     assertSame('?route=dashboard', \App\Core\Auth::sanitizeLocalRedirect('https://evil.com/phish'), 'External redirect not blocked');
     assertSame('?route=dashboard', \App\Core\Auth::sanitizeLocalRedirect('//evil.com'), 'Protocol-relative redirect not blocked');
+    assertSame('?route=dashboard', \App\Core\Auth::sanitizeLocalRedirect('/\\evil.com'), 'Backslash redirect not blocked');
+    assertSame('?route=dashboard', \App\Core\Auth::sanitizeLocalRedirect("/about\x00evil"), 'Control-char redirect not blocked');
     assertSame('?route=trip&id=4', \App\Core\Auth::sanitizeLocalRedirect('?route=trip&id=4'), 'Local query redirect rejected');
     assertSame('/about', \App\Core\Auth::sanitizeLocalRedirect('/about'), 'Local path redirect rejected');
 

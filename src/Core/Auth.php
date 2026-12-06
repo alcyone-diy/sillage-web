@@ -116,15 +116,20 @@ class Auth {
             return $fallback;
         }
         $redirect = trim($redirect);
-        if ($redirect === '' || preg_match('/[\r\n]/', $redirect)) {
+        if ($redirect === '' || preg_match('/[\x00-\x1f\\\\]/', $redirect)) {
             return $fallback;
         }
         // Allow query-only local routes like "?route=dashboard"
         if (str_starts_with($redirect, '?')) {
             return $redirect;
         }
-        // Allow root-relative paths like "/trip?id=1", but reject protocol-relative "//evil.com"
-        if (str_starts_with($redirect, '/') && !str_starts_with($redirect, '//')) {
+        // Allow root-relative paths like "/trip?id=1", rejecting protocol-relative "//evil.com" or host-bearing URLs
+        if (
+            str_starts_with($redirect, '/')
+            && !str_starts_with($redirect, '//')
+            && parse_url($redirect, PHP_URL_HOST) === null
+            && parse_url($redirect, PHP_URL_SCHEME) === null
+        ) {
             return $redirect;
         }
         return $fallback;

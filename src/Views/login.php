@@ -102,9 +102,17 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
         const verifyResult = await verifyRes.json();
         if (verifyResult.success) {
             const urlParams = new URLSearchParams(window.location.search);
-            const redirectTarget = urlParams.get('redirect') || '';
-            const isSafeLocal = redirectTarget.startsWith('?') || (redirectTarget.startsWith('/') && !redirectTarget.startsWith('//'));
-            window.location.href = isSafeLocal ? redirectTarget : '?route=dashboard';
+            const redirectTarget = (urlParams.get('redirect') || '').trim();
+            let safeRedirect = '?route=dashboard';
+            if (redirectTarget && !/[\\\x00-\x1f]/.test(redirectTarget) && (redirectTarget.startsWith('?') || (redirectTarget.startsWith('/') && !redirectTarget.startsWith('//')))) {
+                try {
+                    const resolved = new URL(redirectTarget, window.location.origin);
+                    if (resolved.origin === window.location.origin) {
+                        safeRedirect = resolved.pathname + resolved.search + resolved.hash;
+                    }
+                } catch (_) {}
+            }
+            window.location.href = safeRedirect;
         } else {
             alert(<?= json_encode(__('error')) ?> + " " + verifyResult.error);
         }
