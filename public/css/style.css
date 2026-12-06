@@ -2575,3 +2575,36 @@ ul.app-checklist li::before {
     padding: 1rem;
   }
 }
+
+/* ============================================================
+   Trip Crew & Skippers
+   ============================================================ */
+.crew-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.crew-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.crew-role-select {
+  width: auto !important;
+  min-width: 165px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .crew-entry {
+    flex-wrap: wrap;
+  }
+
+  .crew-role-select {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+}

@@ -166,6 +166,38 @@ ob_start();
                 <textarea id="comment" name="comment" rows="5" class="form-control glass-input" placeholder="<?= __('comment_placeholder') ?>"><?= $isEdit ? htmlspecialchars($trip->comment ?? '') : '' ?></textarea>
             </div>
         </div>
+
+        <div class="form-section glass-card mb-4">
+            <h3 style="margin-bottom: 0.4rem; padding-bottom: 0.5rem; border-bottom: 1px solid rgba(0,0,0,0.05);">👥 <?= __('trip_crew_section_title') ?></h3>
+            <p class="text-muted text-sm mb-3"><?= __('trip_crew_section_desc') ?></p>
+
+            <?php if (!empty($suggestedCoowners)): ?>
+                <div class="crew-suggestions mb-3" id="crewSuggestions">
+                    <span class="text-muted text-sm"><?= __('trip_crew_quick_add') ?></span>
+                    <?php foreach ($suggestedCoowners as $coName): ?>
+                        <button type="button" class="boat-filter-pill js-quick-add-crew" data-crew-name="<?= htmlspecialchars($coName) ?>">+ <?= htmlspecialchars($coName) ?></button>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+
+            <div id="crewContainer">
+                <?php foreach (($existingCrew ?? []) as $member): ?>
+                    <div class="crew-entry mb-2">
+                        <select name="crew_role[]" class="form-control glass-input crew-role-select">
+                            <option value="crew" <?= !$member->isSkipper() ? 'selected' : '' ?>>👥 <?= __('crew_member') ?></option>
+                            <option value="skipper" <?= $member->isSkipper() ? 'selected' : '' ?>>🧑‍✈️ <?= __('is_skipper') ?></option>
+                        </select>
+                        <input type="text" name="crew_name[]" class="form-control glass-input flex-grow-1" placeholder="<?= __('trip_crew_name_placeholder') ?>" value="<?= htmlspecialchars($member->name) ?>">
+                        <?php if ($member->isLinkedUser()): ?>
+                            <span class="badge badge-coowner hide-on-mobile" title="<?= __('trip_crew_sillage_account') ?>">✓ Sillage</span>
+                        <?php endif; ?>
+                        <button type="button" class="btn-icon remove-crew" style="background: transparent; border: none; color: #dc3545; cursor: pointer; padding: 0.4rem; font-size: 1.25rem; line-height: 1;" title="<?= __('remove') ?>">&times;</button>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+
+            <button type="button" id="addCrewBtn" class="btn btn-outline mt-2" style="font-size: 0.9rem; padding: 0.5rem 1rem;"><?= __('trip_crew_add_btn') ?></button>
+        </div>
         
         <div class="form-section glass-card mb-4">
             <h3 style="margin-bottom: 1.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid rgba(0,0,0,0.05);"><?= __('useful_links') ?></h3>
@@ -272,9 +304,93 @@ ob_start();
 $linkUrlPlaceholder = addslashes(__('link_url'));
 $linkLabelPlaceholder = addslashes(__('link_label'));
 $removeLinkPlaceholder = addslashes(__('remove_link'));
+$crewNamePlaceholderJs = json_encode(__('trip_crew_name_placeholder'), JSON_UNESCAPED_UNICODE);
+$crewRoleLabelJs = json_encode(__('crew_member'), JSON_UNESCAPED_UNICODE);
+$skipperRoleLabelJs = json_encode(__('is_skipper'), JSON_UNESCAPED_UNICODE);
+$removeLabelJs = json_encode(__('remove'), JSON_UNESCAPED_UNICODE);
 $extraJs = <<<JS
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    const crewContainer = document.getElementById('crewContainer');
+    const addCrewBtn = document.getElementById('addCrewBtn');
+    const crewI18n = {
+        placeholder: {$crewNamePlaceholderJs},
+        crew: {$crewRoleLabelJs},
+        skipper: {$skipperRoleLabelJs},
+        remove: {$removeLabelJs},
+    };
+
+    function appendCrewRow(prefillName = '', prefillRole = 'crew') {
+        if (!crewContainer) return;
+        const div = document.createElement('div');
+        div.className = 'crew-entry mb-2';
+
+        const select = document.createElement('select');
+        select.name = 'crew_role[]';
+        select.className = 'form-control glass-input crew-role-select';
+
+        const optCrew = document.createElement('option');
+        optCrew.value = 'crew';
+        optCrew.textContent = '👥 ' + crewI18n.crew;
+        optCrew.selected = prefillRole !== 'skipper';
+
+        const optSkipper = document.createElement('option');
+        optSkipper.value = 'skipper';
+        optSkipper.textContent = '🧑‍✈️ ' + crewI18n.skipper;
+        optSkipper.selected = prefillRole === 'skipper';
+
+        select.appendChild(optCrew);
+        select.appendChild(optSkipper);
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.name = 'crew_name[]';
+        input.className = 'form-control glass-input flex-grow-1';
+        input.placeholder = crewI18n.placeholder;
+        if (prefillName) input.value = prefillName;
+
+        const rmBtn = document.createElement('button');
+        rmBtn.type = 'button';
+        rmBtn.className = 'btn-icon remove-crew';
+        rmBtn.style.cssText = 'background: transparent; border: none; color: #dc3545; cursor: pointer; padding: 0.4rem; font-size: 1.25rem; line-height: 1;';
+        rmBtn.title = crewI18n.remove;
+        rmBtn.innerHTML = '&times;';
+
+        div.appendChild(select);
+        div.appendChild(input);
+        div.appendChild(rmBtn);
+        crewContainer.appendChild(div);
+        if (!prefillName) {
+            input.focus();
+        }
+    }
+
+    if (addCrewBtn) {
+        addCrewBtn.addEventListener('click', function() {
+            appendCrewRow('', 'crew');
+        });
+    }
+
+    if (crewContainer) {
+        crewContainer.addEventListener('click', function(e) {
+            if (e.target.classList.contains('remove-crew')) {
+                e.target.closest('.crew-entry').remove();
+            }
+        });
+    }
+
+    document.querySelectorAll('.js-quick-add-crew').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const name = this.getAttribute('data-crew-name') || '';
+            if (!name || !crewContainer) return;
+            const existing = Array.from(crewContainer.querySelectorAll('input[name="crew_name[]"]'))
+                .some(inp => inp.value.trim().toLowerCase() === name.toLowerCase());
+            if (!existing) {
+                appendCrewRow(name, 'crew');
+            }
+        });
+    });
+
     const linksContainer = document.getElementById('linksContainer');
     const addLinkBtn = document.getElementById('addLinkBtn');
     

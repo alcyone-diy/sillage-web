@@ -1,6 +1,9 @@
 <?php
 $pageTitle = htmlspecialchars($trip->title) . ' - ' . __('site_title');
 $isOwner = isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] === (int)$trip->user_id;
+$isCrewMember = $isCrewMember ?? false;
+$canDownloadGpx = $isOwner || $isCrewMember;
+$viewerIsSkipper = $viewerIsSkipper ?? $trip->isSkipper();
 ob_start();
 ?>
 
@@ -19,7 +22,7 @@ ob_start();
                 <span>📅 <?= htmlspecialchars($trip->start_date) ?></span> &bull; 
             <?php endif; ?>
             <span>👁️ <?= $trip->views_count ?> <?= __('views') ?></span> &bull;
-            <span><?= $trip->isSkipper() ? '🧑‍✈️ ' . __('is_skipper') : '👥 ' . __('crew_member') ?></span>
+            <span><?= $viewerIsSkipper ? '🧑‍✈️ ' . __('is_skipper') : '👥 ' . __('crew_member') ?></span>
         </div>
         
         <?php if ($trip->comment): ?>
@@ -28,6 +31,24 @@ ob_start();
             </div>
         <?php endif; ?>
         
+        <?php if (!empty($tripCrew)): ?>
+            <div class="trip-crew-bar mt-3 pt-3" style="border-top: 1px solid rgba(0,0,0,0.05);">
+                <div class="d-flex align-items-center" style="flex-wrap: wrap; gap: 0.45rem;">
+                    <span class="text-muted text-sm" style="font-weight: 600;"><?= __('trip_crew_label') ?> :</span>
+                    <?php if (!empty($tripCreator)): ?>
+                        <span class="badge <?= $trip->isSkipper() ? 'badge-skipper' : 'badge-crew' ?>">
+                            <?= $trip->isSkipper() ? '🧑‍✈️' : '👥' ?> <?= htmlspecialchars($tripCreator->username) ?>
+                        </span>
+                    <?php endif; ?>
+                    <?php foreach ($tripCrew as $member): ?>
+                        <span class="badge <?= $member->isSkipper() ? 'badge-skipper' : 'badge-crew' ?>" title="<?= htmlspecialchars($member->isSkipper() ? __('is_skipper') : __('crew_member')) ?>">
+                            <?= $member->isSkipper() ? '🧑‍✈️' : '👥' ?> <?= htmlspecialchars($member->name) ?>
+                        </span>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <?php if (!empty($links)): ?>
             <div class="trip-links mt-3 pt-3" style="border-top: 1px solid rgba(0,0,0,0.05);">
                 <div class="d-flex" style="flex-wrap: wrap; gap: 0.5rem; padding-top: 0.5rem;">
@@ -42,10 +63,12 @@ ob_start();
         <?php endif; ?>
     </div>
     
-    <?php if ($isOwner): ?>
+    <?php if ($canDownloadGpx): ?>
         <div class="trip-owner-actions">
             <div class="d-flex owner-actions-row" style="gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.5rem;">
-                <span class="badge badge-<?= htmlspecialchars($trip->visibility) ?>"><?= htmlspecialchars(__($trip->visibility)) ?></span>
+                <?php if ($isOwner): ?>
+                    <span class="badge badge-<?= htmlspecialchars($trip->visibility) ?>"><?= htmlspecialchars(__($trip->visibility)) ?></span>
+                <?php endif; ?>
                 <?php if (!empty($tracksData)): ?>
                     <?php if (count($tracksData) === 1): ?>
                         <a href="?route=download_gpx&step_id=<?= (int)$tracksData[0]['step_id'] ?>" download class="btn btn-outline btn-sm gpx-download-btn" title="<?= htmlspecialchars(__('download_gpx')) ?>">
@@ -87,9 +110,11 @@ ob_start();
                         </div>
                     <?php endif; ?>
                 <?php endif; ?>
-                <a href="?route=edit_trip&id=<?= $trip->id ?>" class="btn btn-outline btn-sm"><?= __('edit_trip') ?></a>
+                <?php if ($isOwner): ?>
+                    <a href="?route=edit_trip&id=<?= $trip->id ?>" class="btn btn-outline btn-sm"><?= __('edit_trip') ?></a>
+                <?php endif; ?>
             </div>
-            <?php if ($trip->visibility === 'unlisted'): ?>
+            <?php if ($isOwner && $trip->visibility === 'unlisted'): ?>
                 <div class="share-link-box">
                     <button class="btn btn-outline btn-sm" id="copyBtn" data-token="<?= htmlspecialchars($trip->unlisted_token) ?>" onclick="copyShareUrl()"><?= __('copy_link') ?></button>
                     <button class="btn btn-outline btn-sm" onclick="regenerateToken(<?= $trip->id ?>)" title="<?= htmlspecialchars(__('generate_new_link')) ?>"><?= __('regenerate') ?></button>

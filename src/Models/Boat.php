@@ -228,12 +228,16 @@ class Boat {
             JOIN users u ON u.id = b.user_id
             LEFT JOIN (
                 SELECT
-                    boat_id,
-                    COUNT(id) AS trips_count,
-                    SUM(CAST(MAX(1, COALESCE(julianday(end_date) - julianday(start_date) + 1, 1)) AS INTEGER)) AS total_days
-                FROM trips
-                WHERE user_id = :user_id_trips AND boat_id IS NOT NULL
-                GROUP BY boat_id
+                    t.boat_id,
+                    COUNT(t.id) AS trips_count,
+                    SUM(CAST(MAX(1, COALESCE(julianday(t.end_date) - julianday(t.start_date) + 1, 1)) AS INTEGER)) AS total_days
+                FROM trips t
+                WHERE t.boat_id IS NOT NULL
+                  AND (
+                      t.user_id = :user_id_trips
+                      OR EXISTS (SELECT 1 FROM trip_crew tc WHERE tc.trip_id = t.id AND tc.user_id = :user_id_trips_crew)
+                  )
+                GROUP BY t.boat_id
             ) trip_agg ON trip_agg.boat_id = b.id
             LEFT JOIN (
                 SELECT
@@ -242,7 +246,11 @@ class Boat {
                 FROM trips t
                 JOIN trip_steps s ON s.trip_id = t.id
                 JOIN gpx_tracks g ON g.trip_step_id = s.id
-                WHERE t.user_id = :user_id_dist AND t.boat_id IS NOT NULL
+                WHERE t.boat_id IS NOT NULL
+                  AND (
+                      t.user_id = :user_id_dist
+                      OR EXISTS (SELECT 1 FROM trip_crew tc WHERE tc.trip_id = t.id AND tc.user_id = :user_id_dist_crew)
+                  )
                 GROUP BY t.boat_id
             ) dist_agg ON dist_agg.boat_id = b.id
             WHERE b.user_id = :user_id
@@ -257,7 +265,9 @@ class Boat {
             'user_id_case' => $userId,
             'user_id_coowner' => $userId,
             'user_id_trips' => $userId,
+            'user_id_trips_crew' => $userId,
             'user_id_dist' => $userId,
+            'user_id_dist_crew' => $userId,
         ]);
         return $stmt->fetchAll(PDO::FETCH_CLASS, self::class);
     }

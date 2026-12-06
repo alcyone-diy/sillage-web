@@ -511,4 +511,14 @@ return [
     'prov_cat_condiments' => 'Condiments & Épices',
     'prov_cat_hygiene' => 'Hygiène & Ménage',
     'prov_cat_other' => 'Autre',
+
+    // Trip Crew & Skippers
+    'trip_crew_section_title' => 'Équipage & Chefs de bord',
+    'trip_crew_section_desc' => 'Ajoutez des membres d\'équipage ou un autre chef de bord : saisissez un pseudo/email Sillage (la sortie s\'ajoutera à son carnet de bord) ou simplement un prénom libre.',
+    'trip_crew_quick_add' => 'Ajout rapide :',
+    'trip_crew_name_placeholder' => 'Pseudo Sillage ou prénom libre...',
+    'trip_crew_add_btn' => '+ Ajouter une personne',
+    'trip_crew_sillage_account' => 'Compte Sillage lié',
+    'trip_crew_label' => 'Équipage',
+    'trip_shared_by' => 'Par',
 ];

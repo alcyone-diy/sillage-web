@@ -4,9 +4,11 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Models\Boat;
 use App\Models\Trip;
+use App\Models\TripCrew;
 use App\Models\TripStep;
 use App\Models\GpxTrack;
 use App\Models\TripLink;
+use App\Models\User;
 use App\Services\GpxTrackService;
 
 class TripController {
@@ -38,6 +40,8 @@ class TripController {
         $userId = Auth::requireUser();
         $userBoats = Boat::findAllByUser($userId);
         $previousBoatNames = Trip::getPreviousBoatNames($userId);
+        $suggestedCoowners = TripCrew::getSuggestedCoownersForUser($userId);
+        $existingCrew = [];
 
         $preselectedBoatId = null;
         if (isset($_GET['boat_id']) && is_numeric($_GET['boat_id'])) {
@@ -48,6 +52,32 @@ class TripController {
         }
 
         require SRC_PATH . '/Views/trip_form.php';
+    }
+
+    /**
+     * @return array<int, array{identifier: string, role: string}>
+     */
+    private function parseCrewFromPost(): array {
+        $entries = [];
+        if (!isset($_POST['crew_name']) || !is_array($_POST['crew_name'])) {
+            return $entries;
+        }
+        $roles = (isset($_POST['crew_role']) && is_array($_POST['crew_role'])) ? $_POST['crew_role'] : [];
+        foreach ($_POST['crew_name'] as $idx => $rawName) {
+            if (!is_string($rawName)) {
+                continue;
+            }
+            $name = trim($rawName);
+            if ($name === '') {
+                continue;
+            }
+            $role = isset($roles[$idx]) && is_string($roles[$idx]) ? $roles[$idx] : 'crew';
+            $entries[] = [
+                'identifier' => $name,
+                'role' => TripCrew::sanitizeRole($role),
+            ];
+        }
+        return $entries;
     }
 
     private function resolveBoatSelection(int $userId, mixed $rawBoatId, mixed $rawBoatName): array {
@@ -90,6 +120,9 @@ class TripController {
                 }
             }
             
+            // Handle Crew
+            TripCrew::replaceForTrip($trip->id, $userId, $this->parseCrewFromPost());
+
             // Handle GPX upload
             if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
                 GpxTrackService::attachMultipleUploads($trip, $_FILES['gpx_files']);
@@ -117,6 +150,8 @@ class TripController {
         
         $existingSteps = TripStep::findByTripId($trip->id);
         $existingLinks = TripLink::findByTripId($trip->id);
+        $existingCrew = TripCrew::findByTripId($trip->id);
+        $suggestedCoowners = TripCrew::getSuggestedCoownersForUser($userId);
         
         $userBoats = Boat::findAllByUser($userId);
         $previousBoatNames = Trip::getPreviousBoatNames($userId);
@@ -162,6 +197,9 @@ class TripController {
             }
         }
         
+        // Handle Crew
+        TripCrew::replaceForTrip($trip->id, $userId, $this->parseCrewFromPost());
+
         // Handle new GPX uploads if any
         if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
             GpxTrackService::attachMultipleUploads($trip, $_FILES['gpx_files']);
@@ -258,10 +296,13 @@ class TripController {
         }
         
         // Visibility checks
-        $isOwner = isset($_SESSION['user_id']) && $_SESSION['user_id'] == $trip->user_id;
+        $currentUserId = Auth::currentUserId();
+        $isOwner = ($currentUserId !== null && $currentUserId === (int)$trip->user_id);
+        $isCrewMember = ($currentUserId !== null && !$isOwner && TripCrew::isMember($trip->id, $currentUserId));
+        $hasTripAccess = $isOwner || $isCrewMember;
         
-        if ($trip->visibility === 'private' && !$isOwner) {
-            if (!isset($_SESSION['user_id'])) {
+        if ($trip->visibility === 'private' && !$hasTripAccess) {
+            if ($currentUserId === null) {
                 $target = '?route=trip&' . ($id ? 'id='.$id : 'token='.$token);
                 header('Location: ?route=login&redirect=' . urlencode($target));
                 exit;
@@ -278,8 +319,17 @@ class TripController {
         
         $steps = TripStep::findByTripId($trip->id);
         $links = TripLink::findByTripId($trip->id);
-        $linkedBoat = ($isOwner && $trip->boat_id !== null) ? Boat::findById($trip->boat_id) : null;
-        if ($linkedBoat && !$linkedBoat->hasAccess((int)$_SESSION['user_id'])) {
+        $tripCreator = User::findById((int)$trip->user_id);
+        $tripCrew = TripCrew::findByTripId($trip->id);
+        $viewerIsSkipper = $trip->isSkipper();
+        if ($isCrewMember && $currentUserId !== null) {
+            $crewRole = TripCrew::getRoleForUser($trip->id, $currentUserId);
+            if ($crewRole !== null) {
+                $viewerIsSkipper = ($crewRole === 'skipper');
+            }
+        }
+        $linkedBoat = ($hasTripAccess && $trip->boat_id !== null) ? Boat::findById($trip->boat_id) : null;
+        if ($linkedBoat && ($currentUserId === null || !$linkedBoat->hasAccess($currentUserId))) {
             $linkedBoat = null;
         }
         $tracksData = [];
@@ -315,16 +365,16 @@ class TripController {
             $tripRecord = Trip::findById($step->trip_id);
             if ($tripRecord) {
                 $currentUserId = Auth::currentUserId();
-                $isOwner = ($currentUserId !== null && $currentUserId === (int)$tripRecord->user_id);
+                $hasAccess = ($currentUserId !== null && $tripRecord->hasAccess($currentUserId));
 
-                if ($tripRecord->visibility === 'private' && !$isOwner) {
+                if ($tripRecord->visibility === 'private' && !$hasAccess) {
                     http_response_code(403);
                     header('Content-Type: application/json');
                     echo json_encode(['error' => 'Forbidden']);
                     exit;
                 }
 
-                if ($tripRecord->visibility === 'unlisted' && !$isOwner) {
+                if ($tripRecord->visibility === 'unlisted' && !$hasAccess) {
                     $providedToken = (isset($_GET['token']) && is_string($_GET['token'])) ? $_GET['token'] : '';
                     if ($providedToken === '' || empty($tripRecord->unlisted_token) || !hash_equals($tripRecord->unlisted_token, $providedToken)) {
                         http_response_code(403);
@@ -390,7 +440,7 @@ class TripController {
             }
 
             $trip = Trip::findById($step->trip_id);
-            if (!$trip || (int)$trip->user_id !== $userId) {
+            if (!$trip || !$trip->hasAccess($userId)) {
                 http_response_code(403);
                 require SRC_PATH . '/Views/403.php';
                 exit;
@@ -437,7 +487,7 @@ class TripController {
                 require SRC_PATH . '/Views/404.php';
                 exit;
             }
-            if ((int)$trip->user_id !== $userId) {
+            if (!$trip->hasAccess($userId)) {
                 http_response_code(403);
                 require SRC_PATH . '/Views/403.php';
                 exit;

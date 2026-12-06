@@ -511,4 +511,14 @@ return [
     'prov_cat_condiments' => 'Condiments & Spices',
     'prov_cat_hygiene' => 'Toiletries & Cleaning',
     'prov_cat_other' => 'Other',
+
+    // Trip Crew & Skippers
+    'trip_crew_section_title' => 'Crew & Skippers',
+    'trip_crew_section_desc' => 'Add crew members or another skipper: enter a Sillage username/email (the trip will appear in their logbook) or simply a free-text name.',
+    'trip_crew_quick_add' => 'Quick add:',
+    'trip_crew_name_placeholder' => 'Sillage username or name...',
+    'trip_crew_add_btn' => '+ Add person',
+    'trip_crew_sillage_account' => 'Linked Sillage account',
+    'trip_crew_label' => 'Crew',
+    'trip_shared_by' => 'By',
 ];

@@ -26,7 +26,7 @@ $showBoatName = $showBoatName ?? true;
         <?php if ($showBoatName && $trip->boat_name): ?>
             <p class="text-sm">
                 <strong><?= __('boat') ?>:</strong>
-                <?php if ($trip->boat_id !== null): ?>
+                <?php if ($trip->boat_id !== null && $trip->has_boat_access): ?>
                     <a href="?route=boat&id=<?= (int)$trip->boat_id ?>" class="trip-boat-link trip-card-nested-link"><?= htmlspecialchars($trip->boat_name) ?></a>
                 <?php else: ?>
                     <?= htmlspecialchars($trip->boat_name) ?>
@@ -46,8 +46,11 @@ $showBoatName = $showBoatName ?? true;
             <p class="text-sm"><strong><?= __('distance') ?>:</strong> <?= number_format($trip->getTotalDistanceNm(), 1, $decPoint, ' ') ?> <?= __('distance_unit') ?></p>
         <?php endif; ?>
 
-        <div class="trip-stats text-muted text-sm mt-2">
+        <div class="trip-stats text-muted text-sm mt-2 d-flex align-items-center" style="gap: 0.6rem; flex-wrap: wrap;">
             <span>👁️ <?= (int)$trip->views_count ?> <?= __('views') ?></span>
+            <?php if (!empty($trip->is_shared_trip) && !empty($trip->creator_username)): ?>
+                <span>&bull; 🤝 <?= __('trip_shared_by') ?> <?= htmlspecialchars($trip->creator_username) ?></span>
+            <?php endif; ?>
         </div>
     </div>
 </article>
