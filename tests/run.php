@@ -1010,5 +1010,25 @@ test('Auth registration validation and case-insensitive User::create email uniqu
     assertSame(true, $u1->update("CAP_{$suffix}", $u1->password_hash), 'User should still be able to change casing of own username');
 });
 
+test('WebAuthn RP_ID validation and userVerification enforcement', function () {
+    assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
+    assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');
+    assertSame(true, \App\Controllers\PasskeyController::isValidRpId('sub.example.org'), 'Subdomain should be valid RP_ID');
+    assertSame(false, \App\Controllers\PasskeyController::isValidRpId(''), 'Empty RP_ID must be rejected');
+    assertSame(false, \App\Controllers\PasskeyController::isValidRpId('example.com:8443'), 'RP_ID with port must be rejected');
+    assertSame(false, \App\Controllers\PasskeyController::isValidRpId('https://example.com'), 'RP_ID with scheme must be rejected');
+    assertSame(false, \App\Controllers\PasskeyController::isValidRpId('Example.COM'), 'Uppercase RP_ID must be rejected');
+    assertSame(false, \App\Controllers\PasskeyController::isValidRpId('-bad.example.com'), 'Leading hyphen must be rejected');
+    assertSame(false, \App\Controllers\PasskeyController::isValidRpId('bad..example.com'), 'Empty label must be rejected');
+    assertSame(false, \App\Controllers\PasskeyController::isValidRpId('example.com/path'), 'Path in RP_ID must be rejected');
+
+    $configSrc = (string)file_get_contents(SRC_PATH . '/config.php');
+    assertTrue(!str_contains($configSrc, "\$_SERVER['HTTP_HOST']"), 'config.php must not derive WEBAUTHN_RP_ID from $_SERVER[HTTP_HOST]');
+
+    $passkeySrc = (string)file_get_contents(SRC_PATH . '/Controllers/PasskeyController.php');
+    assertTrue(!str_contains($passkeySrc, "'discouraged'"), 'PasskeyController must not set userVerification to discouraged');
+    assertTrue(str_contains($passkeySrc, "'required'"), 'PasskeyController must request required userVerification');
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);

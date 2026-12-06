@@ -8,11 +8,23 @@ use App\Utils\Database;
 class PasskeyController {
     private $webAuthn;
 
+    public static function isValidRpId(string $rpId): bool {
+        if ($rpId === '' || strlen($rpId) > 253) {
+            return false;
+        }
+        return (bool)preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/', $rpId);
+    }
+
     public function __construct() {
         if (!class_exists('\lbuchs\WebAuthn\WebAuthn')) {
             $this->jsonError('WebAuthn library not installed', 500);
         }
-        $this->webAuthn = new \lbuchs\WebAuthn\WebAuthn(WEBAUTHN_RP_NAME, WEBAUTHN_RP_ID);
+        $rpId = defined('WEBAUTHN_RP_ID') ? (string)WEBAUTHN_RP_ID : '';
+        if (!self::isValidRpId($rpId)) {
+            error_log('WebAuthn disabled: WEBAUTHN_RP_ID must be pinned in src/config.local.php');
+            $this->jsonError('Passkey authentication is not configured', 503);
+        }
+        $this->webAuthn = new \lbuchs\WebAuthn\WebAuthn(WEBAUTHN_RP_NAME, $rpId);
     }
 
     private function jsonError($message, $code = 400) {
@@ -87,7 +99,7 @@ class PasskeyController {
                 $username,
                 20,
                 true,
-                'discouraged',
+                'required',
                 $crossPlatformAttachment,
                 $existingKeysBin
             );
@@ -123,7 +135,7 @@ class PasskeyController {
 
         try {
             // 4th arg is bool $requireUserVerification
-            $data = $this->webAuthn->processCreate($clientDataJSON, $attestationObject, $challenge, false, true, false);
+            $data = $this->webAuthn->processCreate($clientDataJSON, $attestationObject, $challenge, true, true, false);
 
             // Save to database
             $pdo = Database::getConnection();
@@ -149,7 +161,7 @@ class PasskeyController {
 
     public function apiLoginChallenge() {
         try {
-            $getArgs = $this->webAuthn->getGetArgs();
+            $getArgs = $this->webAuthn->getGetArgs([], 20, true, true, true, true, true, 'required');
             $_SESSION['webauthn_challenge'] = $this->webAuthn->getChallenge();
             $this->jsonSuccess($getArgs);
         } catch (\Throwable $e) {
@@ -197,7 +209,7 @@ class PasskeyController {
                 $credential->public_key,
                 $challenge,
                 $credential->sign_count,
-                false // User verification not strictly required for this demo
+                true // Require user verification (PIN / biometric)
             );
 
             // Login successful

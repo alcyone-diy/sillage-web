@@ -48,10 +48,18 @@ if (file_exists(BASE_PATH . '/vendor/autoload.php')) {
 if (!defined('WEBAUTHN_RP_NAME')) {
     define('WEBAUTHN_RP_NAME', 'Sillage');
 }
-// RP_ID must be a bare domain name without port (can be pinned in config.local.php)
+// RP_ID must be a statically pinned bare domain name without port (set in src/config.local.php or env).
+// Never derive it from the untrusted HTTP_HOST header.
 if (!defined('WEBAUTHN_RP_ID')) {
-    $rawHost = is_string($_SERVER['HTTP_HOST'] ?? null) ? strtolower(trim($_SERVER['HTTP_HOST'])) : '';
-    $bareHost = preg_replace('/:\d+$/', '', $rawHost);
-    $safeHost = ($bareHost !== '' && preg_match('/^[a-z0-9.-]+$/', $bareHost)) ? $bareHost : 'localhost';
-    define('WEBAUTHN_RP_ID', $safeHost);
+    $envRpId = getenv('WEBAUTHN_RP_ID');
+    if (is_string($envRpId) && trim($envRpId) !== '') {
+        define('WEBAUTHN_RP_ID', strtolower(trim($envRpId)));
+    } else {
+        $serverName = is_string($_SERVER['SERVER_NAME'] ?? null) ? strtolower(trim($_SERVER['SERVER_NAME'])) : '';
+        $remoteAddr = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '';
+        $isLocal = PHP_SAPI === 'cli'
+            || (in_array($remoteAddr, ['127.0.0.1', '::1'], true)
+                && in_array($serverName, ['localhost', '127.0.0.1', '::1'], true));
+        define('WEBAUTHN_RP_ID', $isLocal ? 'localhost' : '');
+    }
 }
