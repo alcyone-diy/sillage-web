@@ -213,8 +213,10 @@ document.addEventListener('DOMContentLoaded', () => {
             .then(async data => {
                 if (data.success) {
                     // Remove from DOM
-                    listItem.style.opacity = '0';
-                    setTimeout(() => listItem.remove(), 300);
+                    if (listItem) {
+                        listItem.style.opacity = '0';
+                        setTimeout(() => listItem.remove(), 300);
+                    }
                 } else {
                     await customAlert((lang.error || 'Error:') + ' ' + (data.error || lang.deleteTrackFailed || 'Failed to delete track.'));
                 }
