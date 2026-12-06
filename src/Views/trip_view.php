@@ -128,7 +128,7 @@ ob_start();
 <?php else: ?>
     <!-- Pass tracks data to JS securely -->
     <script>
-        window.TRIP_DATA = <?= json_encode($tracksData) ?>;
+        window.TRIP_DATA = <?= json_encode($tracksData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         window.TRIP_LANG = {
             distance: "<?= __('distance') ?>",
             duration: "<?= __('duration') ?>",
