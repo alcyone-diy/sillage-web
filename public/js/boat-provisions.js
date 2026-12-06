@@ -59,12 +59,20 @@
             .replace(/'/g, '&#39;');
     }
 
+    let sharedAudioCtx = null;
+
     function playBeep(ok) {
         try {
             if (navigator.vibrate) navigator.vibrate(ok ? 50 : [60, 40, 60]);
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (!AudioCtx) return;
-            const ctx = new AudioCtx();
+            if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+                sharedAudioCtx = new AudioCtx();
+            }
+            const ctx = sharedAudioCtx;
+            if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+                ctx.resume().catch(() => {});
+            }
             const osc = ctx.createOscillator();
             const gain = ctx.createGain();
             osc.type = 'sine';
@@ -72,6 +80,12 @@
             gain.gain.value = 0.08;
             osc.connect(gain);
             gain.connect(ctx.destination);
+            osc.onended = () => {
+                try {
+                    osc.disconnect();
+                    gain.disconnect();
+                } catch (_) {}
+            };
             osc.start();
             osc.stop(ctx.currentTime + (ok ? 0.09 : 0.18));
         } catch (_) {}
