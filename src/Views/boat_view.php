@@ -54,7 +54,7 @@ ob_start();
                     <?= $boat->getTypeIcon() ?> <?= htmlspecialchars(__('boat_type_' . $boat->boat_type)) ?>
                 </span>
             <?php endif; ?>
-            <?php if (!empty($hasCoowners) || empty($isBoatOwner)): ?>
+            <?php if (!empty($hasCoowners)): ?>
                 <span class="badge badge-coowner">🤝 <?= __('coowner_badge') ?></span>
             <?php endif; ?>
         </div>

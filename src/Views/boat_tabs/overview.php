@@ -191,42 +191,24 @@ if ((int)($provisionsSummary['alerts_count'] ?? 0) > 0) {
     <div class="glass-card">
         <p class="text-muted text-sm mb-3"><?= __('boat_coowners_desc') ?></p>
 
+        <?php
+            $boatMembers = $boatMembers ?? [];
+            $isSharedBoat = count($boatMembers) > 1;
+        ?>
         <ul class="coowners-list">
-            <?php if (!empty($boatOwner)): ?>
+            <?php foreach ($boatMembers as $member): ?>
                 <li class="coowner-row">
                     <div class="coowner-info">
-                        <div class="avatar-circle"><?= htmlspecialchars($avatarInitial($boatOwner->username)) ?></div>
+                        <div class="avatar-circle <?= $isSharedBoat ? 'coowner-avatar' : '' ?>"><?= htmlspecialchars($avatarInitial($member['username'])) ?></div>
                         <div>
-                            <strong><?= htmlspecialchars($boatOwner->username) ?></strong>
+                            <strong><?= htmlspecialchars($member['username']) ?></strong>
                         </div>
                     </div>
-                    <?php if (!empty($coowners)): ?>
+                    <?php if ($isSharedBoat): ?>
                         <span class="badge badge-coowner">🤝 <?= __('coowner_badge') ?></span>
                     <?php else: ?>
                         <span class="badge badge-boat-type"><?= __('boat_owner_badge') ?></span>
                     <?php endif; ?>
-                </li>
-            <?php endif; ?>
-
-            <?php foreach (($coowners ?? []) as $coowner): ?>
-                <li class="coowner-row">
-                    <div class="coowner-info">
-                        <div class="avatar-circle coowner-avatar"><?= htmlspecialchars($avatarInitial($coowner['username'])) ?></div>
-                        <div>
-                            <strong><?= htmlspecialchars($coowner['username']) ?></strong>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-center" style="gap: 0.6rem;">
-                        <span class="badge badge-coowner">🤝 <?= __('coowner_badge') ?></span>
-                        <?php if (!empty($isBoatOwner)): ?>
-                            <form action="?route=boat_remove_coowner" method="POST" style="margin: 0;" onsubmit="return confirm('<?= addslashes(__('confirm_remove_coowner')) ?>');">
-                                <?= \App\Core\Csrf::field() ?>
-                                <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
-                                <input type="hidden" name="user_id" value="<?= (int)$coowner['id'] ?>">
-                                <button type="submit" class="btn btn-outline btn-xs" style="color: var(--error); border-color: rgba(239,68,68,0.3);"><?= __('remove') ?></button>
-                            </form>
-                        <?php endif; ?>
-                    </div>
                 </li>
             <?php endforeach; ?>
         </ul>
@@ -238,7 +220,7 @@ if ((int)($provisionsSummary['alerts_count'] ?? 0) > 0) {
             <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('add_coowner') ?></button>
         </form>
 
-        <?php if (!empty($coowners)): ?>
+        <?php if ($isSharedBoat): ?>
             <form action="?route=boat_leave" method="POST" class="mt-3" style="text-align: right;" onsubmit="return confirm('<?= addslashes(__('confirm_leave_boat')) ?>');">
                 <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">

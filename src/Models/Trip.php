@@ -67,9 +67,8 @@ class Trip {
                 CASE WHEN t.user_id = :uid_shared THEN 0 ELSE 1 END AS is_shared_trip,
                 u.username AS creator_username,
                 CASE
-                    WHEN t.boat_id IS NOT NULL AND (
-                        b.user_id = :uid_boat_owner
-                        OR EXISTS (SELECT 1 FROM boat_coowners bc WHERE bc.boat_id = t.boat_id AND bc.user_id = :uid_boat_coowner)
+                    WHEN t.boat_id IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM boat_coowners bc WHERE bc.boat_id = t.boat_id AND bc.user_id = :uid_boat_member
                     ) THEN 1 ELSE 0
                 END AS has_boat_access,
                 COALESCE(SUM(g.distance_meters), 0) AS total_distance_meters
@@ -88,8 +87,7 @@ class Trip {
             'uid_skipper' => $user_id,
             'uid_role' => $user_id,
             'uid_shared' => $user_id,
-            'uid_boat_owner' => $user_id,
-            'uid_boat_coowner' => $user_id,
+            'uid_boat_member' => $user_id,
             'uid_crew' => $user_id,
         ];
         if ($boat_id !== null) {

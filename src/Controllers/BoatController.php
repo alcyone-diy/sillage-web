@@ -48,11 +48,9 @@ class BoatController {
             $activeTab = 'overview';
         }
 
-        $isBoatOwner = $boat->isOwner($userId);
         $stats = $boat->getStats($userId);
 
-        $boatOwner = null;
-        $coowners = [];
+        $boatMembers = [];
         $trips = [];
         $unlinkedMatchingTripsCount = 0;
         $equipmentList = [];
@@ -73,9 +71,8 @@ class BoatController {
         }
 
         if ($activeTab === 'overview') {
-            $boatOwner = $boat->getOwner();
-            $coowners = $boat->getCoowners();
-            $hasCoowners = !empty($coowners);
+            $boatMembers = $boat->getMembers();
+            $hasCoowners = count($boatMembers) > 1;
         } else {
             $hasCoowners = $boat->hasCoowners();
             if ($activeTab === 'trips') {
@@ -91,13 +88,11 @@ class BoatController {
 
     public function showCreateForm(): void {
         Auth::requireUser();
-        $isBoatOwner = true;
         require SRC_PATH . '/Views/boat_form.php';
     }
 
     public function handleCreate(): void {
         $userId = Auth::requireUser();
-        $isBoatOwner = true;
 
         $name = Boat::sanitizeString($_POST['name'] ?? null);
         if ($name === null) {
@@ -133,8 +128,7 @@ class BoatController {
             exit;
         }
 
-        $isBoatOwner = $boat->isOwner($userId);
-        $canDeleteBoat = $isBoatOwner && !$boat->hasCoowners();
+        $canDeleteBoat = $boat->canDelete($userId);
         require SRC_PATH . '/Views/boat_form.php';
     }
 
@@ -149,8 +143,7 @@ class BoatController {
             exit;
         }
 
-        $isBoatOwner = $boat->isOwner($userId);
-        $canDeleteBoat = $isBoatOwner && !$boat->hasCoowners();
+        $canDeleteBoat = $boat->canDelete($userId);
         if (!$boat->updateFromArray($_POST)) {
             $error = __('boat_name_required');
             require SRC_PATH . '/Views/boat_form.php';
@@ -166,7 +159,7 @@ class BoatController {
         $boatId = (int)($_POST['boat_id'] ?? 0);
 
         $boat = Boat::findById($boatId);
-        if (!$boat || !$boat->isOwner($userId) || $boat->hasCoowners()) {
+        if (!$boat || !$boat->canDelete($userId)) {
             http_response_code(403);
             require SRC_PATH . '/Views/403.php';
             exit;
@@ -222,13 +215,7 @@ class BoatController {
             exit;
         }
 
-        if ($boat->isOwner($targetUser->id)) {
-            $_SESSION['flash_error'] = __('coowner_is_already_owner');
-            header('Location: ?route=boat&id=' . $boat->id . '#coowners');
-            exit;
-        }
-
-        if ($boat->isCoowner($targetUser->id)) {
+        if ($boat->hasAccess($targetUser->id)) {
             $_SESSION['flash_error'] = __('coowner_already_added');
             header('Location: ?route=boat&id=' . $boat->id . '#coowners');
             exit;
@@ -238,27 +225,6 @@ class BoatController {
             $_SESSION['flash_success'] = __('coowner_added_success');
         } else {
             $_SESSION['flash_error'] = __('coowner_add_failed');
-        }
-
-        header('Location: ?route=boat&id=' . $boat->id . '#coowners');
-        exit;
-    }
-
-    public function handleRemoveCoowner(): void {
-        $userId = Auth::requireUser();
-        $boatId = (int)($_POST['boat_id'] ?? 0);
-        $coownerId = (int)($_POST['user_id'] ?? 0);
-
-        $boat = Boat::findById($boatId);
-        if (!$boat || !$boat->isOwner($userId)) {
-            http_response_code(403);
-            require SRC_PATH . '/Views/403.php';
-            exit;
-        }
-
-        if ($coownerId > 0 && $boat->isCoowner($coownerId)) {
-            $boat->removeCoowner($coownerId);
-            $_SESSION['flash_success'] = __('coowner_removed_success');
         }
 
         header('Location: ?route=boat&id=' . $boat->id . '#coowners');

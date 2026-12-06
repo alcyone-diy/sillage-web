@@ -57,7 +57,6 @@ $router->get('edit_boat', [BoatController::class, 'showEditForm']);
 $router->post('edit_boat', [BoatController::class, 'handleEdit']);
 $router->post('delete_boat', [BoatController::class, 'handleDelete']);
 $router->post('boat_add_coowner', [BoatController::class, 'handleAddCoowner']);
-$router->post('boat_remove_coowner', [BoatController::class, 'handleRemoveCoowner']);
 $router->post('boat_leave', [BoatController::class, 'handleLeaveBoat']);
 $router->post('boat_link_trips', [BoatController::class, 'handleLinkExistingTrips']);
 

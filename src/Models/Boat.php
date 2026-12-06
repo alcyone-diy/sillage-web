@@ -46,7 +46,6 @@ class Boat {
     public int $total_days = 0;
     public bool $is_coowner = false;
     public int $coowners_count = 0;
-    public ?string $owner_username = null;
 
     public function getTotalDistanceNm(): float {
         return round($this->total_distance_meters / 1852.0, 1);
@@ -218,14 +217,12 @@ class Boat {
         $stmt = $pdo->prepare('
             SELECT
                 b.*,
-                u.username AS owner_username,
-                CASE WHEN b.user_id = :user_id_case THEN 0 ELSE 1 END AS is_coowner,
-                (SELECT COUNT(*) FROM boat_coowners bc_cnt WHERE bc_cnt.boat_id = b.id) AS coowners_count,
+                CASE WHEN (SELECT COUNT(*) FROM boat_coowners bc_cnt WHERE bc_cnt.boat_id = b.id) > 1 THEN 1 ELSE 0 END AS is_coowner,
+                MAX(0, (SELECT COUNT(*) FROM boat_coowners bc_cnt WHERE bc_cnt.boat_id = b.id) - 1) AS coowners_count,
                 COALESCE(trip_agg.trips_count, 0) AS trips_count,
                 COALESCE(trip_agg.total_days, 0) AS total_days,
                 COALESCE(dist_agg.total_distance_meters, 0) AS total_distance_meters
             FROM boats b
-            JOIN users u ON u.id = b.user_id
             LEFT JOIN (
                 SELECT
                     t.boat_id,
@@ -253,17 +250,14 @@ class Boat {
                   )
                 GROUP BY t.boat_id
             ) dist_agg ON dist_agg.boat_id = b.id
-            WHERE b.user_id = :user_id
-               OR EXISTS (
-                   SELECT 1 FROM boat_coowners bc
-                   WHERE bc.boat_id = b.id AND bc.user_id = :user_id_coowner
-               )
+            WHERE EXISTS (
+                SELECT 1 FROM boat_coowners bc
+                WHERE bc.boat_id = b.id AND bc.user_id = :user_id
+            )
             ORDER BY b.name ASC
         ');
         $stmt->execute([
             'user_id' => $userId,
-            'user_id_case' => $userId,
-            'user_id_coowner' => $userId,
             'user_id_trips' => $userId,
             'user_id_trips_crew' => $userId,
             'user_id_dist' => $userId,
@@ -272,11 +266,7 @@ class Boat {
         return $stmt->fetchAll(PDO::FETCH_CLASS, self::class);
     }
 
-    public function isOwner(int $userId): bool {
-        return (int)$this->user_id === $userId;
-    }
-
-    public function isCoowner(int $userId): bool {
+    public function isMember(int $userId): bool {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('SELECT 1 FROM boat_coowners WHERE boat_id = :boat_id AND user_id = :user_id LIMIT 1');
         $stmt->execute([
@@ -287,24 +277,30 @@ class Boat {
     }
 
     public function hasAccess(int $userId): bool {
-        return $this->isOwner($userId) || $this->isCoowner($userId);
+        return $this->isMember($userId);
+    }
+
+    public function getMemberCount(): int {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM boat_coowners WHERE boat_id = :boat_id');
+        $stmt->execute(['boat_id' => $this->id]);
+        return (int)$stmt->fetchColumn();
     }
 
     public function hasCoowners(): bool {
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('SELECT 1 FROM boat_coowners WHERE boat_id = :boat_id LIMIT 1');
-        $stmt->execute(['boat_id' => $this->id]);
-        return (bool)$stmt->fetchColumn();
+        return $this->getMemberCount() > 1;
     }
 
-    public function getOwner(): ?User {
-        return User::findById($this->user_id);
+    public function canDelete(int $userId): bool {
+        return $this->hasAccess($userId) && $this->getMemberCount() === 1;
     }
 
     /**
+     * Returns all equal members (owners/co-owners) of this boat.
+     *
      * @return array<int, array{id: int, username: string, created_at: string}>
      */
-    public function getCoowners(): array {
+    public function getMembers(): array {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('
             SELECT u.id, u.username, bc.created_at
@@ -318,7 +314,7 @@ class Boat {
     }
 
     public function addCoowner(int $userId): bool {
-        if ($this->isOwner($userId) || $this->isCoowner($userId)) {
+        if ($this->hasAccess($userId)) {
             return false;
         }
         $pdo = Database::getConnection();
@@ -333,53 +329,28 @@ class Boat {
         }
     }
 
-    public function removeCoowner(int $userId): void {
-        self::runInTransaction(function (PDO $pdo) use ($userId): void {
-            // Snapshot current boat name before unlinking this user's trips
-            $unlinkStmt = $pdo->prepare('
-                UPDATE trips
-                SET boat_name = :boat_name, boat_id = NULL
-                WHERE boat_id = :boat_id AND user_id = :user_id
-            ');
-            $unlinkStmt->execute([
-                'boat_name' => $this->name,
-                'boat_id' => $this->id,
-                'user_id' => $userId,
-            ]);
-
-            $stmt = $pdo->prepare('DELETE FROM boat_coowners WHERE boat_id = :boat_id AND user_id = :user_id');
-            $stmt->execute([
-                'boat_id' => $this->id,
-                'user_id' => $userId,
-            ]);
-        });
-    }
-
     /**
-     * Allows any co-owner (including the original creator, if another co-owner exists)
-     * to leave the boat cleanly while preserving trip history and transferring ownership if needed.
+     * Allows any member to leave the boat as long as at least one other member remains.
+     * Preserves trip history and updates boats.user_id reference if needed.
      */
     public function leaveCoownership(int $userId): bool {
-        if ($this->isCoowner($userId)) {
-            $this->removeCoowner($userId);
-            return true;
-        }
-
-        if (!$this->isOwner($userId)) {
+        if (!$this->hasAccess($userId) || $this->getMemberCount() <= 1) {
             return false;
         }
 
         $pdo = Database::getConnection();
-        $nextStmt = $pdo->prepare('SELECT user_id FROM boat_coowners WHERE boat_id = :boat_id ORDER BY id ASC LIMIT 1');
-        $nextStmt->execute(['boat_id' => $this->id]);
-        $nextOwnerId = $nextStmt->fetchColumn();
-        if (!$nextOwnerId) {
-            return false;
+        $nextOwnerId = null;
+        if ((int)$this->user_id === $userId) {
+            $nextStmt = $pdo->prepare('SELECT user_id FROM boat_coowners WHERE boat_id = :boat_id AND user_id != :user_id ORDER BY id ASC LIMIT 1');
+            $nextStmt->execute(['boat_id' => $this->id, 'user_id' => $userId]);
+            $nextOwnerId = $nextStmt->fetchColumn();
+            if (!$nextOwnerId) {
+                return false;
+            }
+            $nextOwnerId = (int)$nextOwnerId;
         }
-        $nextOwnerId = (int)$nextOwnerId;
 
         self::runInTransaction(function (PDO $pdo) use ($userId, $nextOwnerId): void {
-            // Snapshot current boat name before unlinking the leaving owner's trips
             $unlinkStmt = $pdo->prepare('
                 UPDATE trips
                 SET boat_name = :boat_name, boat_id = NULL
@@ -389,23 +360,26 @@ class Boat {
                 'boat_name' => $this->name,
                 'boat_id' => $this->id,
                 'user_id' => $userId,
-            ]);
-
-            // Promote next co-owner to primary owner and remove them from boat_coowners
-            $promoteStmt = $pdo->prepare('UPDATE boats SET user_id = :new_owner_id, updated_at = CURRENT_TIMESTAMP WHERE id = :boat_id');
-            $promoteStmt->execute([
-                'new_owner_id' => $nextOwnerId,
-                'boat_id' => $this->id,
             ]);
 
             $delStmt = $pdo->prepare('DELETE FROM boat_coowners WHERE boat_id = :boat_id AND user_id = :user_id');
             $delStmt->execute([
                 'boat_id' => $this->id,
-                'user_id' => $nextOwnerId,
+                'user_id' => $userId,
             ]);
+
+            if ($nextOwnerId !== null) {
+                $promoteStmt = $pdo->prepare('UPDATE boats SET user_id = :new_owner_id, updated_at = CURRENT_TIMESTAMP WHERE id = :boat_id');
+                $promoteStmt->execute([
+                    'new_owner_id' => $nextOwnerId,
+                    'boat_id' => $this->id,
+                ]);
+            }
         });
 
-        $this->user_id = $nextOwnerId;
+        if ($nextOwnerId !== null) {
+            $this->user_id = $nextOwnerId;
+        }
         return true;
     }
 
@@ -424,23 +398,33 @@ class Boat {
             return null;
         }
 
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('
-            INSERT INTO boats (
-                user_id, name, boat_type, builder, model, year, home_port,
-                length_m, beam_m, draft_m, air_draft_m, displacement_kg, sail_area_m2,
-                engine, fuel_capacity_l, water_capacity_l,
-                registration_number, hin, flag, mmsi, call_sign, notes
-            ) VALUES (
-                :user_id, :name, :boat_type, :builder, :model, :year, :home_port,
-                :length_m, :beam_m, :draft_m, :air_draft_m, :displacement_kg, :sail_area_m2,
-                :engine, :fuel_capacity_l, :water_capacity_l,
-                :registration_number, :hin, :flag, :mmsi, :call_sign, :notes
-            )
-        ');
+        $boatId = 0;
+        self::runInTransaction(function (PDO $pdo) use ($userId, $normalized, &$boatId): void {
+            $stmt = $pdo->prepare('
+                INSERT INTO boats (
+                    user_id, name, boat_type, builder, model, year, home_port,
+                    length_m, beam_m, draft_m, air_draft_m, displacement_kg, sail_area_m2,
+                    engine, fuel_capacity_l, water_capacity_l,
+                    registration_number, hin, flag, mmsi, call_sign, notes
+                ) VALUES (
+                    :user_id, :name, :boat_type, :builder, :model, :year, :home_port,
+                    :length_m, :beam_m, :draft_m, :air_draft_m, :displacement_kg, :sail_area_m2,
+                    :engine, :fuel_capacity_l, :water_capacity_l,
+                    :registration_number, :hin, :flag, :mmsi, :call_sign, :notes
+                )
+            ');
 
-        $stmt->execute(array_merge(['user_id' => $userId], $normalized));
-        return self::findById((int)$pdo->lastInsertId());
+            $stmt->execute(array_merge(['user_id' => $userId], $normalized));
+            $boatId = (int)$pdo->lastInsertId();
+
+            $memberStmt = $pdo->prepare('INSERT OR IGNORE INTO boat_coowners (boat_id, user_id) VALUES (:boat_id, :user_id)');
+            $memberStmt->execute([
+                'boat_id' => $boatId,
+                'user_id' => $userId,
+            ]);
+        });
+
+        return $boatId > 0 ? self::findById($boatId) : null;
     }
 
     public function updateFromArray(array $data): bool {

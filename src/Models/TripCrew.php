@@ -151,30 +151,16 @@ class TripCrew {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('
             SELECT DISTINCT u.username
-            FROM users u
-            WHERE u.id != :uid_self
-              AND (
-                  u.id IN (
-                      SELECT bc.user_id
-                      FROM boat_coowners bc
-                      JOIN boats b ON b.id = bc.boat_id
-                      WHERE b.user_id = :uid_owner
-                         OR EXISTS (SELECT 1 FROM boat_coowners bc2 WHERE bc2.boat_id = b.id AND bc2.user_id = :uid_coowner1)
-                  )
-                  OR u.id IN (
-                      SELECT b.user_id
-                      FROM boats b
-                      JOIN boat_coowners bc ON bc.boat_id = b.id
-                      WHERE bc.user_id = :uid_coowner2
-                  )
-              )
+            FROM boat_coowners bc_other
+            JOIN boat_coowners bc_me ON bc_me.boat_id = bc_other.boat_id
+            JOIN users u ON u.id = bc_other.user_id
+            WHERE bc_me.user_id = :uid_me
+              AND bc_other.user_id != :uid_self
             ORDER BY u.username ASC
         ');
         $stmt->execute([
+            'uid_me' => $userId,
             'uid_self' => $userId,
-            'uid_owner' => $userId,
-            'uid_coowner1' => $userId,
-            'uid_coowner2' => $userId,
         ]);
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }

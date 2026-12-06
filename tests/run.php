@@ -239,14 +239,14 @@ test('Boats, co-owners, UTF-8 trip linking, JOIN resolution, and history preserv
     assertSame(1, $boatStats['crew_trips'], 'Filtered crew count mismatch');
 
     // Co-owner permissions & privacy
-    assertTrue(!$boat->addCoowner($ericId), 'Owner cannot be added as co-owner');
+    assertTrue(!$boat->addCoowner($ericId), 'Existing member cannot be added twice');
     assertTrue($boat->addCoowner($eliseId), 'Adding co-owner failed');
     assertTrue(!$boat->addCoowner($eliseId), 'Duplicate co-owner should fail');
-    assertTrue($boat->hasAccess($eliseId) && !$boat->isOwner($eliseId), 'Co-owner access check failed');
+    assertTrue($boat->hasAccess($eliseId), 'Co-owner access check failed');
     assertTrue(!$boat->hasAccess($charlieId), 'Non-member should not have access');
-    $coowners = $boat->getCoowners();
-    assertSame(1, count($coowners), 'Co-owners count mismatch');
-    assertTrue(!array_key_exists('email', $coowners[0]), 'Co-owner email should not be exposed');
+    $members = $boat->getMembers();
+    assertSame(2, count($members), 'Members count mismatch (Eric + élise)');
+    assertTrue(!array_key_exists('email', $members[0]), 'Member email should not be exposed');
 
     $eliseTrip = \App\Models\Trip::create($eliseId, 'Elise Nav', '2026-05-01', '2026-05-02', $boat->name, null, 'private', true, $boat->id);
     assertSame(2, count(\App\Models\Trip::findByBoatId($boat->id, $ericId)), 'Owner trip isolation failed');
@@ -258,19 +258,24 @@ test('Boats, co-owners, UTF-8 trip linking, JOIN resolution, and history preserv
     assertSame('Étoile II', \App\Models\Trip::findById($eliseTrip->id)->boat_name, 'Co-owner trip name not updated');
     assertSame('Dufour 360', \App\Models\Trip::findById($borrowed->id)->boat_name, 'Borrowed trip should be untouched');
 
-    // Removing co-owner preserves boat_name and unlinks trip
-    $boat->removeCoowner($eliseId);
+    // Leaving co-ownership preserves boat_name and unlinks trip
+    assertSame(true, $boat->leaveCoownership($eliseId), 'Co-owner should be able to leave');
     $eliseAfter = \App\Models\Trip::findById($eliseTrip->id);
-    assertSame(null, $eliseAfter->boat_id, 'Removed co-owner trip should be unlinked');
-    assertSame('Étoile II', $eliseAfter->boat_name, 'Removed co-owner trip should preserve boat_name');
+    assertSame(null, $eliseAfter->boat_id, 'Leaving member trip should be unlinked');
+    assertSame('Étoile II', $eliseAfter->boat_name, 'Leaving member trip should preserve boat_name');
 
     // Creator leaving a shared boat transfers ownership to remaining co-owner
     $boat->addCoowner($eliseId);
+    assertSame(2, $boat->getMemberCount(), 'Boat should have 2 equal members');
     assertSame(true, $boat->hasCoowners(), 'Boat should report hasCoowners=true');
+    assertSame(false, $boat->canDelete($ericId), 'Neither member can delete while shared');
+    assertSame(false, $boat->canDelete($eliseId), 'Neither member can delete while shared');
     assertSame(true, $boat->leaveCoownership($ericId), 'Creator should be able to leave when co-owner exists');
     $transferred = \App\Models\Boat::findById($boat->id);
-    assertSame($eliseId, $transferred->user_id, 'Remaining co-owner should be promoted');
-    assertSame(false, $transferred->hasCoowners(), 'No remaining co-owners after transfer');
+    assertSame(1, $transferred->getMemberCount(), '1 member remaining after leave');
+    assertSame(false, $transferred->hasAccess($ericId), 'Leaving member no longer has access');
+    assertSame(true, $transferred->canDelete($eliseId), 'Last remaining member can delete boat');
+    assertSame(false, $transferred->hasCoowners(), 'No remaining co-owners after leave');
     assertSame(false, $transferred->leaveCoownership($eliseId), 'Sole owner cannot leave without deleting');
     $boat = $transferred;
 
@@ -438,9 +443,8 @@ test('Core views render cleanly in isolated scopes (FR & EN, zero warnings)', fu
 
         $commonBoatVars = [
             'boat' => $boat,
-            'isBoatOwner' => true,
-            'boatOwner' => $boat->getOwner(),
-            'coowners' => $boat->getCoowners(),
+            'boatMembers' => $boat->getMembers(),
+            'hasCoowners' => $boat->hasCoowners(),
             'stats' => $boat->getStats($ericId),
             'trips' => \App\Models\Trip::findByBoatId($boat->id, $ericId),
             'unlinkedMatchingTripsCount' => 0,
