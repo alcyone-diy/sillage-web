@@ -18,8 +18,12 @@ class User {
     }
 
     public static function findByUsername(string $username): ?User {
+        $username = trim($username);
+        if ($username === '') {
+            return null;
+        }
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE username = :username');
+        $stmt = $pdo->prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(:username) LIMIT 1');
         $stmt->execute(['username' => $username]);
         $stmt->setFetchMode(PDO::FETCH_CLASS, self::class);
         $user = $stmt->fetch();
@@ -66,8 +70,8 @@ class User {
         if ($username === '' || $email === '' || $password === '') {
             return null;
         }
-        // Prevent case-only email duplicates (SQLite UNIQUE is case-sensitive by default)
-        if (self::findByEmail($email) !== null) {
+        // Prevent case-only email or username duplicates (SQLite UNIQUE is case-sensitive by default)
+        if (self::findByEmail($email) !== null || self::findByUsername($username) !== null) {
             return null;
         }
 
@@ -99,14 +103,28 @@ class User {
     }
 
     public function update(string $username, string $passwordHash): bool {
+        $username = trim($username);
+        if ($username === '') {
+            return false;
+        }
+        $existing = self::findByUsername($username);
+        if ($existing !== null && $existing->id !== $this->id) {
+            return false;
+        }
+
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('UPDATE users SET username = :username, password_hash = :password_hash WHERE id = :id');
         try {
-            return $stmt->execute([
+            $ok = $stmt->execute([
                 'username' => $username,
                 'password_hash' => $passwordHash,
                 'id' => $this->id
             ]);
+            if ($ok) {
+                $this->username = $username;
+                $this->password_hash = $passwordHash;
+            }
+            return $ok;
         } catch (\PDOException $e) {
             return false;
         }

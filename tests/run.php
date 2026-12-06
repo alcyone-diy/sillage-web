@@ -926,6 +926,14 @@ test('Auth registration validation and case-insensitive User::create email uniqu
 
     $u2 = \App\Models\User::create("Other_{$suffix}", "CAP_{$suffix}@example.test", 'StrongPass123!');
     assertSame(null, $u2, 'Duplicate email differing only in case must be rejected');
+
+    $u3 = \App\Models\User::create("cap_{$suffix}", "other_{$suffix}@example.test", 'StrongPass123!');
+    assertSame(null, $u3, 'Duplicate username differing only in case must be rejected on create');
+
+    $u4 = \App\Models\User::create("Unique_{$suffix}", "unique_{$suffix}@example.test", 'StrongPass123!');
+    assertTrue($u4 !== null, 'Distinct user creation should succeed');
+    assertSame(false, $u4->update("CAP_{$suffix}", $u4->password_hash), 'Case-only username collision must be rejected on update');
+    assertSame(true, $u1->update("CAP_{$suffix}", $u1->password_hash), 'User should still be able to change casing of own username');
 });
 
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
