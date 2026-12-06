@@ -880,6 +880,8 @@ XML;
     assertSame(null, $boatAfter->user_id, 'boats.user_id should become NULL on user delete');
     assertSame(true, $boatAfter->hasAccess($u2Id), 'Remaining co-owner u2 still has boat access');
     assertSame(true, $boatAfter->canDelete($u2Id), 'Remaining co-owner u2 can now delete boat');
+    $boatStatsAfter = $boatAfter->getStats();
+    assertSame(1, $boatStatsAfter['total_trips'], 'Boat::getStats() with null user_id should fall back to remaining member');
 
     $tripAfter = \App\Models\Trip::findById($trip->id);
     assertTrue($tripAfter !== null, 'Shared trip must survive deletion of original creator user');
