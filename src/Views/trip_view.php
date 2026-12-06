@@ -6,7 +6,7 @@ ob_start();
 ?>
 
 <?php if (!empty($crewNotFoundEmails)): ?>
-    <div class="alert alert-danger mb-3">
+    <div class="alert alert-danger alert-permanent mb-3">
         <?= __('trip_crew_email_not_found') ?> <strong><?= htmlspecialchars(implode(', ', $crewNotFoundEmails)) ?></strong>
     </div>
 <?php endif; ?>
@@ -52,7 +52,7 @@ ob_start();
             <div class="trip-links mt-3 pt-3" style="border-top: 1px solid rgba(0,0,0,0.05);">
                 <div class="d-flex" style="flex-wrap: wrap; gap: 0.5rem; padding-top: 0.5rem;">
                     <?php foreach ($links as $link): ?>
-                        <a href="<?= htmlspecialchars($link->url) ?>" target="_blank" rel="noopener noreferrer" class="badge badge-link hover-lift" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.8rem; background: rgba(255,255,255,0.7); border: 1px solid rgba(0,0,0,0.05); color: var(--text-color); border-radius: 20px; transition: all 0.2s; box-shadow: 0 2px 5px rgba(0,0,0,0.02);">
+                        <a href="<?= htmlspecialchars($link->url) ?>" target="_blank" rel="noopener noreferrer" class="badge badge-link hover-lift" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.8rem; background: rgba(255,255,255,0.7); border: 1px solid rgba(0,0,0,0.05); color: var(--text-primary); border-radius: 20px; transition: all 0.2s; box-shadow: 0 2px 5px rgba(0,0,0,0.02);">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.6;"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
                             <?= htmlspecialchars($link->label ?: parse_url($link->url, PHP_URL_HOST) ?: $link->url) ?>
                         </a>
