@@ -392,7 +392,7 @@ test('GpxTrackService cleans invalid uploads and recalculates dates on delete', 
 });
 
 if (function_exists('simplexml_load_string')) {
-    test('GpxParser parses valid GPX and ignores corrupted XML/timestamps safely', function () use ($tmpDir): void {
+    test('GpxParser parses valid GPX and ignores corrupted XML/timestamps safely', function () use ($tmpDir, $ericId): void {
         $badXml = $tmpDir . '/bad.gpx';
         file_put_contents($badXml, '<gpx><broken');
         assertSame(null, \App\Utils\GpxParser::parse($badXml), 'Malformed XML should return null');
@@ -405,6 +405,38 @@ if (function_exists('simplexml_load_string')) {
             . '</trkseg></trk></gpx>');
         $parsed = \App\Utils\GpxParser::parse($validGpx);
         assertTrue($parsed !== null && $parsed['distance_meters'] > 0, 'Valid GPX should parse cleanly');
+
+        // Upload filename hardening: always store as .gpx and strip dots/unsafe chars from stem
+        $extTrip = \App\Models\Trip::create($ericId, 'Ext Hardening', null, null, 'Alcyone', null, 'private', true, null);
+        $polyglot = $tmpDir . '/evil.php';
+        file_put_contents($polyglot, '<?xml version="1.0"?><gpx><trk><trkseg>'
+            . '<trkpt lat="46.20" lon="-1.20"><time>2026-07-02T10:00:00Z</time></trkpt>'
+            . '<trkpt lat="46.21" lon="-1.21"><time>2026-07-02T10:15:00Z</time></trkpt>'
+            . '</trkseg></trk></gpx>');
+        $up1 = \App\Services\GpxTrackService::attachUploadedFile($extTrip, $polyglot, 'evil.php');
+        assertSame('ok', $up1['status'], 'Valid GPX named .php should still parse and attach');
+        $tracks1 = \App\Models\GpxTrack::findByTripStepId($up1['step']->id);
+        assertSame(1, count($tracks1), 'Track row should exist');
+        assertTrue(str_ends_with($tracks1[0]->file_path, '_evil.gpx'), 'Stored file must have forced .gpx extension');
+        assertTrue(!str_contains($tracks1[0]->file_path, '.php'), 'Stored file path must never contain .php');
+
+        $doubleExt = $tmpDir . '/shell.php.gpx';
+        file_put_contents($doubleExt, '<?xml version="1.0"?><gpx><trk><trkseg>'
+            . '<trkpt lat="46.22" lon="-1.22"><time>2026-07-03T10:00:00Z</time></trkpt>'
+            . '<trkpt lat="46.23" lon="-1.23"><time>2026-07-03T10:15:00Z</time></trkpt>'
+            . '</trkseg></trk></gpx>');
+        $up2 = \App\Services\GpxTrackService::attachUploadedFile($extTrip, $doubleExt, 'shell.php.gpx');
+        assertSame('ok', $up2['status'], 'Valid GPX with double extension should attach');
+        $tracks2 = \App\Models\GpxTrack::findByTripStepId($up2['step']->id);
+        assertTrue(str_ends_with($tracks2[0]->file_path, '_shell_php.gpx'), 'Dots in stem must be sanitized');
+        assertTrue(!str_contains($tracks2[0]->file_path, '.php'), 'Double extension .php must be neutralized');
+
+        // Defense-in-depth .htaccess files must exist in sensitive directories
+        foreach (['db/.htaccess', 'src/.htaccess', 'data/.htaccess'] as $relHtaccess) {
+            $htPath = BASE_PATH . '/' . $relHtaccess;
+            assertTrue(is_file($htPath), "$relHtaccess must exist");
+            assertTrue(str_contains((string)file_get_contents($htPath), 'Require all denied'), "$relHtaccess must deny access");
+        }
     });
 } else {
     skipTest('GpxParser XML parsing', 'php-xml / simplexml not installed in this CLI environment');

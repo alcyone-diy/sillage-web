@@ -1,5 +1,17 @@
 Options -Indexes
 
+# Defense in depth: block direct access to dotfiles, databases, CLI scripts and metadata
+# even if mod_rewrite is disabled.
+<FilesMatch "(^\.(?!well-known)|^composer\.(json|lock)$|^install\.sh$|^migrate\.php$|^reset\.php$|^recalculate_tracks\.php$|^error_log$|\.(sqlite|sqlite3|db|sql|md|bak|log|py)$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteBase /
@@ -9,6 +21,10 @@ Options -Indexes
     RewriteRule ^oauth2/callback/?$ oauth2/callback.html [L]
     RewriteRule ^oauth2/ - [L]
     RewriteRule ^cgi-bin/ - [L]
+
+    # Block direct access to dotfiles (except .well-known) and internal directories
+    RewriteRule ^\.(?!well-known(?:/|$)) - [F,L]
+    RewriteRule ^(?:db|data|src|tests|vendor|scripts|docs)/ - [F,L]
 
     # Permanent redirect from legacy /gpx path to root (preserving path & query string)
     RewriteRule ^gpx(?:/(.*))?$ /$1 [R=301,L,QSA]

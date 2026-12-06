@@ -13,7 +13,8 @@ public/uploads/processed/*
 .DS_Store
 
 public/error_log
-data
+data/*
+!data/.htaccess
 
 # Local configuration overrides (secrets, API keys)
 src/config.local.php

@@ -9,9 +9,21 @@ mkdir -p db
 
 # 2. Manage permissions
 echo "🔒 Configuring permissions..."
-# The web server (www-data, apache, nobody...) needs write access to these folders
-chmod 777 data
-chmod 777 db
+# Restrict access to owner/group (adjust group with chgrp www-data + 770/660 if PHP runs under another group)
+chmod 750 data
+chmod 750 db
+if [ ! -f "data/.htaccess" ]; then
+    cat > data/.htaccess << 'EOF'
+# Deny all direct HTTP access to uploaded GPX/JSON data files
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
+EOF
+fi
 
 # 3. Install PHP dependencies via Composer
 echo "📦 Installing PHP dependencies..."
@@ -29,7 +41,7 @@ if [ ! -f "db/journal.sqlite" ]; then
     if command -v sqlite3 &> /dev/null; then
         echo "Creating SQLite database..."
         sqlite3 db/journal.sqlite < db/schema.sql
-        chmod 666 db/journal.sqlite
+        chmod 640 db/journal.sqlite
         echo "✅ Database initialized."
     else
         echo "⚠️ WARNING: 'sqlite3' is not installed."
@@ -40,7 +52,7 @@ else
     if command -v php &> /dev/null; then
         php migrate.php
     fi
-    chmod 666 db/journal.sqlite
+    chmod 640 db/journal.sqlite
 fi
 
 # 5. Local configuration
@@ -55,6 +67,7 @@ define('TURNSTILE_SITE_KEY', '');
 define('TURNSTILE_SECRET_KEY', '');
 define('ADMIN_EMAIL', 'admin@example.com');
 EOF
+    chmod 640 src/config.local.php
     echo "Please edit src/config.local.php to add your Turnstile keys and email."
 else
     echo "✅ Local configuration found."

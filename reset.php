@@ -35,15 +35,18 @@ if (file_exists(DB_PATH)) {
     echo "[INFO] Database file does not exist, skipping.\n";
 }
 
-// 2. Clear Data directory
-function clearDirectory($dir) {
+// 2. Clear Data directory (preserving root data/.htaccess)
+function clearDirectory($dir, $preserveRootHtaccess = false) {
     if (is_dir($dir)) {
         $objects = scandir($dir);
         foreach ($objects as $object) {
             if ($object != "." && $object != "..") {
+                if ($preserveRootHtaccess && $object === '.htaccess') {
+                    continue;
+                }
                 $path = $dir . DIRECTORY_SEPARATOR . $object;
                 if (is_dir($path) && !is_link($path)) {
-                    clearDirectory($path);
+                    clearDirectory($path, false);
                     rmdir($path);
                 } else {
                     unlink($path);
@@ -54,7 +57,7 @@ function clearDirectory($dir) {
 }
 
 if (is_dir(DATA_PATH)) {
-    clearDirectory(DATA_PATH);
+    clearDirectory(DATA_PATH, true);
     echo "[OK] Cleared data directory: " . DATA_PATH . "\n";
 } else {
     echo "[INFO] Data directory does not exist, skipping.\n";
@@ -62,7 +65,7 @@ if (is_dir(DATA_PATH)) {
 
 // 3. Recreate base directories
 if (!is_dir(GPX_PATH)) {
-    mkdir(GPX_PATH, 0755, true);
+    mkdir(GPX_PATH, 0750, true);
     echo "[OK] Recreated GPX uploads directory.\n";
 }
 

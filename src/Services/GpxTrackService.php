@@ -49,16 +49,22 @@ class GpxTrackService {
      */
     public static function attachUploadedFile(Trip $trip, string $tmpPath, string $originalName, ?int $orderIndex = null): array {
         if (!is_dir(GPX_PATH)) {
-            mkdir(GPX_PATH, 0755, true);
+            mkdir(GPX_PATH, 0750, true);
         }
 
         $tripGpxPath = self::getTripStorageDir($trip->id);
         if (!is_dir($tripGpxPath)) {
-            mkdir($tripGpxPath, 0755, true);
+            mkdir($tripGpxPath, 0750, true);
         }
 
         $baseName = basename($originalName);
-        $safeName = 'trip_' . $trip->id . '/' . uniqid('', true) . '_' . preg_replace('/[^a-zA-Z0-9.-]/', '_', $baseName);
+        $rawStem = pathinfo($baseName, PATHINFO_FILENAME);
+        $safeStem = trim((string)preg_replace('/[^a-zA-Z0-9_-]+/', '_', $rawStem), '_-');
+        if ($safeStem === '') {
+            $safeStem = 'track';
+        }
+        $safeStem = substr($safeStem, 0, 80);
+        $safeName = 'trip_' . $trip->id . '/' . bin2hex(random_bytes(8)) . '_' . $safeStem . '.gpx';
         $destination = GPX_PATH . '/' . $safeName;
 
         $moved = is_uploaded_file($tmpPath)
