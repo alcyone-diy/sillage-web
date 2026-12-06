@@ -433,14 +433,20 @@
         });
     }
 
-    async function startCamera() {
+    let scannerSessionId = 0;
+
+    async function startCamera(sessionId = ++scannerSessionId) {
         const viewport = document.getElementById('scannerViewport');
         if (!viewport) return;
         viewport.innerHTML = `<div class="scanner-placeholder text-muted text-sm">${escapeHtml(i18n.cameraStarting)}</div>`;
+        let qr = null;
         try {
             await loadScannerLibrary();
+            if (sessionId !== scannerSessionId || !scannerPanel || scannerPanel.hidden) {
+                return;
+            }
             viewport.innerHTML = '';
-            html5Qr = new window.Html5Qrcode('scannerViewport');
+            qr = new window.Html5Qrcode('scannerViewport');
             const formats = window.Html5QrcodeSupportedFormats ? [
                 window.Html5QrcodeSupportedFormats.EAN_13,
                 window.Html5QrcodeSupportedFormats.EAN_8,
@@ -449,7 +455,7 @@
                 window.Html5QrcodeSupportedFormats.CODE_128,
             ] : undefined;
 
-            await html5Qr.start(
+            await qr.start(
                 { facingMode: 'environment' },
                 {
                     fps: 10,
@@ -459,23 +465,40 @@
                 (decodedText) => handleBarcodeDetected(decodedText),
                 () => {}
             );
+            if (sessionId !== scannerSessionId || !scannerPanel || scannerPanel.hidden) {
+                try {
+                    await qr.stop();
+                    await qr.clear();
+                } catch (_) {}
+                return;
+            }
+            html5Qr = qr;
             cameraRunning = true;
         } catch (_) {
+            if (qr) {
+                try { await qr.clear(); } catch (_) {}
+            }
+            if (sessionId !== scannerSessionId) {
+                return;
+            }
             cameraRunning = false;
+            html5Qr = null;
             viewport.innerHTML = `<div class="scanner-placeholder text-muted text-sm">${escapeHtml(i18n.cameraError)}</div>`;
             if (manualDetails) manualDetails.open = true;
         }
     }
 
     async function stopCamera() {
-        if (html5Qr && cameraRunning) {
-            try {
-                await html5Qr.stop();
-                await html5Qr.clear();
-            } catch (_) {}
-        }
+        const activeQr = html5Qr;
+        const wasRunning = cameraRunning;
         cameraRunning = false;
         html5Qr = null;
+        if (activeQr && wasRunning) {
+            try {
+                await activeQr.stop();
+                await activeQr.clear();
+            } catch (_) {}
+        }
     }
 
     function syncScanModeUI() {
@@ -512,9 +535,10 @@
     }
 
     async function closeScanner() {
+        scannerSessionId++;
         lastScannedCode = '';
-        await stopCamera();
         if (scannerPanel) scannerPanel.hidden = true;
+        await stopCamera();
     }
 
     document.getElementById('btnOpenScanner')?.addEventListener('click', openScanner);
