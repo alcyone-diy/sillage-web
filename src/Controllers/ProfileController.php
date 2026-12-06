@@ -36,9 +36,9 @@ class ProfileController {
             exit;
         }
 
-        $currentPassword = $_POST['current_password'] ?? '';
-        $newUsername = trim($_POST['username'] ?? '');
-        $newPassword = $_POST['new_password'] ?? '';
+        $currentPassword = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
+        $newUsername = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+        $newPassword = is_string($_POST['new_password'] ?? null) ? $_POST['new_password'] : '';
 
         if (!password_verify($currentPassword, $user->password_hash)) {
             $error = __('invalid_credentials');
@@ -46,14 +46,19 @@ class ProfileController {
             return;
         }
 
-        if (empty($newUsername)) {
-            $error = __('username_required');
-            $this->showProfileWithError($error);
+        $usernameError = Auth::validateUsername($newUsername);
+        if ($usernameError !== null) {
+            $this->showProfileWithError(__($usernameError));
             return;
         }
 
         $passwordHash = $user->password_hash;
-        if (!empty($newPassword)) {
+        if ($newPassword !== '') {
+            $passwordError = Auth::validatePassword($newPassword);
+            if ($passwordError !== null) {
+                $this->showProfileWithError(__($passwordError));
+                return;
+            }
             $passwordHash = password_hash($newPassword, PASSWORD_DEFAULT);
         }
 

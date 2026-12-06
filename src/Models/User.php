@@ -61,6 +61,16 @@ class User {
     }
 
     public static function create(string $username, string $email, string $password): ?User {
+        $username = trim($username);
+        $email = strtolower(trim($email));
+        if ($username === '' || $email === '' || $password === '') {
+            return null;
+        }
+        // Prevent case-only email duplicates (SQLite UNIQUE is case-sensitive by default)
+        if (self::findByEmail($email) !== null) {
+            return null;
+        }
+
         $pdo = Database::getConnection();
         $hash = password_hash($password, PASSWORD_DEFAULT);
         

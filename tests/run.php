@@ -906,5 +906,23 @@ XML;
     assertSame([], $pdo->query('PRAGMA foreign_key_check')->fetchAll(), 'No foreign key violations should exist');
 });
 
+test('Auth registration validation and case-insensitive User::create email uniqueness', function () {
+    assertSame('fields_required', \App\Core\Auth::validateRegistration('   ', 'a@b.co', '12345678'), 'Blank username rejected');
+    assertSame('username_invalid_length', \App\Core\Auth::validateRegistration('a', 'a@b.co', '12345678'), '1-char username rejected');
+    assertSame('username_invalid_length', \App\Core\Auth::validateRegistration(str_repeat('a', 65), 'a@b.co', '12345678'), '65-char username rejected');
+    assertSame('invalid_email', \App\Core\Auth::validateRegistration('Marin', 'not-an-email', '12345678'), 'Invalid email rejected');
+    assertSame('password_too_short', \App\Core\Auth::validateRegistration('Marin', 'marin@example.com', '1234567'), '7-char password rejected');
+    assertSame(null, \App\Core\Auth::validateRegistration('  Élodie  ', 'ELODIE@example.com', '12345678'), 'Valid UTF-8 registration accepted');
+
+    $suffix = bin2hex(random_bytes(3));
+    $u1 = \App\Models\User::create("  Cap_{$suffix}  ", "Cap_{$suffix}@Example.Test", 'StrongPass123!');
+    assertTrue($u1 !== null, 'First user creation should succeed');
+    assertSame("Cap_{$suffix}", $u1->username, 'Username should be trimmed');
+    assertSame("cap_{$suffix}@example.test", $u1->email, 'Email should be normalized to lowercase');
+
+    $u2 = \App\Models\User::create("Other_{$suffix}", "CAP_{$suffix}@example.test", 'StrongPass123!');
+    assertSame(null, $u2, 'Duplicate email differing only in case must be rejected');
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);

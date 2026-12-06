@@ -15,7 +15,7 @@ ob_start();
             <?= \App\Core\Csrf::field() ?>
             <div class="form-group">
                 <label for="username"><?= __('username') ?></label>
-                <input type="text" id="username" name="username" value="<?= htmlspecialchars($user->username) ?>" required class="form-control glass-input">
+                <input type="text" id="username" name="username" value="<?= htmlspecialchars($user->username) ?>" required minlength="2" maxlength="64" class="form-control glass-input">
             </div>
             
             <hr style="border: 0; border-top: 1px solid var(--border-glass); margin: 1.5rem 0;">
@@ -23,7 +23,7 @@ ob_start();
             <h4><?= __('change_password_optional') ?></h4>
             <div class="form-group">
                 <label for="new_password"><?= __('new_password') ?></label>
-                <input type="password" id="new_password" name="new_password" class="form-control glass-input">
+                <input type="password" id="new_password" name="new_password" minlength="8" class="form-control glass-input">
             </div>
             
             <hr style="border: 0; border-top: 1px solid var(--border-glass); margin: 1.5rem 0;">

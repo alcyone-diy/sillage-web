@@ -4,6 +4,57 @@ namespace App\Core;
 use App\Models\User;
 
 class Auth {
+    public const MIN_PASSWORD_LENGTH = 8;
+    public const MIN_USERNAME_LENGTH = 2;
+    public const MAX_USERNAME_LENGTH = 64;
+
+    private static function utf8Length(string $value): int {
+        $count = preg_match_all('/./us', $value);
+        return ($count === false) ? strlen($value) : $count;
+    }
+
+    /**
+     * Validates registration inputs and returns an i18n error key, or null if valid.
+     */
+    public static function validateRegistration(string $username, string $email, string $password): ?string {
+        $username = trim($username);
+        $email = trim($email);
+
+        if ($username === '' || $email === '' || $password === '') {
+            return 'fields_required';
+        }
+        $uLen = self::utf8Length($username);
+        if ($uLen < self::MIN_USERNAME_LENGTH || $uLen > self::MAX_USERNAME_LENGTH) {
+            return 'username_invalid_length';
+        }
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return 'invalid_email';
+        }
+        if (self::utf8Length($password) < self::MIN_PASSWORD_LENGTH) {
+            return 'password_too_short';
+        }
+        return null;
+    }
+
+    public static function validateUsername(string $username): ?string {
+        $username = trim($username);
+        if ($username === '') {
+            return 'username_required';
+        }
+        $uLen = self::utf8Length($username);
+        if ($uLen < self::MIN_USERNAME_LENGTH || $uLen > self::MAX_USERNAME_LENGTH) {
+            return 'username_invalid_length';
+        }
+        return null;
+    }
+
+    public static function validatePassword(string $password): ?string {
+        if (self::utf8Length($password) < self::MIN_PASSWORD_LENGTH) {
+            return 'password_too_short';
+        }
+        return null;
+    }
+
     public static function currentUserId(): ?int {
         return isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
     }

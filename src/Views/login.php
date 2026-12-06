@@ -125,7 +125,7 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
             <?= \App\Core\Csrf::field() ?>
             <div class="form-group">
                 <label for="reg_username"><?= __('username') ?></label>
-                <input type="text" id="reg_username" name="username" required class="form-control glass-input">
+                <input type="text" id="reg_username" name="username" required minlength="2" maxlength="64" class="form-control glass-input">
             </div>
             <div class="form-group">
                 <label for="reg_email"><?= __('email') ?></label>
@@ -133,7 +133,7 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
             </div>
             <div class="form-group">
                 <label for="reg_password"><?= __('password') ?></label>
-                <input type="password" id="reg_password" name="password" required class="form-control glass-input">
+                <input type="password" id="reg_password" name="password" required minlength="8" class="form-control glass-input">
             </div>
             <?php if (defined('TURNSTILE_SITE_KEY') && TURNSTILE_SITE_KEY !== ''): ?>
             <div class="form-group">

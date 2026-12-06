@@ -38,8 +38,8 @@ class AuthController {
             return;
         }
 
-        $email = trim($_POST['email'] ?? '');
-        $password = $_POST['password'] ?? '';
+        $email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
         
         $user = User::findByEmail($email);
         
@@ -69,12 +69,13 @@ class AuthController {
     }
     
     public function handleRegister() {
-        $username = $_POST['username'] ?? '';
-        $email = $_POST['email'] ?? '';
-        $password = $_POST['password'] ?? '';
-        
-        if (empty($username) || empty($email) || empty($password)) {
-            $error = __('fields_required');
+        $username = is_string($_POST['username'] ?? null) ? trim($_POST['username']) : '';
+        $email = is_string($_POST['email'] ?? null) ? strtolower(trim($_POST['email'])) : '';
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+
+        $validationError = Auth::validateRegistration($username, $email, $password);
+        if ($validationError !== null) {
+            $error = __($validationError);
             require SRC_PATH . '/Views/login.php';
             return;
         }
