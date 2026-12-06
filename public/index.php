@@ -8,6 +8,16 @@ require_once __DIR__ . '/../src/config.php';
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (($_SERVER['SERVER_PORT'] ?? null) == 443)
     || (strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
+// Baseline HTTP security headers (camera=(self) required for provisions barcode scanner)
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: SAMEORIGIN');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Permissions-Policy: geolocation=(), microphone=(), camera=(self)');
+if ($isHttps) {
+    header('Strict-Transport-Security: max-age=31536000');
+}
+
 session_set_cookie_params([
     'lifetime' => SESSION_LIFETIME,
     'path' => '/',
