@@ -195,68 +195,6 @@ class BoatProvisionController extends BoatResourceController {
         ]);
     }
 
-    public function apiCompleteScan(): void {
-        $userId = $this->requireApiUser();
-        $data = $this->readRequestData();
-
-        $provisionId = (int)($data['provision_id'] ?? 0);
-        if ($provisionId <= 0) {
-            $this->jsonResponse(['ok' => false, 'error' => 'Invalid request'], 400);
-        }
-
-        $provision = BoatProvision::findById($provisionId);
-        if (!$provision) {
-            $this->jsonResponse(['ok' => false, 'error' => 'Not found'], 404);
-        }
-
-        $boat = $this->requireBoatAccess($provision->boat_id, $userId, true);
-        $expiry = isset($data['expiry_date']) && is_string($data['expiry_date']) ? $data['expiry_date'] : null;
-        $batchQty = isset($data['batch_quantity']) && is_numeric($data['batch_quantity'])
-            ? max(1, min(200, (int)$data['batch_quantity']))
-            : 1;
-        $extraQty = $batchQty - 1;
-
-        $pdo = \App\Utils\Database::getConnection();
-        $started = !$pdo->inTransaction();
-        if ($started) {
-            $pdo->beginTransaction();
-        }
-        try {
-            $provision->setExpiryDate($expiry);
-            if ($extraQty > 0) {
-                BoatProvision::createUnits($boat->id, [
-                    'name' => $provision->name,
-                    'brand' => $provision->brand,
-                    'barcode' => $provision->barcode,
-                    'category' => $provision->category,
-                    'quantity' => $extraQty,
-                    'unit' => $provision->unit,
-                    'is_opened' => 0,
-                    'added_date' => $provision->getAddedDate(),
-                    'expiry_date' => $provision->expiry_date,
-                ]);
-            }
-            if ($started) {
-                $pdo->commit();
-            }
-        } catch (\Throwable $e) {
-            if ($started && $pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $e;
-        }
-
-        $state = $this->buildBoatState($boat->id);
-        $this->jsonResponse([
-            'ok' => true,
-            'provision' => $provision->toArray(),
-            'product_total' => $this->countGroupTotal($state['items'], $provision->getGroupKey()),
-            'added_count' => $batchQty,
-            'items' => $state['items'],
-            'summary' => $state['summary'],
-        ]);
-    }
-
     public function apiToggleOpen(): void {
         $userId = $this->requireApiUser();
         $data = $this->readRequestData();
@@ -386,46 +324,45 @@ class BoatProvisionController extends BoatResourceController {
             ]);
         }
 
-        // mode === 'add'
+        // mode === 'add': identify product from boat stock first, otherwise OpenFoodFacts.
+        // Actual creation happens in 1 click when user confirms (with or without DLC) on the unified post-scan screen.
         if (!empty($matches)) {
-            // Always create a new individual unit dated today so every unit can have its own expiry & opened state
             $template = $matches[count($matches) - 1];
-            $created = BoatProvision::create($boat->id, [
-                'name' => $template->name,
-                'brand' => $template->brand,
-                'barcode' => $template->barcode,
-                'category' => $template->category,
-                'quantity' => 1,
-                'unit' => $template->unit,
-                'is_opened' => 0,
-                'added_date' => date('Y-m-d'),
-            ]);
-
-            $state = $this->buildBoatState($boat->id);
-            $productTotal = 0;
-            foreach ($state['items'] as $it) {
-                if ($created && $it['group_key'] === $created->getGroupKey()) {
-                    $productTotal += (int)$it['quantity'];
-                }
+            $existingTotal = 0;
+            foreach ($matches as $m) {
+                $existingTotal += max(1, (int)$m->quantity);
             }
 
             $this->jsonResponse([
                 'ok' => true,
-                'status' => 'incremented',
-                'deleted' => false,
-                'provision' => $created ? $created->toArray() : null,
-                'product_total' => $productTotal,
-                'items' => $state['items'],
-                'summary' => $state['summary'],
+                'status' => 'identified',
+                'source' => 'boat',
+                'barcode' => $barcode,
+                'existing_stock' => $existingTotal,
+                'product' => [
+                    'name' => $template->name,
+                    'brand' => $template->brand ?? '',
+                    'category' => $template->category,
+                    'unit' => $template->unit ?? '',
+                    'found' => true,
+                ],
             ]);
         }
 
         $lookup = OpenFoodFactsService::lookup($barcode);
         $this->jsonResponse([
             'ok' => true,
-            'status' => 'new_product',
+            'status' => 'identified',
+            'source' => 'off',
             'barcode' => $barcode,
-            'lookup' => $lookup,
+            'existing_stock' => 0,
+            'product' => [
+                'name' => $lookup['name'] ?? '',
+                'brand' => $lookup['brand'] ?? '',
+                'category' => $lookup['category'] ?? 'canned',
+                'unit' => $lookup['unit'] ?? '',
+                'found' => !empty($lookup['found']),
+            ],
         ]);
     }
 

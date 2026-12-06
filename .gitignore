@@ -25,3 +25,7 @@ vendor/
 .well-known/
 oauth2/
 cgi-bin/
+
+# Local deployment script (contains server SSH target)
+deploy.py
+__pycache__/

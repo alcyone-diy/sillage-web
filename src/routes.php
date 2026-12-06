@@ -77,7 +77,6 @@ $router->post('boat_provision_delete', [BoatProvisionController::class, 'handleD
 $router->post('api/boat/provisions/adjust', [BoatProvisionController::class, 'apiAdjust']);
 $router->post('api/boat/provisions/toggle_open', [BoatProvisionController::class, 'apiToggleOpen']);
 $router->post('api/boat/provisions/set_expiry', [BoatProvisionController::class, 'apiSetExpiry']);
-$router->post('api/boat/provisions/complete_scan', [BoatProvisionController::class, 'apiCompleteScan']);
 $router->post('api/boat/provisions/restore', [BoatProvisionController::class, 'apiRestore']);
 $router->post('api/boat/provisions/create', [BoatProvisionController::class, 'apiQuickCreate']);
 $router->post('api/boat/provisions/scan', [BoatProvisionController::class, 'apiScan']);

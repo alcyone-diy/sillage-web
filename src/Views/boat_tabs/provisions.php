@@ -27,6 +27,9 @@ foreach (explode(',', __('provision_bulk_presets')) as $rawPreset) {
         ];
     }
 }
+
+$monthsShort = array_map('trim', explode(',', __('provision_months_short')));
+$wheelBaseYear = (int)date('Y');
 ?>
 
 <section id="provisions" data-boat-id="<?= (int)$boat->id ?>">
@@ -107,17 +110,36 @@ foreach (explode(',', __('provision_bulk_presets')) as $rawPreset) {
                 </div>
             </div>
 
-            <!-- STATE 2: Post-Scan Automatic DLC Prompt (known product in +Add mode) -->
-            <div id="scannerDlcPanel" class="scanner-sheet-card" hidden>
-                <div class="scanner-dlc-confirmed">
-                    <span class="scanner-dlc-badge">✓ <?= __('provision_dlc_step_badge') ?></span>
-                    <div class="scanner-dlc-product-row">
-                        <span id="dlcProductIcon" class="equipment-cat-icon" aria-hidden="true">🥫</span>
-                        <div>
-                            <h4 id="dlcProductName" class="scanner-dlc-product-name"></h4>
-                            <div id="dlcProductMeta" class="text-muted text-sm"></div>
-                        </div>
+            <!-- STATE 2: Unified Single-Screen Post-Scan (Product Check + Quantity + 3-Wheel DLC) -->
+            <form id="scannerDlcPanel" class="scanner-sheet-card scanner-postscan-card" hidden>
+                <input type="hidden" id="postScanBarcode" value="">
+                <input type="hidden" id="dlcDateInput" value="">
+
+                <div class="postscan-top-row">
+                    <span id="postScanStatusBadge" class="scanner-dlc-badge">✓ <?= __('provision_postscan_off_found') ?></span>
+                </div>
+
+                <div class="postscan-product-bar">
+                    <div class="postscan-cat-picker" title="<?= htmlspecialchars(__('provision_category')) ?>">
+                        <span id="postScanCatIcon" aria-hidden="true">🥫</span>
+                        <span class="postscan-cat-caret" aria-hidden="true">▾</span>
+                        <select id="postScanCategory" aria-label="<?= htmlspecialchars(__('provision_category')) ?>">
+                            <?php foreach (\App\Models\BoatProvision::CATEGORIES as $cat): ?>
+                                <option value="<?= htmlspecialchars($cat) ?>"><?= htmlspecialchars($categoryIcons[$cat] . ' ' . __('prov_cat_' . $cat)) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
+                    <input type="text" id="postScanName" required autocomplete="off" class="form-control glass-input postscan-name-input" placeholder="<?= __('provision_name_placeholder') ?>">
+                </div>
+
+                <div class="postscan-subrow">
+                    <span id="postScanSubMeta" class="postscan-submeta text-muted"></span>
+                    <button type="button" id="btnTogglePostScanDetails" class="postscan-details-toggle">✎ <?= __('provision_postscan_edit_details') ?></button>
+                </div>
+
+                <div id="postScanDetailsRow" class="postscan-details-row" hidden>
+                    <input type="text" id="postScanBrand" class="form-control glass-input postscan-mini-input" placeholder="<?= __('provision_brand') ?>">
+                    <input type="text" id="postScanUnit" class="form-control glass-input postscan-mini-input" placeholder="<?= __('provision_unit_placeholder') ?>">
                 </div>
 
                 <div class="scanner-dlc-qty-row">
@@ -129,97 +151,61 @@ foreach (explode(',', __('provision_bulk_presets')) as $rawPreset) {
                     </div>
                 </div>
 
-                <form id="scannerDlcForm" class="scanner-dlc-form">
-                    <div class="form-group" style="margin-bottom: 0.75rem;">
-                        <div class="d-flex justify-content-between align-items-center" style="margin-bottom: 0.35rem;">
-                            <label for="dlcDateInput" style="margin-bottom: 0;"><?= __('provision_dlc_step_title') ?></label>
-                            <span class="scanner-optional-pill"><?= __('provision_dlc_optional') ?></span>
+                <div class="postscan-dlc-section">
+                    <div class="d-flex justify-content-between align-items-center" style="margin-bottom: 0.2rem;">
+                        <span class="scanner-dlc-field-title"><?= __('provision_dlc_step_title') ?></span>
+                        <button type="button" id="dlcDatePreview" class="scanner-dlc-date-preview is-empty boat-spec-mono" title="<?= htmlspecialchars(__('provision_dlc_clear')) ?>">
+                            <?= __('provision_dlc_none') ?>
+                        </button>
+                    </div>
+
+                    <div class="dlc-wheel-headers" aria-hidden="true">
+                        <span><?= __('provision_dlc_day') ?></span>
+                        <span><?= __('provision_dlc_month') ?></span>
+                        <span><?= __('provision_dlc_year') ?></span>
+                    </div>
+                    <div id="dlcWheelPicker" class="dlc-wheel-picker is-untouched">
+                        <div class="dlc-wheel-highlight" aria-hidden="true"></div>
+                        <div id="dlcWheelDay" class="dlc-wheel-col" role="listbox" tabindex="0" aria-label="<?= htmlspecialchars(__('provision_dlc_day')) ?>">
+                            <div class="dlc-wheel-spacer" aria-hidden="true"></div>
+                            <?php for ($d = 1; $d <= 31; $d++): ?>
+                                <div class="dlc-wheel-item" role="option" data-value="<?= $d ?>"><?= sprintf('%02d', $d) ?></div>
+                            <?php endfor; ?>
+                            <div class="dlc-wheel-spacer" aria-hidden="true"></div>
                         </div>
-                        <p class="text-muted text-sm" style="margin: 0 0 0.6rem 0;"><?= __('provision_dlc_step_hint') ?></p>
-                        <input type="date" id="dlcDateInput" class="form-control glass-input scanner-date-input">
-                        <div class="scanner-date-presets" data-target-input="dlcDateInput">
-                            <button type="button" class="scanner-preset-chip" data-offset-days="3"><?= __('provision_dlc_plus_3d') ?></button>
-                            <button type="button" class="scanner-preset-chip" data-offset-days="7"><?= __('provision_dlc_plus_7d') ?></button>
-                            <button type="button" class="scanner-preset-chip" data-offset-days="15"><?= __('provision_dlc_plus_15d') ?></button>
-                            <button type="button" class="scanner-preset-chip" data-offset-months="1"><?= __('provision_dlc_plus_1m') ?></button>
-                            <button type="button" class="scanner-preset-chip" data-offset-months="6"><?= __('provision_dlc_plus_6m') ?></button>
-                            <button type="button" class="scanner-preset-chip" data-offset-months="12"><?= __('provision_dlc_plus_1y') ?></button>
-                            <button type="button" class="scanner-preset-chip scanner-preset-clear" data-clear-date="1"><?= __('provision_dlc_clear') ?></button>
+                        <div id="dlcWheelMonth" class="dlc-wheel-col" role="listbox" tabindex="0" aria-label="<?= htmlspecialchars(__('provision_dlc_month')) ?>">
+                            <div class="dlc-wheel-spacer" aria-hidden="true"></div>
+                            <?php for ($m = 1; $m <= 12; $m++): ?>
+                                <div class="dlc-wheel-item" role="option" data-value="<?= $m ?>"><?= htmlspecialchars($monthsShort[$m - 1] ?? sprintf('%02d', $m)) ?></div>
+                            <?php endfor; ?>
+                            <div class="dlc-wheel-spacer" aria-hidden="true"></div>
+                        </div>
+                        <div id="dlcWheelYear" class="dlc-wheel-col" role="listbox" tabindex="0" aria-label="<?= htmlspecialchars(__('provision_dlc_year')) ?>">
+                            <div class="dlc-wheel-spacer" aria-hidden="true"></div>
+                            <?php for ($y = $wheelBaseYear; $y <= $wheelBaseYear + 10; $y++): ?>
+                                <div class="dlc-wheel-item" role="option" data-value="<?= $y ?>"><?= $y ?></div>
+                            <?php endfor; ?>
+                            <div class="dlc-wheel-spacer" aria-hidden="true"></div>
                         </div>
                     </div>
 
-                    <div class="scanner-sheet-actions">
-                        <button type="button" id="btnDlcSkip" class="btn btn-outline scanner-action-btn"><?= __('provision_dlc_skip_btn') ?></button>
-                        <button type="submit" id="btnDlcSave" class="btn btn-primary scanner-action-btn"><?= __('provision_dlc_save_btn') ?></button>
-                    </div>
-
-                    <div class="scanner-dlc-undo-wrap">
-                        <button type="button" id="btnDlcUndoAdd" class="scanner-link-danger"><?= __('provision_dlc_undo_btn') ?></button>
-                    </div>
-                </form>
-            </div>
-
-            <!-- STATE 3: Quick-add form when a scanned barcode isn't in the boat yet -->
-            <form id="scannerQuickAddForm" class="scanner-sheet-card scanner-quick-add" hidden>
-                <div class="d-flex justify-content-between align-items-center mb-2" style="gap: 0.5rem; flex-wrap: wrap;">
-                    <strong id="quickAddHeader" style="font-size: 1.05rem;"><?= __('provision_new_product_title') ?></strong>
-                    <span id="quickAddBarcodeLabel" class="boat-spec-mono text-muted text-sm"></span>
-                </div>
-                <input type="hidden" id="quickAddBarcode" name="barcode">
-
-                <div class="form-grid-2">
-                    <div class="form-group">
-                        <label for="quickAddName"><?= __('provision_name') ?> <span class="required">*</span></label>
-                        <input type="text" id="quickAddName" name="name" required class="form-control glass-input" placeholder="<?= __('provision_name_placeholder') ?>">
-                    </div>
-                    <div class="form-group">
-                        <label for="quickAddBrand"><?= __('provision_brand') ?></label>
-                        <input type="text" id="quickAddBrand" name="brand" class="form-control glass-input">
-                    </div>
-                </div>
-
-                <div class="form-grid-3">
-                    <div class="form-group">
-                        <label for="quickAddCategory"><?= __('provision_category') ?></label>
-                        <select id="quickAddCategory" name="category" class="form-control glass-input">
-                            <?php foreach (\App\Models\BoatProvision::CATEGORIES as $cat): ?>
-                                <option value="<?= htmlspecialchars($cat) ?>"><?= htmlspecialchars(__('prov_cat_' . $cat)) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="quickAddQuantity"><?= __('provision_quantity') ?></label>
-                        <input type="number" id="quickAddQuantity" name="quantity" min="1" max="200" value="1" class="form-control glass-input">
-                    </div>
-                    <div class="form-group">
-                        <label for="quickAddUnit"><?= __('provision_unit') ?></label>
-                        <input type="text" id="quickAddUnit" name="unit" class="form-control glass-input" placeholder="<?= __('provision_unit_placeholder') ?>">
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <div class="d-flex justify-content-between align-items-center" style="margin-bottom: 0.35rem;">
-                        <label for="quickAddExpiry" style="margin-bottom: 0;"><?= __('provision_expiry_date') ?></label>
-                        <span class="scanner-optional-pill"><?= __('provision_dlc_optional') ?></span>
-                    </div>
-                    <input type="date" id="quickAddExpiry" name="expiry_date" class="form-control glass-input scanner-date-input">
-                    <div class="scanner-date-presets" data-target-input="quickAddExpiry">
+                    <div class="scanner-date-presets scanner-date-presets-compact" data-target-input="dlcDateInput">
                         <button type="button" class="scanner-preset-chip" data-offset-days="3"><?= __('provision_dlc_plus_3d') ?></button>
                         <button type="button" class="scanner-preset-chip" data-offset-days="7"><?= __('provision_dlc_plus_7d') ?></button>
+                        <button type="button" class="scanner-preset-chip" data-offset-days="15"><?= __('provision_dlc_plus_15d') ?></button>
                         <button type="button" class="scanner-preset-chip" data-offset-months="1"><?= __('provision_dlc_plus_1m') ?></button>
                         <button type="button" class="scanner-preset-chip" data-offset-months="6"><?= __('provision_dlc_plus_6m') ?></button>
                         <button type="button" class="scanner-preset-chip" data-offset-months="12"><?= __('provision_dlc_plus_1y') ?></button>
-                        <button type="button" class="scanner-preset-chip scanner-preset-clear" data-clear-date="1"><?= __('provision_dlc_clear') ?></button>
                     </div>
                 </div>
 
-                <div class="scanner-sheet-actions mt-3">
-                    <button type="button" id="btnCancelQuickAdd" class="btn btn-outline scanner-action-btn"><?= __('cancel') ?></button>
-                    <button type="submit" id="btnSubmitQuickAdd" class="btn btn-primary scanner-action-btn"><?= __('provision_no_barcode_add_scan') ?></button>
+                <div class="scanner-sheet-actions scanner-dlc-actions">
+                    <button type="button" id="btnDlcSkip" class="btn btn-outline scanner-action-btn"><?= __('cancel') ?></button>
+                    <button type="submit" id="btnDlcSave" class="btn btn-primary scanner-action-btn"><?= __('provision_dlc_save_btn') ?></button>
                 </div>
             </form>
 
-            <!-- STATE 4: Non-barcode items (Fruits, vegetables, bread, bulk...) -->
+            <!-- STATE 3: Non-barcode items (Fruits, vegetables, bread, bulk...) -->
             <div id="scannerNoBarcodePanel" class="scanner-sheet-card" hidden>
                 <div class="scanner-sheet-topbar">
                     <div>
@@ -454,6 +440,10 @@ $provisionsJsConfig = [
         'scanNotFound' => __('provision_scan_not_found'),
         'offFound' => __('provision_lookup_found'),
         'offNotFound' => __('provision_lookup_not_found'),
+        'statusOnBoard' => __('provision_dlc_step_badge'),
+        'statusOffFound' => __('provision_postscan_off_found'),
+        'statusUnknown' => __('provision_postscan_unknown'),
+        'dlcNone' => __('provision_dlc_none'),
         'cameraError' => __('provision_camera_error'),
         'cameraStarting' => __('provision_camera_starting'),
         'networkError' => __('provision_lookup_error'),

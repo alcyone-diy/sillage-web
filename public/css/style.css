@@ -104,7 +104,7 @@ h4 { font-size: 1.1rem; font-weight: 600; }
   .hide-on-mobile { display: none !important; }
   .show-on-mobile { display: inline-block !important; }
   
-  .navbar .nav-container { padding: 0.2rem 0; }
+  .navbar .nav-container { padding: 0.2rem 0.9rem; }
   .logo { font-size: 1.1rem; }
   
   .btn-primary-sm { padding: 0.3rem 0.5rem; font-size: 0.85rem; }
@@ -2143,6 +2143,15 @@ ul.app-checklist li::before {
   gap: 0.75rem;
 }
 
+.provision-card-top .equipment-card-title-group {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.provision-card-top .equipment-card-title {
+  overflow-wrap: anywhere;
+}
+
 .provision-card-bottom {
   display: flex;
   justify-content: space-between;
@@ -2388,7 +2397,7 @@ body.scanner-open {
   position: fixed;
   inset: 0;
   z-index: 1100;
-  width: 100vw;
+  width: 100%;
   height: 100vh;
   height: 100dvh;
   background: var(--bg-primary);
@@ -2720,38 +2729,141 @@ body.scanner-open {
   font-weight: 700;
 }
 
-.scanner-dlc-confirmed {
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.28);
-  border-radius: 12px;
-  padding: 0.8rem 0.95rem;
-  margin-bottom: 0.95rem;
+.scanner-postscan-card {
+  padding: 0.9rem 1rem;
+}
+
+.postscan-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
 }
 
 .scanner-dlc-badge {
   display: inline-block;
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   color: #065f46;
-  background: rgba(16, 185, 129, 0.18);
-  padding: 0.15rem 0.5rem;
+  background: rgba(16, 185, 129, 0.16);
+  padding: 0.14rem 0.52rem;
   border-radius: 999px;
-  margin-bottom: 0.45rem;
 }
 
-.scanner-dlc-product-row {
+.scanner-dlc-badge.badge-warn {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.18);
+}
+
+.postscan-cancel-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+  border-radius: 6px;
+}
+
+.postscan-cancel-btn:hover {
+  color: var(--error);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.postscan-product-bar {
   display: flex;
-  align-items: center;
-  gap: 0.65rem;
+  align-items: stretch;
+  gap: 0.45rem;
 }
 
-.scanner-dlc-product-name {
-  margin: 0;
-  font-size: 1.08rem;
+.postscan-cat-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0 0.55rem;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: var(--bg-secondary);
+  font-size: 1.15rem;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.postscan-cat-caret {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.postscan-cat-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+
+.postscan-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
   font-weight: 700;
-  color: var(--text-primary);
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+.postscan-subrow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+  margin-bottom: 0.55rem;
+  min-height: 1.3rem;
+}
+
+.postscan-submeta {
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.postscan-details-toggle {
+  background: none;
+  border: none;
+  color: var(--accent-primary);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0.1rem 0.25rem;
+}
+
+.postscan-details-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+}
+
+.postscan-details-row[hidden] {
+  display: none !important;
+}
+
+.postscan-mini-input {
+  padding-top: 0.42rem;
+  padding-bottom: 0.42rem;
+  font-size: 0.88rem;
 }
 
 .scanner-dlc-qty-row {
@@ -2759,17 +2871,21 @@ body.scanner-open {
   justify-content: space-between;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.6rem 0.85rem;
+  padding: 0.38rem 0.7rem;
   background: var(--bg-secondary);
-  border-radius: 12px;
-  margin-bottom: 0.95rem;
+  border-radius: 10px;
+  margin-bottom: 0.55rem;
 }
 
 .scanner-dlc-qty-label {
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   margin: 0;
   color: var(--text-primary);
+}
+
+.postscan-dlc-section {
+  margin-bottom: 0.6rem;
 }
 
 .scanner-optional-pill {
@@ -2786,11 +2902,171 @@ body.scanner-open {
   font-weight: 600;
 }
 
+.scanner-dlc-field-title {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.scanner-dlc-date-preview {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent-secondary);
+  background: rgba(2, 132, 199, 0.12);
+  border: 1px solid rgba(2, 132, 199, 0.3);
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.scanner-dlc-date-preview.is-empty {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--bg-secondary);
+  border-color: rgba(15, 23, 42, 0.1);
+  cursor: default;
+}
+
+/* 3-Wheel Drum Date Picker (Day / Month / Year — compact 144px height, 32px item) */
+.dlc-wheel-headers {
+  display: grid;
+  grid-template-columns: 0.85fr 1.25fr 1fr;
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 0.18rem;
+}
+
+.dlc-wheel-picker {
+  position: relative;
+  display: grid;
+  grid-template-columns: 0.85fr 1.25fr 1fr;
+  height: 144px;
+  background: var(--bg-primary);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 12px;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.dlc-wheel-picker.is-untouched {
+  opacity: 0.52;
+}
+
+.dlc-wheel-picker.is-untouched .dlc-wheel-highlight {
+  background: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.15);
+}
+
+.dlc-wheel-highlight {
+  position: absolute;
+  left: 0.4rem;
+  right: 0.4rem;
+  top: 56px;
+  height: 32px;
+  border-radius: 9px;
+  background: rgba(2, 132, 199, 0.11);
+  border: 1.5px solid rgba(2, 132, 199, 0.38);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.dlc-wheel-col {
+  position: relative;
+  z-index: 2;
+  height: 144px;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  outline: none;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.35) 20%,
+    #000 39%,
+    #000 61%,
+    rgba(0, 0, 0, 0.35) 80%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.35) 20%,
+    #000 39%,
+    #000 61%,
+    rgba(0, 0, 0, 0.35) 80%,
+    transparent 100%
+  );
+}
+
+.dlc-wheel-col::-webkit-scrollbar {
+  display: none;
+}
+
+.dlc-wheel-col:focus-visible {
+  background: rgba(2, 132, 199, 0.04);
+}
+
+.dlc-wheel-spacer {
+  height: 56px;
+  flex-shrink: 0;
+}
+
+.dlc-wheel-item {
+  height: 32px;
+  line-height: 32px;
+  text-align: center;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  scroll-snap-align: center;
+  cursor: pointer;
+  transition: color 0.1s ease, font-size 0.1s ease, font-weight 0.1s ease;
+}
+
+.dlc-wheel-item[hidden] {
+  display: none !important;
+}
+
+.dlc-wheel-item.is-selected {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
 .scanner-date-presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.55rem;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+
+.scanner-date-presets-compact {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 0.1rem;
+}
+
+.scanner-date-presets-compact::-webkit-scrollbar {
+  display: none;
+}
+
+.scanner-date-presets-compact .scanner-preset-chip {
+  flex-shrink: 0;
+  padding: 0.28rem 0.58rem;
+  font-size: 0.78rem;
 }
 
 .scanner-preset-chip {
@@ -2990,6 +3266,18 @@ body.scanner-open {
 }
 
 @media (max-width: 768px) {
+  .main-content {
+    padding: 1.15rem 0.9rem 2.75rem;
+  }
+
+  .glass-card {
+    padding: 1.05rem;
+  }
+
+  .provision-card {
+    padding: 0.95rem 1rem;
+  }
+
   .provisions-grid,
   .trips-grid,
   .features-grid {
@@ -3014,7 +3302,8 @@ body.scanner-open {
   /* Prevent iOS Safari auto-zoom on focused form inputs */
   input.form-control,
   select.form-control,
-  textarea.form-control {
+  textarea.form-control,
+  .lot-expiry-input {
     font-size: 16px;
   }
 
@@ -3026,7 +3315,11 @@ body.scanner-open {
   }
 
   .scanner-nobarcode-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .scanner-nobarcode-grid > .form-group {
+    min-width: 0;
   }
 
   .scanner-nobarcode-grid .form-group:last-child {
@@ -3035,27 +3328,66 @@ body.scanner-open {
 }
 
 @media (max-width: 480px) {
+  .navbar .nav-container {
+    padding: 0.2rem 0.75rem;
+  }
+
+  .main-content {
+    padding: 1rem 0.75rem 2.5rem;
+  }
+
+  .glass-card {
+    padding: 0.95rem;
+  }
+
+  .scanner-fs-header {
+    padding: calc(0.55rem + env(safe-area-inset-top, 0px)) 0.75rem 0.55rem;
+  }
+
   .scanner-manual-form {
     flex-direction: column;
   }
 
   .scanner-fs-body {
-    padding-left: 0.75rem;
-    padding-right: 0.75rem;
+    padding: 0.55rem 0.65rem calc(0.65rem + env(safe-area-inset-bottom, 0px));
   }
 
   .scanner-sheet-card {
-    padding: 0.95rem;
+    padding: 0.8rem 0.85rem;
     margin: 0;
+  }
+
+  .scanner-qty-input-group .stepper-btn {
+    width: 2rem;
+    height: 2rem;
+    font-size: 1.05rem;
+    flex-shrink: 0;
+  }
+
+  .scanner-qty-number {
+    min-width: 2.5rem;
   }
 
   .scanner-sheet-actions {
     grid-template-columns: 1fr;
   }
 
-  /* Put primary action on top on very narrow screens or keep intuitive thumb order */
   .scanner-sheet-actions .btn-primary {
     order: -1;
+  }
+
+  /* Keep Cancel | ✓ Save side-by-side on 1 row so post-scan fits with 0 scroll */
+  .scanner-sheet-actions.scanner-dlc-actions {
+    grid-template-columns: 1fr 1.25fr;
+    margin-top: 0.55rem;
+  }
+
+  .scanner-sheet-actions.scanner-dlc-actions .btn-primary {
+    order: 0;
+  }
+
+  .scanner-dlc-actions .scanner-action-btn {
+    padding: 0.62rem 0.65rem;
   }
 }
 

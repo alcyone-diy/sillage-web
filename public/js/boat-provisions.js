@@ -30,10 +30,23 @@
     const topControls = document.getElementById('scannerTopControls');
     const cameraPanel = document.getElementById('scannerCameraPanel');
     const dlcPanel = document.getElementById('scannerDlcPanel');
-    const dlcForm = document.getElementById('scannerDlcForm');
+    const postScanBarcodeInput = document.getElementById('postScanBarcode');
+    const postScanStatusBadge = document.getElementById('postScanStatusBadge');
+    const postScanCatIcon = document.getElementById('postScanCatIcon');
+    const postScanCategorySelect = document.getElementById('postScanCategory');
+    const postScanNameInput = document.getElementById('postScanName');
+    const postScanSubMeta = document.getElementById('postScanSubMeta');
+    const postScanDetailsRow = document.getElementById('postScanDetailsRow');
+    const postScanBrandInput = document.getElementById('postScanBrand');
+    const postScanUnitInput = document.getElementById('postScanUnit');
+    const btnTogglePostScanDetails = document.getElementById('btnTogglePostScanDetails');
     const dlcDateInput = document.getElementById('dlcDateInput');
+    const dlcDatePreview = document.getElementById('dlcDatePreview');
+    const dlcWheelPicker = document.getElementById('dlcWheelPicker');
+    const dlcWheelDay = document.getElementById('dlcWheelDay');
+    const dlcWheelMonth = document.getElementById('dlcWheelMonth');
+    const dlcWheelYear = document.getElementById('dlcWheelYear');
     const dlcBatchQtyEl = document.getElementById('dlcBatchQtyValue');
-    const quickAddForm = document.getElementById('scannerQuickAddForm');
     const noBarcodePanel = document.getElementById('scannerNoBarcodePanel');
     const noBarcodeAddSection = document.getElementById('noBarcodeAddSection');
     const noBarcodeRemoveSection = document.getElementById('noBarcodeRemoveSection');
@@ -70,7 +83,7 @@
     const expandedGroups = new Set();
 
     let scanMode = 'add';
-    let currentView = 'camera'; // 'camera' | 'dlc' | 'quick_add' | 'no_barcode'
+    let currentView = 'camera'; // 'camera' | 'dlc' | 'no_barcode'
     let html5Qr = null;
     let cameraRunning = false;
     let cameraPaused = false;
@@ -82,11 +95,24 @@
     let lastScannedProvision = null;
     let lastScannedMode = null;
 
-    let pendingDlcProvision = null;
+    let pendingScanActive = false;
     let dlcBatchQty = 1;
     let dlcSubmitting = false;
-    let quickAddSubmitting = false;
+    let closingScanner = false;
     let selectedChipBrand = '';
+
+    const WHEEL_ITEM_HEIGHT = 32;
+    const wheelYears = dlcWheelYear
+        ? Array.from(dlcWheelYear.querySelectorAll('.dlc-wheel-item[data-value]'))
+            .map(el => parseInt(el.getAttribute('data-value') || '0', 10))
+            .filter(Boolean)
+        : [];
+    let wheelDay = 1;
+    let wheelMonth = 1;
+    let wheelYear = wheelYears[0] || new Date().getFullYear();
+    let dlcWheelTouched = false;
+    let wheelProgrammaticUntil = 0;
+    let wheelClampTimer = null;
 
     let pushedHistoryState = false;
     let ignoreNextPopState = false;
@@ -768,7 +794,6 @@
             cameraPanel.classList.toggle('is-backgrounded', view !== 'camera');
         }
         if (dlcPanel) dlcPanel.hidden = (view !== 'dlc');
-        if (quickAddForm) quickAddForm.hidden = (view !== 'quick_add');
         if (noBarcodePanel) noBarcodePanel.hidden = (view !== 'no_barcode');
 
         if (scannerFsBody) {
@@ -791,7 +816,7 @@
         }
 
         lastScannedCode = '';
-        pendingDlcProvision = null;
+        pendingScanActive = false;
         hideScannerFeedback();
         syncScanModeUI();
         if (manualDetails) manualDetails.open = false;
@@ -811,7 +836,6 @@
             if (topControls) topControls.hidden = false;
             cameraPanel?.classList.add('is-backgrounded');
             if (dlcPanel) dlcPanel.hidden = true;
-            if (quickAddForm) quickAddForm.hidden = true;
             if (noBarcodePanel) noBarcodePanel.hidden = false;
             syncNoBarcodeModeUI();
             if (scanMode === 'add') {
@@ -827,49 +851,68 @@
 
     async function closeScanner(options = {}) {
         const fromPopState = Boolean(options.fromPopState);
-        if (!scannerPanel || scannerPanel.hidden) return;
+        if (!scannerPanel || scannerPanel.hidden || closingScanner) return;
+        closingScanner = true;
 
-        // If user clicked "Done" while a DLC or extra batch quantity was entered on the last scanned item, save it first
-        if (!fromPopState && currentView === 'dlc' && pendingDlcProvision && pendingDlcProvision.id && !dlcSubmitting) {
-            const pendingExpiry = dlcDateInput ? (dlcDateInput.value.trim() || null) : null;
-            if (pendingExpiry || dlcBatchQty > 1) {
-                try {
-                    const data = await postJson('api/boat/provisions/complete_scan', {
-                        provision_id: pendingDlcProvision.id,
-                        expiry_date: pendingExpiry,
-                        batch_quantity: dlcBatchQty,
-                    });
-                    if (data.ok) {
-                        syncBoatState(data);
+        try {
+            // If user clicked "Done" while an identified scanned item with a valid name is open, save it before closing
+            if (!fromPopState && currentView === 'dlc' && pendingScanActive && !dlcSubmitting) {
+                const pendingName = (postScanNameInput?.value || '').trim();
+                if (pendingName) {
+                    const pendingExpiry = (dlcWheelTouched && dlcDateInput) ? (dlcDateInput.value.trim() || null) : null;
+                    dlcSubmitting = true;
+                    try {
+                        const data = await postJson('api/boat/provisions/create', {
+                            boat_id: boatId,
+                            barcode: postScanBarcodeInput?.value || null,
+                            name: pendingName,
+                            brand: (postScanBrandInput?.value || '').trim(),
+                            category: postScanCategorySelect?.value || 'canned',
+                            quantity: Math.max(1, dlcBatchQty),
+                            unit: (postScanUnitInput?.value || '').trim(),
+                            expiry_date: pendingExpiry,
+                        });
+                        if (data.ok) {
+                            syncBoatState(data);
+                        }
+                    } catch (_) {
+                    } finally {
+                        dlcSubmitting = false;
                     }
-                } catch (_) {}
+                }
             }
-        }
 
-        scannerSessionId++;
-        if (lastCodeResetTimer) {
-            clearTimeout(lastCodeResetTimer);
-            lastCodeResetTimer = null;
-        }
-        lastScannedCode = '';
-        pendingDlcProvision = null;
-
-        scannerPanel.hidden = true;
-        document.body.classList.remove('scanner-open');
-
-        if (pushedHistoryState && !fromPopState) {
-            pushedHistoryState = false;
-            ignoreNextPopState = true;
-            try {
-                window.history.back();
-            } catch (_) {
-                ignoreNextPopState = false;
+            scannerSessionId++;
+            if (lastCodeResetTimer) {
+                clearTimeout(lastCodeResetTimer);
+                lastCodeResetTimer = null;
             }
-        } else {
-            pushedHistoryState = false;
-        }
+            if (wheelClampTimer) {
+                clearTimeout(wheelClampTimer);
+                wheelClampTimer = null;
+            }
+            lastScannedCode = '';
+            pendingScanActive = false;
 
-        await stopCamera();
+            scannerPanel.hidden = true;
+            document.body.classList.remove('scanner-open');
+
+            if (pushedHistoryState && !fromPopState) {
+                pushedHistoryState = false;
+                ignoreNextPopState = true;
+                try {
+                    window.history.back();
+                } catch (_) {
+                    ignoreNextPopState = false;
+                }
+            } else {
+                pushedHistoryState = false;
+            }
+
+            await stopCamera();
+        } finally {
+            closingScanner = false;
+        }
     }
 
     window.addEventListener('popstate', function () {
@@ -897,7 +940,7 @@
     document.addEventListener('keydown', function (e) {
         if (e.key === 'Escape' && scannerPanel && !scannerPanel.hidden) {
             if (currentView !== 'camera' && cameraRunning) {
-                pendingDlcProvision = null;
+                pendingScanActive = false;
                 hideScannerFeedback();
                 setOverlayView('camera');
             } else {
@@ -916,6 +959,218 @@
         });
     });
 
+    // =========================================================================
+    // 3-Wheel Date Picker (Day / Month / Year)
+    // =========================================================================
+    function daysInMonth(year, month) {
+        return new Date(year, month, 0).getDate();
+    }
+
+    function formatYmd(year, month, day) {
+        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+
+    function updateWheelSelectionUI() {
+        const clampedDay = Math.min(wheelDay, daysInMonth(wheelYear, wheelMonth));
+        const ymd = formatYmd(wheelYear, wheelMonth, clampedDay);
+        if (dlcDateInput) dlcDateInput.value = dlcWheelTouched ? ymd : '';
+
+        if (dlcWheelPicker) {
+            dlcWheelPicker.classList.toggle('is-untouched', !dlcWheelTouched);
+        }
+        if (dlcDatePreview) {
+            dlcDatePreview.classList.toggle('is-empty', !dlcWheelTouched);
+            if (dlcWheelTouched) {
+                dlcDatePreview.textContent = `📅 ${String(clampedDay).padStart(2, '0')}/${String(wheelMonth).padStart(2, '0')}/${wheelYear} ✕`;
+            } else {
+                dlcDatePreview.textContent = i18n.dlcNone || 'No expiry';
+            }
+        }
+
+        const markSelected = (col, val) => {
+            if (!col) return;
+            const target = String(val);
+            col.querySelectorAll('.dlc-wheel-item').forEach(el => {
+                const isSel = el.getAttribute('data-value') === target;
+                el.classList.toggle('is-selected', isSel);
+                el.setAttribute('aria-selected', isSel ? 'true' : 'false');
+            });
+        };
+        markSelected(dlcWheelDay, clampedDay);
+        markSelected(dlcWheelMonth, wheelMonth);
+        markSelected(dlcWheelYear, wheelYear);
+    }
+
+    function syncMaxDaysInWheel(adjustScroll) {
+        const maxD = daysInMonth(wheelYear, wheelMonth);
+        dlcWheelDay?.querySelectorAll('.dlc-wheel-item').forEach(el => {
+            const v = parseInt(el.getAttribute('data-value') || '0', 10);
+            el.hidden = v > maxD;
+        });
+        if (wheelDay > maxD) {
+            wheelDay = maxD;
+            if (adjustScroll && dlcWheelDay) {
+                wheelProgrammaticUntil = Date.now() + 200;
+                dlcWheelDay.scrollTop = (wheelDay - 1) * WHEEL_ITEM_HEIGHT;
+            }
+        }
+        updateWheelSelectionUI();
+    }
+
+    function scheduleWheelDayClamp() {
+        if (wheelClampTimer) clearTimeout(wheelClampTimer);
+        wheelClampTimer = setTimeout(() => {
+            syncMaxDaysInWheel(true);
+        }, 110);
+    }
+
+    function setWheelDateFromYmd(ymdStr, options = {}) {
+        const smooth = Boolean(options.smooth);
+        const markTouched = Boolean(options.markTouched);
+
+        let y, m, d;
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymdStr || '').trim());
+        if (match) {
+            y = parseInt(match[1], 10);
+            m = parseInt(match[2], 10);
+            d = parseInt(match[3], 10);
+        } else {
+            const now = new Date();
+            y = now.getFullYear();
+            m = now.getMonth() + 1;
+            d = now.getDate();
+        }
+
+        if (wheelYears.length > 0) {
+            y = Math.max(wheelYears[0], Math.min(wheelYears[wheelYears.length - 1], y));
+        }
+        m = Math.max(1, Math.min(12, m));
+        d = Math.max(1, Math.min(daysInMonth(y, m), d));
+
+        wheelYear = y;
+        wheelMonth = m;
+        wheelDay = d;
+        dlcWheelTouched = markTouched;
+
+        syncMaxDaysInWheel(false);
+
+        const dayTop = (wheelDay - 1) * WHEEL_ITEM_HEIGHT;
+        const monthTop = (wheelMonth - 1) * WHEEL_ITEM_HEIGHT;
+        const yearIdx = Math.max(0, wheelYears.indexOf(wheelYear));
+        const yearTop = yearIdx * WHEEL_ITEM_HEIGHT;
+
+        wheelProgrammaticUntil = Date.now() + (smooth ? 800 : 250);
+
+        const applyScroll = (col, top) => {
+            if (!col) return;
+            if (smooth && typeof col.scrollTo === 'function') {
+                col.scrollTo({ top, behavior: 'smooth' });
+            } else {
+                col.scrollTop = top;
+            }
+        };
+        applyScroll(dlcWheelDay, dayTop);
+        applyScroll(dlcWheelMonth, monthTop);
+        applyScroll(dlcWheelYear, yearTop);
+    }
+
+    dlcDatePreview?.addEventListener('click', function () {
+        if (!dlcWheelTouched) return;
+        wheelProgrammaticUntil = Date.now() + 250;
+        [dlcWheelDay, dlcWheelMonth, dlcWheelYear].forEach(col => {
+            if (col) col.scrollTop = col.scrollTop;
+        });
+        dlcWheelTouched = false;
+        clearPresetHighlights(dlcPanel?.querySelector('.scanner-date-presets'));
+        updateWheelSelectionUI();
+    });
+
+    if (dlcWheelPicker) {
+        const markUserTouched = () => {
+            if (!dlcWheelTouched) {
+                dlcWheelTouched = true;
+                updateWheelSelectionUI();
+            }
+        };
+        dlcWheelPicker.addEventListener('touchstart', markUserTouched, { passive: true });
+        dlcWheelPicker.addEventListener('pointerdown', markUserTouched);
+        dlcWheelPicker.addEventListener('wheel', markUserTouched, { passive: true });
+
+        dlcWheelDay?.addEventListener('scroll', function () {
+            const maxD = daysInMonth(wheelYear, wheelMonth);
+            const idx = Math.max(0, Math.min(maxD - 1, Math.round(dlcWheelDay.scrollTop / WHEEL_ITEM_HEIGHT)));
+            wheelDay = idx + 1;
+            if (Date.now() > wheelProgrammaticUntil) {
+                dlcWheelTouched = true;
+                clearPresetHighlights(dlcPanel?.querySelector('.scanner-date-presets'));
+            }
+            updateWheelSelectionUI();
+        }, { passive: true });
+
+        dlcWheelMonth?.addEventListener('scroll', function () {
+            const idx = Math.max(0, Math.min(11, Math.round(dlcWheelMonth.scrollTop / WHEEL_ITEM_HEIGHT)));
+            wheelMonth = idx + 1;
+            if (Date.now() > wheelProgrammaticUntil) {
+                dlcWheelTouched = true;
+                clearPresetHighlights(dlcPanel?.querySelector('.scanner-date-presets'));
+            }
+            updateWheelSelectionUI();
+            scheduleWheelDayClamp();
+        }, { passive: true });
+
+        dlcWheelYear?.addEventListener('scroll', function () {
+            if (wheelYears.length === 0) return;
+            const idx = Math.max(0, Math.min(wheelYears.length - 1, Math.round(dlcWheelYear.scrollTop / WHEEL_ITEM_HEIGHT)));
+            wheelYear = wheelYears[idx];
+            if (Date.now() > wheelProgrammaticUntil) {
+                dlcWheelTouched = true;
+                clearPresetHighlights(dlcPanel?.querySelector('.scanner-date-presets'));
+            }
+            updateWheelSelectionUI();
+            scheduleWheelDayClamp();
+        }, { passive: true });
+
+        dlcWheelPicker.addEventListener('click', function (e) {
+            const item = e.target.closest('.dlc-wheel-item');
+            if (!item || item.hidden) return;
+            const col = item.closest('.dlc-wheel-col');
+            const val = parseInt(item.getAttribute('data-value') || '0', 10);
+            if (!col || !val) return;
+
+            clearPresetHighlights(dlcPanel?.querySelector('.scanner-date-presets'));
+            if (col === dlcWheelDay) {
+                setWheelDateFromYmd(formatYmd(wheelYear, wheelMonth, val), { smooth: true, markTouched: true });
+            } else if (col === dlcWheelMonth) {
+                setWheelDateFromYmd(formatYmd(wheelYear, val, Math.min(wheelDay, daysInMonth(wheelYear, val))), { smooth: true, markTouched: true });
+            } else if (col === dlcWheelYear) {
+                setWheelDateFromYmd(formatYmd(val, wheelMonth, Math.min(wheelDay, daysInMonth(val, wheelMonth))), { smooth: true, markTouched: true });
+            }
+        });
+
+        dlcWheelPicker.addEventListener('keydown', function (e) {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            const col = e.target.closest('.dlc-wheel-col');
+            if (!col) return;
+            e.preventDefault();
+            const delta = e.key === 'ArrowDown' ? 1 : -1;
+            clearPresetHighlights(dlcPanel?.querySelector('.scanner-date-presets'));
+
+            if (col === dlcWheelDay) {
+                const maxD = daysInMonth(wheelYear, wheelMonth);
+                const nextD = Math.max(1, Math.min(maxD, wheelDay + delta));
+                setWheelDateFromYmd(formatYmd(wheelYear, wheelMonth, nextD), { smooth: true, markTouched: true });
+            } else if (col === dlcWheelMonth) {
+                const nextM = Math.max(1, Math.min(12, wheelMonth + delta));
+                setWheelDateFromYmd(formatYmd(wheelYear, nextM, Math.min(wheelDay, daysInMonth(wheelYear, nextM))), { smooth: true, markTouched: true });
+            } else if (col === dlcWheelYear && wheelYears.length > 0) {
+                const curIdx = Math.max(0, wheelYears.indexOf(wheelYear));
+                const nextIdx = Math.max(0, Math.min(wheelYears.length - 1, curIdx + delta));
+                const nextY = wheelYears[nextIdx];
+                setWheelDateFromYmd(formatYmd(nextY, wheelMonth, Math.min(wheelDay, daysInMonth(nextY, wheelMonth))), { smooth: true, markTouched: true });
+            }
+        });
+    }
+
     // Quick Date Preset Chips (+3d, +7d, +15d, +1m, +6m, +1y, Clear)
     scannerPanel?.addEventListener('click', function (e) {
         const chip = e.target.closest('.scanner-preset-chip');
@@ -932,7 +1187,12 @@
         }
         const days = parseInt(chip.getAttribute('data-offset-days') || '0', 10);
         const months = parseInt(chip.getAttribute('data-offset-months') || '0', 10);
-        input.value = computeOffsetDateString(days, months);
+        const computed = computeOffsetDateString(days, months);
+        if (targetId === 'dlcDateInput') {
+            setWheelDateFromYmd(computed, { smooth: true, markTouched: true });
+        } else {
+            input.value = computed;
+        }
         chip.classList.add('active');
     });
 
@@ -994,40 +1254,97 @@
         }
     });
 
-    function updateDlcMetaDisplay() {
-        const metaEl = document.getElementById('dlcProductMeta');
-        if (!metaEl || !pendingDlcProvision) return;
-        const parts = [categoryLabels[pendingDlcProvision.category] || pendingDlcProvision.category];
-        if (pendingDlcProvision.brand) parts.push(pendingDlcProvision.brand);
-        if (pendingDlcProvision.unit) parts.push(pendingDlcProvision.unit);
-        const projectedTotal = Math.max(1, Number(pendingDlcProvision._initial_product_total || 1)) + Math.max(0, dlcBatchQty - 1);
-        parts.push(`×${projectedTotal}`);
-        metaEl.textContent = parts.filter(Boolean).join(' • ');
+    function updatePostScanSubMeta() {
+        if (!postScanSubMeta) return;
+        const brand = (postScanBrandInput?.value || '').trim();
+        const unit = (postScanUnitInput?.value || '').trim();
+        const barcode = (postScanBarcodeInput?.value || '').trim();
+        const parts = [];
+        if (brand) parts.push(brand);
+        if (unit) parts.push(unit);
+        if (barcode) parts.push('║▌ ' + barcode);
+        postScanSubMeta.textContent = parts.join(' · ');
     }
 
-    function openDlcPromptForScannedItem(provision, productTotal) {
-        pendingDlcProvision = Object.assign({}, provision, { _initial_product_total: productTotal });
+    postScanCategorySelect?.addEventListener('change', function () {
+        const cat = postScanCategorySelect.value || 'other';
+        if (postScanCatIcon) {
+            postScanCatIcon.textContent = categoryIcons[cat] || '📦';
+        }
+    });
+
+    btnTogglePostScanDetails?.addEventListener('click', function () {
+        if (!postScanDetailsRow) return;
+        postScanDetailsRow.hidden = !postScanDetailsRow.hidden;
+        if (!postScanDetailsRow.hidden) {
+            postScanBrandInput?.focus();
+        }
+    });
+
+    postScanBrandInput?.addEventListener('input', updatePostScanSubMeta);
+    postScanUnitInput?.addEventListener('input', updatePostScanSubMeta);
+
+    function openPostScanPanel(scanData, fallbackCode) {
+        if (wheelClampTimer) {
+            clearTimeout(wheelClampTimer);
+            wheelClampTimer = null;
+        }
+        const product = scanData.product || {};
+        const barcode = scanData.barcode || fallbackCode || '';
+        const source = scanData.source || 'off';
+        const existingStock = Number(scanData.existing_stock || 0);
+        const isRecognized = Boolean(product.found && product.name);
+
+        pendingScanActive = true;
         dlcBatchQty = 1;
         if (dlcBatchQtyEl) dlcBatchQtyEl.textContent = '1';
-        if (dlcDateInput) dlcDateInput.value = '';
         clearPresetHighlights(dlcPanel?.querySelector('.scanner-date-presets'));
 
-        const iconEl = document.getElementById('dlcProductIcon');
-        const nameEl = document.getElementById('dlcProductName');
+        if (postScanBarcodeInput) postScanBarcodeInput.value = barcode;
+        if (postScanNameInput) postScanNameInput.value = product.name || '';
+        if (postScanBrandInput) postScanBrandInput.value = product.brand || '';
+        if (postScanUnitInput) postScanUnitInput.value = product.unit || '';
 
-        if (iconEl) iconEl.textContent = provision.category_icon || categoryIcons[provision.category] || '🥫';
-        if (nameEl) nameEl.textContent = provision.name || '';
-        updateDlcMetaDisplay();
+        const cat = product.category || 'canned';
+        if (postScanCategorySelect) postScanCategorySelect.value = cat;
+        if (postScanCatIcon) postScanCatIcon.textContent = categoryIcons[cat] || '🥫';
+        if (postScanDetailsRow) postScanDetailsRow.hidden = true;
 
+        if (postScanStatusBadge) {
+            if (source === 'boat') {
+                postScanStatusBadge.textContent = `✓ ${i18n.statusOnBoard || 'On board'} (×${existingStock})`;
+                postScanStatusBadge.classList.remove('badge-warn');
+            } else if (isRecognized) {
+                postScanStatusBadge.textContent = `✓ ${i18n.statusOffFound || 'Recognized'}`;
+                postScanStatusBadge.classList.remove('badge-warn');
+            } else {
+                postScanStatusBadge.textContent = `⚠️ ${i18n.statusUnknown || 'Unknown'}`;
+                postScanStatusBadge.classList.add('badge-warn');
+            }
+        }
+
+        updatePostScanSubMeta();
         hideScannerFeedback();
+
+        // Unhide #scannerDlcPanel BEFORE setting scrollTop on the 3 wheels so layout dimensions exist
         setOverlayView('dlc');
+        const todayYmd = computeOffsetDateString(0, 0);
+        setWheelDateFromYmd(todayYmd, { smooth: false, markTouched: false });
+        requestAnimationFrame(() => {
+            if (currentView === 'dlc' && !dlcWheelTouched) {
+                setWheelDateFromYmd(todayYmd, { smooth: false, markTouched: false });
+            }
+        });
+
+        if (!isRecognized) {
+            setTimeout(() => postScanNameInput?.focus(), 50);
+        }
     }
 
     document.getElementById('btnDlcQtyMinus')?.addEventListener('click', function () {
         if (dlcBatchQty > 1) {
             dlcBatchQty--;
             if (dlcBatchQtyEl) dlcBatchQtyEl.textContent = String(dlcBatchQty);
-            updateDlcMetaDisplay();
         }
     });
 
@@ -1035,29 +1352,24 @@
         if (dlcBatchQty < 200) {
             dlcBatchQty++;
             if (dlcBatchQtyEl) dlcBatchQtyEl.textContent = String(dlcBatchQty);
-            updateDlcMetaDisplay();
         }
     });
 
-    async function finalizeDlcStep(includeDate) {
+    async function finalizePostScan(includeDate) {
         if (dlcSubmitting) return;
-        if (!pendingDlcProvision || !pendingDlcProvision.id) {
+        if (!pendingScanActive) {
             setOverlayView('camera');
             return;
         }
 
-        const targetProv = pendingDlcProvision;
+        const name = (postScanNameInput?.value || '').trim();
+        if (!name) {
+            postScanNameInput?.focus();
+            return;
+        }
+
         const expiryVal = includeDate && dlcDateInput ? (dlcDateInput.value.trim() || null) : null;
         const batchQty = Math.max(1, dlcBatchQty);
-
-        // Fast path: 1 unit already created on scan and no DLC given -> 0 network request, instant resume!
-        if (!expiryVal && batchQty === 1) {
-            const totalStock = targetProv._initial_product_total ?? targetProv.quantity ?? 1;
-            pendingDlcProvision = null;
-            setOverlayView('camera');
-            showScannerFeedback(formatAddedMessage(targetProv.name, 1, totalStock), 'success');
-            return;
-        }
 
         dlcSubmitting = true;
         const btnSave = document.getElementById('btnDlcSave');
@@ -1066,20 +1378,26 @@
         if (btnSkip) btnSkip.disabled = true;
 
         try {
-            const data = await postJson('api/boat/provisions/complete_scan', {
-                provision_id: targetProv.id,
+            const data = await postJson('api/boat/provisions/create', {
+                boat_id: boatId,
+                barcode: postScanBarcodeInput?.value || null,
+                name,
+                brand: (postScanBrandInput?.value || '').trim(),
+                category: postScanCategorySelect?.value || 'canned',
+                quantity: batchQty,
+                unit: (postScanUnitInput?.value || '').trim(),
                 expiry_date: expiryVal,
-                batch_quantity: batchQty,
             });
-            if (!data.ok) {
+            if (!data.ok || !data.provision) {
                 showScannerFeedback(data.error || i18n.networkError || 'Error', 'error');
                 return;
             }
+            pendingScanActive = false;
             syncBoatState(data);
-            const totalStock = data.product_total ?? (targetProv._initial_product_total ?? 1) + (batchQty - 1);
-            pendingDlcProvision = null;
+            const totalStock = data.product_total ?? batchQty;
+            const addedCount = data.added_count ?? batchQty;
             setOverlayView('camera');
-            showScannerFeedback(formatAddedMessage(targetProv.name, batchQty, totalStock), 'success');
+            showScannerFeedback(formatAddedMessage(data.provision.name, addedCount, totalStock), 'success');
         } catch (_) {
             showScannerFeedback(i18n.networkError || 'Error', 'error');
         } finally {
@@ -1089,41 +1407,15 @@
         }
     }
 
-    dlcForm?.addEventListener('submit', function (e) {
+    dlcPanel?.addEventListener('submit', function (e) {
         e.preventDefault();
-        finalizeDlcStep(true);
+        finalizePostScan(dlcWheelTouched);
     });
 
     document.getElementById('btnDlcSkip')?.addEventListener('click', function () {
-        finalizeDlcStep(false);
-    });
-
-    document.getElementById('btnDlcUndoAdd')?.addEventListener('click', async function (e) {
-        const undoBtn = e.currentTarget;
-        if (!pendingDlcProvision || !pendingDlcProvision.id) {
-            setOverlayView('camera');
-            return;
-        }
-        const undoId = pendingDlcProvision.id;
-        undoBtn.disabled = true;
-        try {
-            const data = await postJson('api/boat/provisions/adjust', {
-                provision_id: undoId,
-                delta: -1,
-            });
-            if (!data.ok) {
-                showScannerFeedback(data.error || i18n.networkError || 'Error', 'error');
-                return;
-            }
-            pendingDlcProvision = null;
-            syncBoatState(data);
-            hideScannerFeedback();
-            setOverlayView('camera');
-        } catch (_) {
-            showScannerFeedback(i18n.networkError || 'Error', 'error');
-        } finally {
-            undoBtn.disabled = false;
-        }
+        pendingScanActive = false;
+        hideScannerFeedback();
+        setOverlayView('camera');
     });
 
     async function handleBarcodeDetected(rawCode, fromManual = false) {
@@ -1152,12 +1444,10 @@
                 mode: scanMode,
             });
 
-            if (data.status === 'incremented' && data.provision) {
+            if (data.status === 'identified') {
                 accepted = true;
-                playBeep(true);
-                syncBoatState(data);
-                const qtyDisplay = data.product_total ?? data.provision.quantity;
-                openDlcPromptForScannedItem(data.provision, qtyDisplay);
+                playBeep(Boolean(data.product?.found));
+                openPostScanPanel(data, code);
             } else if (data.status === 'removed') {
                 accepted = true;
                 playBeep(true);
@@ -1184,30 +1474,6 @@
                 showScannerFeedback(msg, 'info');
                 showRepeatAction(null, null);
                 showToast(msg, snap);
-            } else if (data.status === 'new_product') {
-                accepted = true;
-                playBeep(true);
-                const lookup = data.lookup || {};
-                document.getElementById('quickAddBarcode').value = data.barcode || code;
-                document.getElementById('quickAddBarcodeLabel').textContent = data.barcode || code;
-                document.getElementById('quickAddName').value = lookup.name || '';
-                document.getElementById('quickAddBrand').value = lookup.brand || '';
-                document.getElementById('quickAddUnit').value = lookup.unit || '';
-                document.getElementById('quickAddCategory').value = lookup.category || 'other';
-                document.getElementById('quickAddQuantity').value = '1';
-                document.getElementById('quickAddExpiry').value = '';
-                clearPresetHighlights(quickAddForm?.querySelector('.scanner-date-presets'));
-
-                setOverlayView('quick_add');
-                showScannerFeedback(lookup.found ? i18n.offFound : i18n.offNotFound, lookup.found ? 'success' : 'warn');
-                showRepeatAction(null, null);
-                setTimeout(() => {
-                    if (lookup.found && lookup.name) {
-                        document.getElementById('quickAddExpiry')?.focus();
-                    } else {
-                        document.getElementById('quickAddName')?.focus();
-                    }
-                }, 50);
             } else if (data.status === 'not_in_stock') {
                 accepted = true;
                 playBeep(false);
@@ -1230,56 +1496,6 @@
         }
         return accepted;
     }
-
-    // =========================================================================
-    // New Barcoded Product Form (Quick Add)
-    // =========================================================================
-    document.getElementById('btnCancelQuickAdd')?.addEventListener('click', function () {
-        hideScannerFeedback();
-        setOverlayView('camera');
-    });
-
-    quickAddForm?.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        if (quickAddSubmitting) return;
-        const qtyVal = Math.max(1, parseInt(document.getElementById('quickAddQuantity').value, 10) || 1);
-        const payload = {
-            boat_id: boatId,
-            barcode: document.getElementById('quickAddBarcode').value,
-            name: document.getElementById('quickAddName').value,
-            brand: document.getElementById('quickAddBrand').value,
-            category: document.getElementById('quickAddCategory').value,
-            quantity: qtyVal,
-            unit: document.getElementById('quickAddUnit').value,
-            expiry_date: document.getElementById('quickAddExpiry').value,
-        };
-
-        quickAddSubmitting = true;
-        const btnSubmit = document.getElementById('btnSubmitQuickAdd');
-        const btnCancel = document.getElementById('btnCancelQuickAdd');
-        if (btnSubmit) btnSubmit.disabled = true;
-        if (btnCancel) btnCancel.disabled = true;
-
-        try {
-            const data = await postJson('api/boat/provisions/create', payload);
-            if (data.ok && data.provision) {
-                playBeep(true);
-                syncBoatState(data);
-                const totalStock = data.product_total ?? qtyVal;
-                const addedCount = data.added_count ?? qtyVal;
-                setOverlayView('camera');
-                showScannerFeedback(formatAddedMessage(data.provision.name, addedCount, totalStock), 'success');
-            } else {
-                showScannerFeedback(data.error || i18n.networkError, 'error');
-            }
-        } catch (_) {
-            showScannerFeedback(i18n.networkError || 'Error', 'error');
-        } finally {
-            quickAddSubmitting = false;
-            if (btnSubmit) btnSubmit.disabled = false;
-            if (btnCancel) btnCancel.disabled = false;
-        }
-    });
 
     // =========================================================================
     // Non-Barcode Items Flow (Fruits, Vegetables, Bread, Bulk...)
