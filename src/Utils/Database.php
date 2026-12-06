@@ -9,7 +9,7 @@ class Database {
      * Must match the highest numbered migration in db/migrations/
      * (enforced by tests/run.php).
      */
-    public const SCHEMA_VERSION = 10;
+    public const SCHEMA_VERSION = 11;
 
     private static ?PDO $instance = null;
 
@@ -179,6 +179,9 @@ class Database {
 
             $sql = file_get_contents($file);
 
+            // Disable foreign_keys outside the transaction so SQLite table-rebuild
+            // migrations (CREATE/COPY/DROP/RENAME) do not trigger ON DELETE CASCADE.
+            $pdo->exec('PRAGMA foreign_keys = OFF;');
             try {
                 $pdo->beginTransaction();
 
@@ -195,6 +198,8 @@ class Database {
                     $pdo->rollBack();
                 }
                 throw $e;
+            } finally {
+                $pdo->exec('PRAGMA foreign_keys = ON;');
             }
 
             $applied[] = $filename;
@@ -203,6 +208,8 @@ class Database {
                 $logger("Applied: {$filename}");
             }
         }
+
+        $pdo->exec('PRAGMA user_version = ' . self::SCHEMA_VERSION);
 
         return $applied;
     }

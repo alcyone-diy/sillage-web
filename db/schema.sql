@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS boats (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL,
+    user_id INTEGER DEFAULT NULL,
     name VARCHAR(255) NOT NULL,
     boat_type VARCHAR(50),
     builder VARCHAR(255),
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS boats (
     notes TEXT,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_boats_user_id ON boats(user_id);
@@ -102,7 +102,7 @@ CREATE INDEX IF NOT EXISTS idx_boat_provisions_barcode ON boat_provisions(boat_i
 
 CREATE TABLE IF NOT EXISTS trips (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL,
+    user_id INTEGER DEFAULT NULL,
     boat_id INTEGER DEFAULT NULL,
     title VARCHAR(255) NOT NULL,
     start_date DATE,
@@ -115,7 +115,7 @@ CREATE TABLE IF NOT EXISTS trips (
     is_skipper BOOLEAN DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
     FOREIGN KEY (boat_id) REFERENCES boats(id) ON DELETE SET NULL
 );
 

@@ -826,5 +826,85 @@ test('Database::ensureLegacyColumns restores missing api_tokens.last_used_at ide
     assertTrue(is_array($tokens), 'ApiToken::findByUserId should succeed after restoration');
 });
 
+test('Deleting a user preserves shared boats, shared trips, and resolves both new and legacy GPX paths', function () {
+    $pdo = \App\Utils\Database::getConnection();
+    $hash = password_hash('Password123!', PASSWORD_BCRYPT);
+    $u1 = 'del_u1_' . bin2hex(random_bytes(3));
+    $u2 = 'del_u2_' . bin2hex(random_bytes(3));
+
+    $stmt = $pdo->prepare('INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)');
+    $stmt->execute([$u1, $u1 . '@example.test', $hash]);
+    $u1Id = (int)$pdo->lastInsertId();
+    $stmt->execute([$u2, $u2 . '@example.test', $hash]);
+    $u2Id = (int)$pdo->lastInsertId();
+
+    $boat = \App\Models\Boat::create($u1Id, ['name' => 'SharedSurvivor', 'boat_type' => 'sailboat']);
+    $boat->addCoowner($u2Id);
+
+    $trip = \App\Models\Trip::create($u1Id, 'Survivor Trip', '2026-09-01', '2026-09-02', $boat->name, '', 'private', true, $boat->id);
+    \App\Models\TripCrew::upsertMember($trip->id, $u2Id, 'crew');
+
+    // Attach a new GPX track (must be stored under trip_{id}/)
+    $sampleGpx = <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="Test">
+  <trk><name>Leg</name><trkseg>
+    <trkpt lat="47.5000" lon="-3.1000"><time>2026-09-01T10:00:00Z</time></trkpt>
+    <trkpt lat="47.5100" lon="-3.1000"><time>2026-09-01T10:15:00Z</time></trkpt>
+  </trkseg></trk>
+</gpx>
+XML;
+    $tmpFile = sys_get_temp_dir() . '/sillage_survivor_' . uniqid() . '.gpx';
+    file_put_contents($tmpFile, $sampleGpx);
+    $res = \App\Services\GpxTrackService::attachUploadedFile($trip, $tmpFile, 'survivor.gpx');
+    @unlink($tmpFile);
+    assertSame('ok', $res['status'], 'GPX upload should succeed');
+    $stepId = (int)$res['step']->id;
+    $tracks = \App\Models\GpxTrack::findByTripStepId($stepId);
+    assertTrue(str_starts_with($tracks[0]->file_path, 'trip_' . $trip->id . '/'), 'New GPX path should use user-independent trip_{id}/ directory');
+
+    // Also simulate a legacy {user_id}/{trip_id}/ track JSON file
+    $legacyStep = \App\Models\TripStep::create($trip->id, 'Legacy Leg', 1);
+    $legacyRelDir = $u1Id . '/' . $trip->id;
+    @mkdir(GPX_PATH . '/' . $legacyRelDir, 0755, true);
+    $legacyJson = GPX_PATH . '/' . $legacyRelDir . '/track_' . $legacyStep->id . '.json';
+    file_put_contents($legacyJson, '{"map_points":[],"speed_points":[]}');
+    $legacyFilePath = $legacyRelDir . '/legacy.gpx';
+
+    // Delete original creator u1 from users table
+    $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$u1Id]);
+
+    // Boat and trip must survive with user_id = NULL, and u2 still owns/accesses both
+    $boatAfter = \App\Models\Boat::findById($boat->id);
+    assertTrue($boatAfter !== null, 'Shared boat must survive deletion of original creator user');
+    assertSame(null, $boatAfter->user_id, 'boats.user_id should become NULL on user delete');
+    assertSame(true, $boatAfter->hasAccess($u2Id), 'Remaining co-owner u2 still has boat access');
+    assertSame(true, $boatAfter->canDelete($u2Id), 'Remaining co-owner u2 can now delete boat');
+
+    $tripAfter = \App\Models\Trip::findById($trip->id);
+    assertTrue($tripAfter !== null, 'Shared trip must survive deletion of original creator user');
+    assertSame(null, $tripAfter->user_id, 'trips.user_id should become NULL on user delete');
+    assertSame(true, $tripAfter->hasAccess($u2Id), 'Remaining crew u2 still has trip access');
+    assertSame(true, $tripAfter->canDelete($u2Id), 'Remaining crew u2 can now delete trip');
+
+    // Both new trip_{id}/ and legacy {old_user_id}/{trip_id}/ JSON caches resolve even with user_id = NULL
+    assertTrue(
+        \App\Services\GpxTrackService::resolveTrackJsonPath($tripAfter, $stepId, $tracks[0]->file_path) !== null,
+        'New trip_{id}/ JSON cache should resolve when trips.user_id is NULL'
+    );
+    assertSame(
+        $legacyJson,
+        \App\Services\GpxTrackService::resolveTrackJsonPath($tripAfter, $legacyStep->id, $legacyFilePath),
+        'Legacy {old_user_id}/{trip_id}/ JSON cache should still resolve via track file_path when trips.user_id is NULL'
+    );
+
+    // Cleanup files
+    \App\Services\GpxTrackService::deleteTripFiles($tripAfter);
+    @unlink($legacyJson);
+    @rmdir(GPX_PATH . '/' . $legacyRelDir);
+    @rmdir(GPX_PATH . '/' . $u1Id);
+    assertSame([], $pdo->query('PRAGMA foreign_key_check')->fetchAll(), 'No foreign key violations should exist');
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);

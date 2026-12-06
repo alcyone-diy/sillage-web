@@ -10,6 +10,38 @@ use App\Utils\GpxParser;
 class GpxTrackService {
 
     /**
+     * Returns the user-independent storage directory for a trip's GPX/JSON files.
+     */
+    public static function getTripStorageDir(int $tripId): string {
+        return GPX_PATH . '/trip_' . $tripId;
+    }
+
+    /**
+     * Resolves the frontend JSON cache path for a step, supporting both the
+     * user-independent `trip_{id}/` layout and legacy `{user_id}/{trip_id}/` paths.
+     */
+    public static function resolveTrackJsonPath(Trip $trip, int $stepId, ?string $trackFilePath = null): ?string {
+        $candidates = [];
+        if ($trackFilePath !== null && $trackFilePath !== '') {
+            $trackDir = dirname($trackFilePath);
+            if ($trackDir !== '' && $trackDir !== '.') {
+                $candidates[] = GPX_PATH . '/' . $trackDir . '/track_' . $stepId . '.json';
+            }
+        }
+        $candidates[] = self::getTripStorageDir($trip->id) . '/track_' . $stepId . '.json';
+        if ($trip->user_id !== null) {
+            $candidates[] = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id . '/track_' . $stepId . '.json';
+        }
+
+        foreach (array_unique($candidates) as $candidate) {
+            if (is_file($candidate)) {
+                return $candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Attaches a single GPX file to a trip: moves it into storage, parses it,
      * persists TripStep + GpxTrack + downsampled JSON, and recalculates trip dates.
      *
@@ -20,13 +52,13 @@ class GpxTrackService {
             mkdir(GPX_PATH, 0755, true);
         }
 
-        $tripGpxPath = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
+        $tripGpxPath = self::getTripStorageDir($trip->id);
         if (!is_dir($tripGpxPath)) {
             mkdir($tripGpxPath, 0755, true);
         }
 
         $baseName = basename($originalName);
-        $safeName = $trip->user_id . '/' . $trip->id . '/' . uniqid('', true) . '_' . preg_replace('/[^a-zA-Z0-9.-]/', '_', $baseName);
+        $safeName = 'trip_' . $trip->id . '/' . uniqid('', true) . '_' . preg_replace('/[^a-zA-Z0-9.-]/', '_', $baseName);
         $destination = GPX_PATH . '/' . $safeName;
 
         $moved = is_uploaded_file($tmpPath)
@@ -103,22 +135,32 @@ class GpxTrackService {
      * Deletes a single step, its GPX/JSON files, cleans empty dirs, and recalculates trip dates.
      */
     public static function deleteStep(Trip $trip, int $stepId): void {
-        $tripDir = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
-
-        $jsonFile = $tripDir . '/track_' . $stepId . '.json';
-        if (file_exists($jsonFile)) {
-            @unlink($jsonFile);
+        $dirsToClean = [self::getTripStorageDir($trip->id)];
+        if ($trip->user_id !== null) {
+            $dirsToClean[] = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
         }
 
         $tracks = GpxTrack::findByTripStepId($stepId);
         foreach ($tracks as $track) {
             $gpxFile = GPX_PATH . '/' . $track->file_path;
+            $trackDir = dirname($gpxFile);
+            $dirsToClean[] = $trackDir;
             if (file_exists($gpxFile)) {
                 @unlink($gpxFile);
             }
+            $coLocatedJson = $trackDir . '/track_' . $stepId . '.json';
+            if (file_exists($coLocatedJson)) {
+                @unlink($coLocatedJson);
+            }
         }
 
-        self::cleanupEmptyDirectories($tripDir);
+        foreach (array_unique($dirsToClean) as $dir) {
+            $jsonFile = $dir . '/track_' . $stepId . '.json';
+            if (file_exists($jsonFile)) {
+                @unlink($jsonFile);
+            }
+            self::cleanupEmptyDirectories($dir);
+        }
 
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('DELETE FROM trip_steps WHERE id = ?');
@@ -131,25 +173,38 @@ class GpxTrackService {
      * Deletes all GPX and JSON files associated with a trip and removes empty directories.
      */
     public static function deleteTripFiles(Trip $trip): void {
-        $tripDir = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
+        $dirsToClean = [self::getTripStorageDir($trip->id)];
+        if ($trip->user_id !== null) {
+            $dirsToClean[] = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
+        }
         $steps = TripStep::findByTripId($trip->id);
 
         foreach ($steps as $step) {
             $tracks = GpxTrack::findByTripStepId($step->id);
             foreach ($tracks as $track) {
                 $gpxFile = GPX_PATH . '/' . $track->file_path;
+                $trackDir = dirname($gpxFile);
+                $dirsToClean[] = $trackDir;
                 if (file_exists($gpxFile)) {
                     @unlink($gpxFile);
                 }
+                $coLocatedJson = $trackDir . '/track_' . $step->id . '.json';
+                if (file_exists($coLocatedJson)) {
+                    @unlink($coLocatedJson);
+                }
             }
 
-            $jsonFile = $tripDir . '/track_' . $step->id . '.json';
-            if (file_exists($jsonFile)) {
-                @unlink($jsonFile);
+            foreach (array_unique($dirsToClean) as $dir) {
+                $jsonFile = $dir . '/track_' . $step->id . '.json';
+                if (file_exists($jsonFile)) {
+                    @unlink($jsonFile);
+                }
             }
         }
 
-        self::cleanupEmptyDirectories($tripDir);
+        foreach (array_unique($dirsToClean) as $dir) {
+            self::cleanupEmptyDirectories($dir);
+        }
     }
 
     /**
@@ -172,16 +227,23 @@ class GpxTrackService {
     }
 
     private static function cleanupEmptyDirectories(string $tripDir): void {
-        if (is_dir($tripDir)) {
-            $entries = array_diff(scandir($tripDir) ?: [], ['.', '..']);
-            if (empty($entries)) {
-                @rmdir($tripDir);
-                $userDir = dirname($tripDir);
-                if (is_dir($userDir)) {
-                    $userEntries = array_diff(scandir($userDir) ?: [], ['.', '..']);
-                    if (empty($userEntries)) {
-                        @rmdir($userDir);
-                    }
+        $realGpxRoot = realpath(GPX_PATH);
+        $realTripDir = realpath($tripDir);
+        if ($realGpxRoot === false || $realTripDir === false || $realTripDir === $realGpxRoot) {
+            return;
+        }
+        if (strpos($realTripDir, $realGpxRoot . DIRECTORY_SEPARATOR) !== 0) {
+            return;
+        }
+
+        $entries = array_diff(scandir($realTripDir) ?: [], ['.', '..']);
+        if (empty($entries)) {
+            @rmdir($realTripDir);
+            $parentDir = dirname($realTripDir);
+            if ($parentDir !== $realGpxRoot && strpos($parentDir, $realGpxRoot . DIRECTORY_SEPARATOR) === 0 && is_dir($parentDir)) {
+                $parentEntries = array_diff(scandir($parentDir) ?: [], ['.', '..']);
+                if (empty($parentEntries)) {
+                    @rmdir($parentDir);
                 }
             }
         }

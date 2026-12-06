@@ -6,7 +6,7 @@ use PDO;
 
 class Trip {
     public int $id;
-    public int $user_id;
+    public ?int $user_id = null;
     public ?int $boat_id = null;
     public string $title;
     public ?string $start_date;

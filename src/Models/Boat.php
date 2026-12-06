@@ -15,7 +15,7 @@ class Boat {
     ];
 
     public int $id;
-    public int $user_id;
+    public ?int $user_id = null;
     public string $name;
     public ?string $boat_type = null;
     public ?string $builder = null;
@@ -500,6 +500,11 @@ class Boat {
     }
 
     public function getStats(?int $forUserId = null): array {
-        return Trip::getUserStats($forUserId ?? $this->user_id, $this->id);
+        $targetUserId = $forUserId ?? $this->user_id;
+        if ($targetUserId === null) {
+            $memberIds = $this->getMemberUserIds();
+            $targetUserId = $memberIds[0] ?? 0;
+        }
+        return Trip::getUserStats((int)$targetUserId, $this->id);
     }
 }

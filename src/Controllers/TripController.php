@@ -195,7 +195,7 @@ class TripController {
         $trip->comment = $_POST['comment'] ?? null;
         $trip->visibility = $_POST['visibility'] ?? $trip->visibility;
         $viewerIsSkipper = isset($_POST['is_skipper']);
-        if ((int)$trip->user_id === $userId) {
+        if ($trip->user_id !== null && (int)$trip->user_id === $userId) {
             $trip->is_skipper = $viewerIsSkipper;
         }
         
@@ -378,10 +378,10 @@ class TripController {
             if (!empty($tracks)) {
                 // For simplicity, take the first track of the step
                 $track = $tracks[0];
-                $jsonFile = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id . '/track_' . $step->id . '.json';
+                $jsonFile = GpxTrackService::resolveTrackJsonPath($trip, (int)$step->id, $track->file_path);
                 $data = [];
-                if (file_exists($jsonFile)) {
-                    $data = json_decode(file_get_contents($jsonFile), true);
+                if ($jsonFile !== null) {
+                    $data = json_decode((string)file_get_contents($jsonFile), true) ?: [];
                 }
                 
                 $tracksData[] = [
@@ -424,8 +424,10 @@ class TripController {
                     exit;
                 }
 
-                $jsonFile = GPX_PATH . '/' . $tripRecord->user_id . '/' . $step->trip_id . '/track_' . $stepId . '.json';
-                if (file_exists($jsonFile)) {
+                $tracks = GpxTrack::findByTripStepId($stepId);
+                $firstFilePath = !empty($tracks) ? $tracks[0]->file_path : null;
+                $jsonFile = GpxTrackService::resolveTrackJsonPath($tripRecord, $stepId, $firstFilePath);
+                if ($jsonFile !== null) {
                     header('Content-Type: application/json');
                     readfile($jsonFile);
                     exit;

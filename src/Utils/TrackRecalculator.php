@@ -101,10 +101,10 @@ class TrackRecalculator {
                     'id' => $trackId
                 ]);
 
-                // Regenerate JSON cache file for frontend map/speed charts
-                $tripDir = GPX_PATH . '/' . $track['user_id'] . '/' . $track['trip_id'];
+                // Regenerate JSON cache file next to the GPX file (works for both trip_{id}/ and legacy {user_id}/{trip_id}/)
+                $tripDir = dirname($fullGpxPath);
                 if (!is_dir($tripDir)) {
-                    @mkdir($tripDir, 0777, true);
+                    @mkdir($tripDir, 0755, true);
                 }
 
                 $jsonFile = $tripDir . '/track_' . $track['trip_step_id'] . '.json';

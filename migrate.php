@@ -32,6 +32,7 @@ if (!\App\Utils\Database::isDatabaseInitialized()) {
     exit(0);
 }
 
+\App\Utils\Database::ensureLegacyColumns();
 $applied = \App\Utils\Database::runMigrations(function ($message) {
     echo $message . "\n";
 });
