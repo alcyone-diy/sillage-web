@@ -204,24 +204,6 @@ class Trip {
         $this->views_count++;
     }
 
-    public static function getAllPublicOrUnlisted() {
-        $pdo = Database::getConnection();
-        $stmt = $pdo->query("
-            SELECT 
-                t.*,
-                COALESCE(b.name, t.boat_name) AS boat_name,
-                COALESCE(SUM(g.distance_meters), 0) AS total_distance_meters
-            FROM trips t
-            LEFT JOIN boats b ON b.id = t.boat_id
-            LEFT JOIN trip_steps s ON s.trip_id = t.id
-            LEFT JOIN gpx_tracks g ON g.trip_step_id = s.id
-            WHERE t.visibility IN ('public', 'unlisted')
-            GROUP BY t.id
-            ORDER BY t.start_date DESC, t.created_at DESC
-        ");
-        return $stmt->fetchAll(PDO::FETCH_CLASS, self::class);
-    }
-
     public static function getPreviousBoatNames(int $user_id): array {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('
