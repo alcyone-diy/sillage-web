@@ -160,8 +160,8 @@ CREATE TABLE IF NOT EXISTS gpx_tracks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     trip_step_id INTEGER NOT NULL,
     file_path VARCHAR(512) NOT NULL,
-    file_hash VARCHAR(64) UNIQUE,
-    track_uuid VARCHAR(36) UNIQUE,
+    file_hash VARCHAR(64),
+    track_uuid VARCHAR(36),
     start_time DATETIME,
     end_time DATETIME,
     distance_meters REAL,
@@ -173,6 +173,8 @@ CREATE TABLE IF NOT EXISTS gpx_tracks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_gpx_tracks_step_id ON gpx_tracks(trip_step_id);
+CREATE INDEX IF NOT EXISTS idx_gpx_tracks_file_hash ON gpx_tracks(file_hash);
+CREATE INDEX IF NOT EXISTS idx_gpx_tracks_track_uuid ON gpx_tracks(track_uuid);
 
 CREATE TABLE IF NOT EXISTS login_attempts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

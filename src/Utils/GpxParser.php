@@ -40,7 +40,8 @@ class GpxParser {
         }
 
         $trackUuid = null;
-        if (preg_match('/<sillage:uuid>\s*([^\s<]+)\s*<\/sillage:uuid>/i', $fileContent, $matches)) {
+        $contentWithoutComments = (string)preg_replace('/<!--.*?-->/s', '', $fileContent);
+        if (preg_match('/<sillage:uuid>\s*([A-Za-z0-9-]{1,36})\s*<\/sillage:uuid>/i', $contentWithoutComments, $matches)) {
             $trackUuid = $matches[1];
         }
 

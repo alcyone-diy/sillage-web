@@ -1094,5 +1094,53 @@ test('OAuthAuthCode enforces PKCE S256, single-use, redirect_uri binding, and ex
     assertSame(null, \App\Models\OAuthAuthCode::consume($code4, $redirectUri, $verifier), 'Expired code must be rejected');
 });
 
+if (function_exists('simplexml_load_string')) {
+    test('GpxTrack uniqueness is scoped per trip (no cross-user DoS/oracle) and ignores commented UUIDs', function () use ($tmpDir, $ericId, $eliseId) {
+        $tripA = \App\Models\Trip::create($ericId, 'Regatta User A', null, null, 'Alcyone', null, 'private', true, null);
+        $tripB = \App\Models\Trip::create($eliseId, 'Regatta User B', null, null, 'Boreale', null, 'private', true, null);
+
+        $sharedGpx = $tmpDir . '/shared_regatta.gpx';
+        file_put_contents($sharedGpx, '<?xml version="1.0"?><gpx xmlns:sillage="https://alcyone-sillage.com/ns">'
+            . '<metadata><extensions><sillage:uuid>11111111-2222-3333-4444-555555555555</sillage:uuid></extensions></metadata>'
+            . '<trk><trkseg>'
+            . '<trkpt lat="46.15" lon="-1.15"><time>2026-08-01T10:00:00Z</time></trkpt>'
+            . '<trkpt lat="46.16" lon="-1.16"><time>2026-08-01T10:15:00Z</time></trkpt>'
+            . '</trkseg></trk></gpx>');
+
+        $resA = \App\Services\GpxTrackService::attachUploadedFile($tripA, $sharedGpx, 'regatta.gpx');
+        assertSame('ok', $resA['status'], 'User A should attach shared GPX');
+
+        // Same GPX in another user's trip MUST succeed
+        $resB = \App\Services\GpxTrackService::attachUploadedFile($tripB, $sharedGpx, 'regatta.gpx');
+        assertSame('ok', $resB['status'], 'User B must be able to attach the same GPX in their own trip');
+
+        // Same GPX again in the SAME trip MUST be rejected as duplicate
+        $resDup = \App\Services\GpxTrackService::attachUploadedFile($tripA, $sharedGpx, 'regatta_copy.gpx');
+        assertSame('duplicate', $resDup['status'], 'Duplicate GPX in same trip must be rejected');
+
+        // Different file hash with the SAME track_uuid in the SAME trip MUST be rejected as duplicate
+        $sameUuidGpx = $tmpDir . '/same_uuid.gpx';
+        file_put_contents($sameUuidGpx, '<?xml version="1.0"?><gpx xmlns:sillage="https://alcyone-sillage.com/ns">'
+            . '<metadata><extensions><sillage:uuid>11111111-2222-3333-4444-555555555555</sillage:uuid></extensions></metadata>'
+            . '<trk><trkseg>'
+            . '<trkpt lat="46.15" lon="-1.15"><time>2026-08-01T10:00:00Z</time></trkpt>'
+            . '<trkpt lat="46.17" lon="-1.17"><time>2026-08-01T10:20:00Z</time></trkpt>'
+            . '</trkseg></trk></gpx>');
+        $resUuidDup = \App\Services\GpxTrackService::attachUploadedFile($tripA, $sameUuidGpx, 'same_uuid.gpx');
+        assertSame('duplicate', $resUuidDup['status'], 'Duplicate track_uuid in same trip must be rejected');
+
+        // Commented-out sillage:uuid must be ignored
+        $commentUuidGpx = $tmpDir . '/comment_uuid.gpx';
+        file_put_contents($commentUuidGpx, '<?xml version="1.0"?><gpx>'
+            . '<!-- <sillage:uuid>99999999-8888-7777-6666-555555555555</sillage:uuid> -->'
+            . '<trk><trkseg>'
+            . '<trkpt lat="46.15" lon="-1.15"><time>2026-08-02T10:00:00Z</time></trkpt>'
+            . '<trkpt lat="46.16" lon="-1.16"><time>2026-08-02T10:15:00Z</time></trkpt>'
+            . '</trkseg></trk></gpx>');
+        $parsedComment = \App\Utils\GpxParser::parse($commentUuidGpx);
+        assertSame(null, $parsedComment['track_uuid'], 'Commented sillage:uuid must be ignored');
+    });
+}
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);
