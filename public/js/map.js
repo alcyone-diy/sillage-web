@@ -391,9 +391,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Render Stats
-        const distanceNm = (stats.distance / 1852).toFixed(1);
-        const durationHours = (stats.duration / 3600).toFixed(1);
-        const avgSpeed = (stats.duration > 0) ? (distanceNm / durationHours).toFixed(1) : 0;
+        const rawDistanceNm = stats.distance / 1852;
+        const rawDurationHours = stats.duration / 3600;
+        const distanceNm = rawDistanceNm.toFixed(1);
+        const durationHours = rawDurationHours.toFixed(1);
+        const avgSpeed = (rawDurationHours > 0) ? (rawDistanceNm / rawDurationHours).toFixed(1) : '0.0';
         
         document.getElementById('globalStats').innerHTML = `
             <div class="stat-box">
