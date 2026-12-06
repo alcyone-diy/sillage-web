@@ -93,7 +93,7 @@ ob_start();
                 <?= htmlspecialchars($_SESSION['new_api_token_name']) ?>: <br>
                 <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem;">
                     <code id="new-api-token" style="flex: 1; display: block; padding: 0.5rem; background: rgba(0,0,0,0.2); border-radius: 4px; margin: 0;"><?= htmlspecialchars($_SESSION['new_api_token']) ?></code>
-                    <button type="button" class="btn btn-primary btn-sm" style="margin: 0; white-space: nowrap;" onclick="navigator.clipboard.writeText(document.getElementById('new-api-token').innerText); this.innerText = <?= htmlspecialchars(json_encode(__('copied'))) ?>; setTimeout(() => this.innerText = <?= htmlspecialchars(json_encode(__('copy'))) ?>, 2000);"><?= __('copy') ?></button>
+                    <button type="button" class="btn btn-primary btn-sm" style="margin: 0; white-space: nowrap;" onclick="copyNewApiToken(this)"><?= __('copy') ?></button>
                 </div>
                 <p class="text-sm mt-2 mb-0 text-warning"><?= __('api_token_warning') ?></p>
             </div>
@@ -174,6 +174,34 @@ function arrayBufferToBase64(buffer) {
         binary += String.fromCharCode(bytes[i]);
     }
     return window.btoa(binary);
+}
+
+function copyNewApiToken(btn) {
+    const el = document.getElementById('new-api-token');
+    if (!el) return;
+    const text = el.textContent.trim();
+    const markCopied = () => {
+        btn.textContent = <?= json_encode(__('copied')) ?>;
+        setTimeout(() => { btn.textContent = <?= json_encode(__('copy')) ?>; }, 2000);
+    };
+    const fallbackCopy = () => {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+            if (document.execCommand('copy')) markCopied();
+        } catch (_) {}
+        document.body.removeChild(ta);
+    };
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(markCopied).catch(fallbackCopy);
+    } else {
+        fallbackCopy();
+    }
 }
 
 // Rename Form interceptor
