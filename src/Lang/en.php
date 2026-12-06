@@ -521,4 +521,7 @@ return [
     'trip_crew_sillage_account' => 'Linked Sillage account',
     'trip_crew_label' => 'Crew',
     'trip_shared_by' => 'By',
+    'trip_shared_badge' => 'Shared',
+    'leave_trip' => 'Leave this trip',
+    'confirm_leave_trip' => 'Are you sure you want to leave this trip? It will be removed from your logbook, while remaining available for the other members.',
 ];

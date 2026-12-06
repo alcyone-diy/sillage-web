@@ -48,8 +48,8 @@ $showBoatName = $showBoatName ?? true;
 
         <div class="trip-stats text-muted text-sm mt-2 d-flex align-items-center" style="gap: 0.6rem; flex-wrap: wrap;">
             <span>👁️ <?= (int)$trip->views_count ?> <?= __('views') ?></span>
-            <?php if (!empty($trip->is_shared_trip) && !empty($trip->creator_username)): ?>
-                <span>&bull; 🤝 <?= __('trip_shared_by') ?> <?= htmlspecialchars($trip->creator_username) ?></span>
+            <?php if (!empty($trip->is_shared_trip)): ?>
+                <span>&bull; 🤝 <?= __('trip_shared_badge') ?></span>
             <?php endif; ?>
         </div>
     </div>

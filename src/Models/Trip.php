@@ -21,7 +21,6 @@ class Trip {
     public string $updated_at;
     public float $total_distance_meters = 0.0;
     public bool $is_shared_trip = false;
-    public ?string $creator_username = null;
     public bool $has_boat_access = true;
 
     public function isSkipper(): bool {
@@ -29,7 +28,27 @@ class Trip {
     }
 
     public function hasAccess(int $userId): bool {
-        return (int)$this->user_id === $userId || TripCrew::isMember($this->id, $userId);
+        return TripCrew::isMember($this->id, $userId);
+    }
+
+    public function getLinkedMemberCount(): int {
+        return TripCrew::countLinkedMembers($this->id);
+    }
+
+    public function canDelete(int $userId): bool {
+        return $this->hasAccess($userId) && $this->getLinkedMemberCount() <= 1;
+    }
+
+    public function canLeave(int $userId): bool {
+        return $this->hasAccess($userId) && $this->getLinkedMemberCount() > 1;
+    }
+
+    public function leaveTrip(int $userId): bool {
+        if (!$this->canLeave($userId)) {
+            return false;
+        }
+        TripCrew::removeMember($this->id, $userId);
+        return true;
     }
 
     public function getDurationDays(): int {
@@ -55,17 +74,8 @@ class Trip {
             SELECT 
                 t.*,
                 COALESCE(b.name, t.boat_name) AS boat_name,
-                CASE
-                    WHEN t.user_id = :uid_skipper THEN t.is_skipper
-                    ELSE COALESCE((
-                        SELECT CASE WHEN tc.role = \'skipper\' THEN 1 ELSE 0 END
-                        FROM trip_crew tc
-                        WHERE tc.trip_id = t.id AND tc.user_id = :uid_role
-                        LIMIT 1
-                    ), 0)
-                END AS is_skipper,
-                CASE WHEN t.user_id = :uid_shared THEN 0 ELSE 1 END AS is_shared_trip,
-                u.username AS creator_username,
+                CASE WHEN tc.role = \'skipper\' THEN 1 ELSE 0 END AS is_skipper,
+                CASE WHEN (SELECT COUNT(*) FROM trip_crew tc_cnt WHERE tc_cnt.trip_id = t.id AND tc_cnt.user_id IS NOT NULL) > 1 THEN 1 ELSE 0 END AS is_shared_trip,
                 CASE
                     WHEN t.boat_id IS NOT NULL AND EXISTS (
                         SELECT 1 FROM boat_coowners bc WHERE bc.boat_id = t.boat_id AND bc.user_id = :uid_boat_member
@@ -73,22 +83,15 @@ class Trip {
                 END AS has_boat_access,
                 COALESCE(SUM(g.distance_meters), 0) AS total_distance_meters
             FROM trips t
-            JOIN users u ON u.id = t.user_id
+            JOIN trip_crew tc ON tc.trip_id = t.id AND tc.user_id = :user_id
             LEFT JOIN boats b ON b.id = t.boat_id
             LEFT JOIN trip_steps s ON s.trip_id = t.id
             LEFT JOIN gpx_tracks g ON g.trip_step_id = s.id
-            WHERE (
-                t.user_id = :user_id
-                OR EXISTS (SELECT 1 FROM trip_crew tc WHERE tc.trip_id = t.id AND tc.user_id = :uid_crew)
-            )
+            WHERE 1=1
         ';
         $params = [
             'user_id' => $user_id,
-            'uid_skipper' => $user_id,
-            'uid_role' => $user_id,
-            'uid_shared' => $user_id,
             'uid_boat_member' => $user_id,
-            'uid_crew' => $user_id,
         ];
         if ($boat_id !== null) {
             $sql .= ' AND t.boat_id = :boat_id';
@@ -152,8 +155,11 @@ class Trip {
             'unlisted_token' => $token,
             'is_skipper' => (int) $is_skipper
         ]);
+
+        $tripId = (int)$pdo->lastInsertId();
+        TripCrew::upsertMember($tripId, $user_id, $is_skipper ? 'skipper' : 'crew');
         
-        return self::findById((int)$pdo->lastInsertId());
+        return self::findById($tripId);
     }
 
     public function update(): void {
@@ -200,7 +206,15 @@ class Trip {
 
     public static function getPreviousBoatNames(int $user_id): array {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('SELECT DISTINCT boat_name FROM trips WHERE user_id = :user_id AND boat_id IS NULL AND boat_name IS NOT NULL AND boat_name != "" ORDER BY boat_name ASC');
+        $stmt = $pdo->prepare('
+            SELECT DISTINCT t.boat_name
+            FROM trips t
+            JOIN trip_crew tc ON tc.trip_id = t.id AND tc.user_id = :user_id
+            WHERE t.boat_id IS NULL
+              AND t.boat_name IS NOT NULL
+              AND t.boat_name != ""
+            ORDER BY t.boat_name ASC
+        ');
         $stmt->execute(['user_id' => $user_id]);
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
     }
@@ -231,12 +245,12 @@ class Trip {
 
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('
-            SELECT id, boat_name
-            FROM trips
-            WHERE user_id = :user_id
-              AND boat_id IS NULL
-              AND boat_name IS NOT NULL
-              AND TRIM(boat_name) != ""
+            SELECT t.id, t.boat_name
+            FROM trips t
+            JOIN trip_crew tc ON tc.trip_id = t.id AND tc.user_id = :user_id
+            WHERE t.boat_id IS NULL
+              AND t.boat_name IS NOT NULL
+              AND TRIM(t.boat_name) != ""
         ');
         $stmt->execute(['user_id' => $userId]);
 
@@ -264,8 +278,8 @@ class Trip {
         $stmt = $pdo->prepare("
             UPDATE trips
             SET boat_id = ?, boat_name = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE user_id = ?
-              AND boat_id IS NULL
+            WHERE boat_id IS NULL
+              AND EXISTS (SELECT 1 FROM trip_crew tc WHERE tc.trip_id = trips.id AND tc.user_id = ?)
               AND id IN ($placeholders)
         ");
         $stmt->execute(array_merge([$boatId, $boatName, $userId], $ids));
@@ -291,58 +305,24 @@ class Trip {
     public static function getUserStats(int $userId, ?int $boatId = null): array {
         $pdo = Database::getConnection();
         $boatFilterSql = $boatId !== null ? ' AND t.boat_id = :boat_id' : '';
-
-        $effectiveSkipperExpr = '
-            CASE
-                WHEN t.user_id = :uid_skipper THEN t.is_skipper
-                ELSE COALESCE((
-                    SELECT CASE WHEN tc.role = \'skipper\' THEN 1 ELSE 0 END
-                    FROM trip_crew tc
-                    WHERE tc.trip_id = t.id AND tc.user_id = :uid_role
-                    LIMIT 1
-                ), 0)
-            END
-        ';
-        $membershipWhere = '
-            (
-                t.user_id = :user_id
-                OR EXISTS (SELECT 1 FROM trip_crew tc WHERE tc.trip_id = t.id AND tc.user_id = :uid_crew)
-            )
-        ';
-
-        $distParams = [
-            'user_id' => $userId,
-            'uid_crew' => $userId,
-            'uid_skipper' => $userId,
-            'uid_role' => $userId,
-            'uid_skipper2' => $userId,
-            'uid_role2' => $userId,
-        ];
-        $tripsParams = [
-            'user_id' => $userId,
-            'uid_crew' => $userId,
-            'uid_skipper' => $userId,
-            'uid_role' => $userId,
-        ];
+        $params = ['user_id' => $userId];
         if ($boatId !== null) {
-            $distParams['boat_id'] = $boatId;
-            $tripsParams['boat_id'] = $boatId;
+            $params['boat_id'] = $boatId;
         }
-
-        $effectiveSkipperExpr2 = str_replace([':uid_skipper', ':uid_role'], [':uid_skipper2', ':uid_role2'], $effectiveSkipperExpr);
 
         // 1. Distance aggregates from tracks
         $stmtDist = $pdo->prepare('
             SELECT 
                 COALESCE(SUM(g.distance_meters), 0) AS total_meters,
-                COALESCE(SUM(CASE WHEN (' . $effectiveSkipperExpr . ') = 1 THEN g.distance_meters ELSE 0 END), 0) AS skipper_meters,
-                COALESCE(SUM(CASE WHEN (' . $effectiveSkipperExpr2 . ') = 0 THEN g.distance_meters ELSE 0 END), 0) AS crew_meters
+                COALESCE(SUM(CASE WHEN tc.role = \'skipper\' THEN g.distance_meters ELSE 0 END), 0) AS skipper_meters,
+                COALESCE(SUM(CASE WHEN tc.role != \'skipper\' THEN g.distance_meters ELSE 0 END), 0) AS crew_meters
             FROM trips t
+            JOIN trip_crew tc ON tc.trip_id = t.id AND tc.user_id = :user_id
             JOIN trip_steps s ON s.trip_id = t.id
             JOIN gpx_tracks g ON g.trip_step_id = s.id
-            WHERE ' . $membershipWhere . $boatFilterSql . '
+            WHERE 1=1' . $boatFilterSql . '
         ');
-        $stmtDist->execute($distParams);
+        $stmtDist->execute($params);
         $distRow = $stmtDist->fetch();
 
         $nmConversion = 1852.0;
@@ -350,12 +330,13 @@ class Trip {
         // 2. Trips and navigation days counts
         $stmtTrips = $pdo->prepare('
             SELECT 
-                (' . $effectiveSkipperExpr . ') AS is_skipper,
-                CAST(MAX(1, COALESCE(julianday(end_date) - julianday(start_date) + 1, 1)) AS INTEGER) AS duration_days
+                CASE WHEN tc.role = \'skipper\' THEN 1 ELSE 0 END AS is_skipper,
+                CAST(MAX(1, COALESCE(julianday(t.end_date) - julianday(t.start_date) + 1, 1)) AS INTEGER) AS duration_days
             FROM trips t
-            WHERE ' . $membershipWhere . $boatFilterSql . '
+            JOIN trip_crew tc ON tc.trip_id = t.id AND tc.user_id = :user_id
+            WHERE 1=1' . $boatFilterSql . '
         ');
-        $stmtTrips->execute($tripsParams);
+        $stmtTrips->execute($params);
         $trips = $stmtTrips->fetchAll();
 
         $totalTrips = 0;

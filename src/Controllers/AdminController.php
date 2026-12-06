@@ -32,12 +32,12 @@ class AdminController {
                 u.is_admin,
                 u.created_at,
                 u.last_login_at,
-                (SELECT COUNT(*) FROM trips t WHERE t.user_id = u.id) as trips_count,
+                (SELECT COUNT(*) FROM trip_crew tc WHERE tc.user_id = u.id) as trips_count,
                 (SELECT COUNT(gt.id) 
-                 FROM trips t 
-                 JOIN trip_steps ts ON t.id = ts.trip_id 
+                 FROM trip_crew tc 
+                 JOIN trip_steps ts ON tc.trip_id = ts.trip_id 
                  JOIN gpx_tracks gt ON ts.id = gt.trip_step_id 
-                 WHERE t.user_id = u.id) as tracks_count
+                 WHERE tc.user_id = u.id) as tracks_count
             FROM users u
             ORDER BY u.created_at DESC
         ";

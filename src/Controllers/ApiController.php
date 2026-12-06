@@ -91,7 +91,7 @@ class ApiController {
         }
         
         $trip = Trip::findById($tripId);
-        if (!$trip || $trip->user_id !== $userId) {
+        if (!$trip || !$trip->hasAccess($userId)) {
             $this->jsonResponse(['success' => false, 'error' => 'Trip not found or unauthorized'], 404);
         }
         

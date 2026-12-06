@@ -60,6 +60,13 @@ class TripCrew {
         return (bool)$stmt->fetchColumn();
     }
 
+    public static function countLinkedMembers(int $tripId): int {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM trip_crew WHERE trip_id = :trip_id AND user_id IS NOT NULL');
+        $stmt->execute(['trip_id' => $tripId]);
+        return (int)$stmt->fetchColumn();
+    }
+
     public static function getRoleForUser(int $tripId, int $userId): ?string {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('SELECT role FROM trip_crew WHERE trip_id = :trip_id AND user_id = :user_id LIMIT 1');
@@ -71,13 +78,51 @@ class TripCrew {
         return is_string($role) ? $role : null;
     }
 
+    public static function upsertMember(int $tripId, int $userId, string $role = 'crew'): void {
+        $role = self::sanitizeRole($role);
+        $pdo = Database::getConnection();
+
+        $check = $pdo->prepare('SELECT id FROM trip_crew WHERE trip_id = :trip_id AND user_id = :user_id LIMIT 1');
+        $check->execute(['trip_id' => $tripId, 'user_id' => $userId]);
+        $existingId = $check->fetchColumn();
+
+        if ($existingId) {
+            $upd = $pdo->prepare('UPDATE trip_crew SET role = :role WHERE id = :id');
+            $upd->execute(['role' => $role, 'id' => (int)$existingId]);
+            return;
+        }
+
+        $user = User::findById($userId);
+        $name = $user ? $user->username : ('User #' . $userId);
+        $ins = $pdo->prepare('
+            INSERT INTO trip_crew (trip_id, user_id, name, role)
+            VALUES (:trip_id, :user_id, :name, :role)
+        ');
+        $ins->execute([
+            'trip_id' => $tripId,
+            'user_id' => $userId,
+            'name' => $name,
+            'role' => $role,
+        ]);
+    }
+
+    public static function removeMember(int $tripId, int $userId): void {
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('DELETE FROM trip_crew WHERE trip_id = :trip_id AND user_id = :user_id');
+        $stmt->execute([
+            'trip_id' => $tripId,
+            'user_id' => $userId,
+        ]);
+    }
+
     /**
-     * Replaces all crew entries for a trip. Matches Sillage accounts automatically
-     * by username or email, and stores non-account participants as free-text names.
+     * Synchronizes crew entries for a trip while preserving the current acting user
+     * and preventing unilateral removal of other linked Sillage members
+     * (each Sillage member leaves voluntarily via leaveTrip).
      *
      * @param array<int, array{identifier: string, role?: string}> $entries
      */
-    public static function replaceForTrip(int $tripId, int $creatorUserId, array $entries): void {
+    public static function syncForTrip(int $tripId, int $actingUserId, string $actingUserRole, array $entries): void {
         $pdo = Database::getConnection();
         $started = !$pdo->inTransaction();
         if ($started) {
@@ -85,15 +130,35 @@ class TripCrew {
         }
 
         try {
-            $delStmt = $pdo->prepare('DELETE FROM trip_crew WHERE trip_id = :trip_id');
-            $delStmt->execute(['trip_id' => $tripId]);
+            // Preserve existing linked Sillage members so nobody can expel another account via edit
+            $existingLinked = [];
+            $stmtExisting = $pdo->prepare('SELECT user_id, name, role FROM trip_crew WHERE trip_id = :trip_id AND user_id IS NOT NULL');
+            $stmtExisting->execute(['trip_id' => $tripId]);
+            foreach ($stmtExisting->fetchAll() as $row) {
+                $uid = (int)$row['user_id'];
+                if ($uid !== $actingUserId) {
+                    $existingLinked[$uid] = [
+                        'name' => (string)$row['name'],
+                        'role' => self::sanitizeRole($row['role']),
+                    ];
+                }
+            }
+
+            // Update acting user's own role and clear free-text / non-acting rows before re-inserting
+            self::upsertMember($tripId, $actingUserId, $actingUserRole);
+
+            $delStmt = $pdo->prepare('DELETE FROM trip_crew WHERE trip_id = :trip_id AND (user_id IS NULL OR user_id != :acting_uid)');
+            $delStmt->execute([
+                'trip_id' => $tripId,
+                'acting_uid' => $actingUserId,
+            ]);
 
             $insStmt = $pdo->prepare('
                 INSERT INTO trip_crew (trip_id, user_id, name, role)
                 VALUES (:trip_id, :user_id, :name, :role)
             ');
 
-            $seenUserIds = [$creatorUserId => true];
+            $seenUserIds = [$actingUserId => true];
             $seenNames = [];
 
             foreach ($entries as $entry) {
@@ -109,6 +174,7 @@ class TripCrew {
                         continue;
                     }
                     $seenUserIds[$matchedUser->id] = true;
+                    unset($existingLinked[$matchedUser->id]);
                     $insStmt->execute([
                         'trip_id' => $tripId,
                         'user_id' => $matchedUser->id,
@@ -128,6 +194,19 @@ class TripCrew {
                         'role' => $role,
                     ]);
                 }
+            }
+
+            // Re-insert any previously linked Sillage members that weren't in the submitted form
+            foreach ($existingLinked as $uid => $info) {
+                if (isset($seenUserIds[$uid])) {
+                    continue;
+                }
+                $insStmt->execute([
+                    'trip_id' => $tripId,
+                    'user_id' => $uid,
+                    'name' => $info['name'],
+                    'role' => $info['role'],
+                ]);
             }
 
             if ($started) {

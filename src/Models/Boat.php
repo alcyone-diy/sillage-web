@@ -229,11 +229,8 @@ class Boat {
                     COUNT(t.id) AS trips_count,
                     SUM(CAST(MAX(1, COALESCE(julianday(t.end_date) - julianday(t.start_date) + 1, 1)) AS INTEGER)) AS total_days
                 FROM trips t
+                JOIN trip_crew tc ON tc.trip_id = t.id AND tc.user_id = :user_id_trips
                 WHERE t.boat_id IS NOT NULL
-                  AND (
-                      t.user_id = :user_id_trips
-                      OR EXISTS (SELECT 1 FROM trip_crew tc WHERE tc.trip_id = t.id AND tc.user_id = :user_id_trips_crew)
-                  )
                 GROUP BY t.boat_id
             ) trip_agg ON trip_agg.boat_id = b.id
             LEFT JOIN (
@@ -241,13 +238,10 @@ class Boat {
                     t.boat_id,
                     SUM(g.distance_meters) AS total_distance_meters
                 FROM trips t
+                JOIN trip_crew tc ON tc.trip_id = t.id AND tc.user_id = :user_id_dist
                 JOIN trip_steps s ON s.trip_id = t.id
                 JOIN gpx_tracks g ON g.trip_step_id = s.id
                 WHERE t.boat_id IS NOT NULL
-                  AND (
-                      t.user_id = :user_id_dist
-                      OR EXISTS (SELECT 1 FROM trip_crew tc WHERE tc.trip_id = t.id AND tc.user_id = :user_id_dist_crew)
-                  )
                 GROUP BY t.boat_id
             ) dist_agg ON dist_agg.boat_id = b.id
             WHERE EXISTS (
@@ -259,9 +253,7 @@ class Boat {
         $stmt->execute([
             'user_id' => $userId,
             'user_id_trips' => $userId,
-            'user_id_trips_crew' => $userId,
             'user_id_dist' => $userId,
-            'user_id_dist_crew' => $userId,
         ]);
         return $stmt->fetchAll(PDO::FETCH_CLASS, self::class);
     }
@@ -351,15 +343,27 @@ class Boat {
         }
 
         self::runInTransaction(function (PDO $pdo) use ($userId, $nextOwnerId): void {
+            // Snapshot boat_name and unlink only trips that no remaining boat member participates in
             $unlinkStmt = $pdo->prepare('
                 UPDATE trips
                 SET boat_name = :boat_name, boat_id = NULL
-                WHERE boat_id = :boat_id AND user_id = :user_id
+                WHERE boat_id = :boat_id
+                  AND EXISTS (SELECT 1 FROM trip_crew tc WHERE tc.trip_id = trips.id AND tc.user_id = :user_id)
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM trip_crew tc2
+                      JOIN boat_coowners bc2 ON bc2.user_id = tc2.user_id
+                      WHERE tc2.trip_id = trips.id
+                        AND bc2.boat_id = :boat_id_keep
+                        AND bc2.user_id != :user_id_keep
+                  )
             ');
             $unlinkStmt->execute([
                 'boat_name' => $this->name,
                 'boat_id' => $this->id,
                 'user_id' => $userId,
+                'boat_id_keep' => $this->id,
+                'user_id_keep' => $userId,
             ]);
 
             $delStmt = $pdo->prepare('DELETE FROM boat_coowners WHERE boat_id = :boat_id AND user_id = :user_id');

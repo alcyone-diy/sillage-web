@@ -154,9 +154,10 @@ ob_start();
                 <?php endif; ?>
             </div>
             
+            <?php $isSkipperChecked = $isEdit ? ($viewerIsSkipper ?? $trip->isSkipper()) : true; ?>
             <div class="form-group mb-3">
                 <label style="display: inline-flex !important; align-items: center; gap: 0.55rem; cursor: pointer; user-select: none; font-weight: 600; margin-bottom: 0;">
-                    <input type="checkbox" id="is_skipper" name="is_skipper" value="1" <?= (!$isEdit || $trip->isSkipper()) ? 'checked' : '' ?> style="width: 1.15rem; height: 1.15rem; accent-color: var(--accent-primary); cursor: pointer; margin: 0;">
+                    <input type="checkbox" id="is_skipper" name="is_skipper" value="1" <?= $isSkipperChecked ? 'checked' : '' ?> style="width: 1.15rem; height: 1.15rem; accent-color: var(--accent-primary); cursor: pointer; margin: 0;">
                     <span>🧑‍✈️ <?= __('is_skipper') ?></span>
                 </label>
             </div>
@@ -187,11 +188,13 @@ ob_start();
                             <option value="crew" <?= !$member->isSkipper() ? 'selected' : '' ?>>👥 <?= __('crew_member') ?></option>
                             <option value="skipper" <?= $member->isSkipper() ? 'selected' : '' ?>>🧑‍✈️ <?= __('is_skipper') ?></option>
                         </select>
-                        <input type="text" name="crew_name[]" class="form-control glass-input flex-grow-1" placeholder="<?= __('trip_crew_name_placeholder') ?>" value="<?= htmlspecialchars($member->name) ?>">
                         <?php if ($member->isLinkedUser()): ?>
+                            <input type="text" name="crew_name[]" readonly class="form-control glass-input flex-grow-1" value="<?= htmlspecialchars($member->name) ?>">
                             <span class="badge badge-coowner hide-on-mobile" title="<?= __('trip_crew_sillage_account') ?>">✓ Sillage</span>
+                        <?php else: ?>
+                            <input type="text" name="crew_name[]" class="form-control glass-input flex-grow-1" placeholder="<?= __('trip_crew_name_placeholder') ?>" value="<?= htmlspecialchars($member->name) ?>">
+                            <button type="button" class="btn-icon remove-crew" style="background: transparent; border: none; color: #dc3545; cursor: pointer; padding: 0.4rem; font-size: 1.25rem; line-height: 1;" title="<?= __('remove') ?>">&times;</button>
                         <?php endif; ?>
-                        <button type="button" class="btn-icon remove-crew" style="background: transparent; border: none; color: #dc3545; cursor: pointer; padding: 0.4rem; font-size: 1.25rem; line-height: 1;" title="<?= __('remove') ?>">&times;</button>
                     </div>
                 <?php endforeach; ?>
             </div>
@@ -291,11 +294,17 @@ ob_start();
         </div>
     </form>
     
-    <?php if ($isEdit): ?>
+    <?php if ($isEdit && !empty($canDeleteTrip)): ?>
     <form action="?route=delete_trip" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_trip')) ?>');">
         <?= \App\Core\Csrf::field() ?>
         <input type="hidden" name="trip_id" value="<?= $trip->id ?>">
         <button type="submit" class="btn" style="background: transparent; color: #dc3545; text-decoration: underline; border: none; padding: 0; cursor: pointer;"><?= __('delete_trip') ?></button>
+    </form>
+    <?php elseif ($isEdit && !empty($canLeaveTrip)): ?>
+    <form action="?route=leave_trip" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_leave_trip')) ?>');">
+        <?= \App\Core\Csrf::field() ?>
+        <input type="hidden" name="trip_id" value="<?= $trip->id ?>">
+        <button type="submit" class="btn" style="background: transparent; color: #dc3545; text-decoration: underline; border: none; padding: 0; cursor: pointer;"><?= __('leave_trip') ?></button>
     </form>
     <?php endif; ?>
 </div>

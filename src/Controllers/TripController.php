@@ -8,7 +8,6 @@ use App\Models\TripCrew;
 use App\Models\TripStep;
 use App\Models\GpxTrack;
 use App\Models\TripLink;
-use App\Models\User;
 use App\Services\GpxTrackService;
 
 class TripController {
@@ -121,7 +120,7 @@ class TripController {
             }
             
             // Handle Crew
-            TripCrew::replaceForTrip($trip->id, $userId, $this->parseCrewFromPost());
+            TripCrew::syncForTrip($trip->id, $userId, $isSkipper ? 'skipper' : 'crew', $this->parseCrewFromPost());
 
             // Handle GPX upload
             if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
@@ -142,7 +141,7 @@ class TripController {
         $id = $_GET['id'] ?? null;
         
         $trip = Trip::findById((int)$id);
-        if (!$trip || $trip->user_id !== $userId) {
+        if (!$trip || !$trip->hasAccess($userId)) {
             http_response_code(403);
             require SRC_PATH . '/Views/403.php';
             exit;
@@ -150,7 +149,11 @@ class TripController {
         
         $existingSteps = TripStep::findByTripId($trip->id);
         $existingLinks = TripLink::findByTripId($trip->id);
-        $existingCrew = TripCrew::findByTripId($trip->id);
+        $allCrew = TripCrew::findByTripId($trip->id);
+        $existingCrew = array_values(array_filter($allCrew, fn(TripCrew $m) => $m->user_id !== $userId));
+        $viewerIsSkipper = (TripCrew::getRoleForUser($trip->id, $userId) === 'skipper');
+        $canDeleteTrip = $trip->canDelete($userId);
+        $canLeaveTrip = $trip->canLeave($userId);
         $suggestedCoowners = TripCrew::getSuggestedCoownersForUser($userId);
         
         $userBoats = Boat::findAllByUser($userId);
@@ -164,18 +167,28 @@ class TripController {
         $tripId = (int)($_POST['trip_id'] ?? 0);
         
         $trip = Trip::findById($tripId);
-        if (!$trip || $trip->user_id !== $userId) {
+        if (!$trip || !$trip->hasAccess($userId)) {
             http_response_code(403);
             die("Access denied.");
         }
         
         $trip->title = $_POST['title'] ?? $trip->title;
         [$boatId, $boatName] = $this->resolveBoatSelection($userId, $_POST['boat_id'] ?? null, $_POST['boat_name'] ?? null);
+        // Preserve existing boat_id if the acting member isn't a member of that boat and kept the same boat name
+        if ($boatId === null && $trip->boat_id !== null && $boatName === $trip->boat_name) {
+            $existingBoat = Boat::findById($trip->boat_id);
+            if ($existingBoat && !$existingBoat->hasAccess($userId)) {
+                $boatId = $trip->boat_id;
+            }
+        }
         $trip->boat_id = $boatId;
         $trip->boat_name = $boatName;
         $trip->comment = $_POST['comment'] ?? null;
         $trip->visibility = $_POST['visibility'] ?? $trip->visibility;
-        $trip->is_skipper = isset($_POST['is_skipper']);
+        $viewerIsSkipper = isset($_POST['is_skipper']);
+        if ((int)$trip->user_id === $userId) {
+            $trip->is_skipper = $viewerIsSkipper;
+        }
         
         // If it changes to unlisted and didn't have a token, generate one
         if ($trip->visibility === 'unlisted' && empty($trip->unlisted_token)) {
@@ -198,7 +211,7 @@ class TripController {
         }
         
         // Handle Crew
-        TripCrew::replaceForTrip($trip->id, $userId, $this->parseCrewFromPost());
+        TripCrew::syncForTrip($trip->id, $userId, $viewerIsSkipper ? 'skipper' : 'crew', $this->parseCrewFromPost());
 
         // Handle new GPX uploads if any
         if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
@@ -222,7 +235,7 @@ class TripController {
         }
         
         $trip = Trip::findById($step->trip_id);
-        if (!$trip || $trip->user_id !== $userId) {
+        if (!$trip || !$trip->hasAccess($userId)) {
             http_response_code(403);
             die(json_encode(['error' => 'Access denied']));
         }
@@ -239,7 +252,7 @@ class TripController {
         $tripId = (int)($_POST['trip_id'] ?? 0);
         
         $trip = Trip::findById($tripId);
-        if (!$trip || $trip->user_id !== $userId) {
+        if (!$trip || !$trip->canDelete($userId)) {
             http_response_code(403);
             require SRC_PATH . '/Views/403.php';
             exit;
@@ -247,11 +260,26 @@ class TripController {
         
         GpxTrackService::deleteTripFiles($trip);
         
-        // Delete from database (Cascade will delete steps, tracks, links)
+        // Delete from database (Cascade will delete steps, tracks, links, crew)
         $pdo = \App\Utils\Database::getConnection();
         $stmt = $pdo->prepare('DELETE FROM trips WHERE id = ?');
         $stmt->execute([$trip->id]);
         
+        header('Location: ?route=dashboard');
+        exit;
+    }
+
+    public function handleLeaveTrip() {
+        $userId = Auth::requireUser();
+        $tripId = (int)($_POST['trip_id'] ?? 0);
+
+        $trip = Trip::findById($tripId);
+        if (!$trip || !$trip->leaveTrip($userId)) {
+            http_response_code(403);
+            require SRC_PATH . '/Views/403.php';
+            exit;
+        }
+
         header('Location: ?route=dashboard');
         exit;
     }
@@ -263,7 +291,7 @@ class TripController {
         $tripId = (int)($data['trip_id'] ?? 0);
         
         $trip = Trip::findById($tripId);
-        if (!$trip || $trip->user_id !== $userId) {
+        if (!$trip || !$trip->hasAccess($userId)) {
             http_response_code(403);
             die(json_encode(['error' => 'Access denied']));
         }
@@ -297,9 +325,7 @@ class TripController {
         
         // Visibility checks
         $currentUserId = Auth::currentUserId();
-        $isOwner = ($currentUserId !== null && $currentUserId === (int)$trip->user_id);
-        $isCrewMember = ($currentUserId !== null && !$isOwner && TripCrew::isMember($trip->id, $currentUserId));
-        $hasTripAccess = $isOwner || $isCrewMember;
+        $hasTripAccess = ($currentUserId !== null && $trip->hasAccess($currentUserId));
         
         if ($trip->visibility === 'private' && !$hasTripAccess) {
             if ($currentUserId === null) {
@@ -313,16 +339,15 @@ class TripController {
             }
         }
         
-        if (!$isOwner) {
+        if (!$hasTripAccess) {
             $trip->incrementViews();
         }
         
         $steps = TripStep::findByTripId($trip->id);
         $links = TripLink::findByTripId($trip->id);
-        $tripCreator = User::findById((int)$trip->user_id);
         $tripCrew = TripCrew::findByTripId($trip->id);
         $viewerIsSkipper = $trip->isSkipper();
-        if ($isCrewMember && $currentUserId !== null) {
+        if ($hasTripAccess && $currentUserId !== null) {
             $crewRole = TripCrew::getRoleForUser($trip->id, $currentUserId);
             if ($crewRole !== null) {
                 $viewerIsSkipper = ($crewRole === 'skipper');

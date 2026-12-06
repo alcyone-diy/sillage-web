@@ -670,29 +670,37 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
         'max_speed_knots' => 7.0,
     ]);
 
-    \App\Models\TripCrew::replaceForTrip($trip->id, $ericId, [
-        ['identifier' => 'Éric', 'role' => 'skipper'], // creator ignored
+    \App\Models\TripCrew::syncForTrip($trip->id, $ericId, 'crew', [
+        ['identifier' => 'Éric', 'role' => 'skipper'], // acting user ignored in extra entries
         ['identifier' => 'élise', 'role' => 'skipper'], // linked Sillage account
         ['identifier' => 'élise', 'role' => 'crew'],    // duplicate Sillage user ignored
         ['identifier' => 'Marie', 'role' => 'crew'],    // free-text guest
     ]);
 
     $crew = \App\Models\TripCrew::findByTripId($trip->id);
-    assertSame(2, count($crew), 'Should store 2 crew entries (élise + Marie)');
-    assertSame($eliseId, $crew[0]->user_id, 'Skipper élise should be linked to user_id');
+    assertSame(3, count($crew), 'Should store 3 crew entries (élise + Éric + Marie)');
+    assertSame($eliseId, $crew[0]->user_id, 'Skipper élise should be first');
     assertSame('skipper', $crew[0]->role, 'élise should have skipper role');
-    assertSame(null, $crew[1]->user_id, 'Marie should be free-text (null user_id)');
-    assertSame('Marie', $crew[1]->name, 'Free-text name should be preserved');
 
-    // Access check on private trip
-    assertSame(true, $trip->hasAccess($eliseId), 'Linked crew member must have access to private trip');
+    // Equal member permissions: both can edit, neither can delete while >= 2 linked members
+    assertSame(true, $trip->hasAccess($ericId), 'Eric has access');
+    assertSame(true, $trip->hasAccess($eliseId), 'Linked crew member élise has access');
+    assertSame(false, $trip->canDelete($ericId), 'Eric cannot delete while élise is still on trip');
+    assertSame(false, $trip->canDelete($eliseId), 'élise cannot delete while Eric is still on trip');
+    assertSame(true, $trip->canLeave($ericId), 'Eric can leave shared trip');
+    assertSame(true, $trip->canLeave($eliseId), 'élise can leave shared trip');
+
+    // Editing crew cannot expel another linked Sillage user
+    \App\Models\TripCrew::syncForTrip($trip->id, $eliseId, 'skipper', [
+        ['identifier' => 'Marie', 'role' => 'crew'], // Eric omitted from form, must be preserved
+    ]);
+    assertSame(true, $trip->hasAccess($ericId), 'Other linked Sillage member must be preserved on edit');
 
     // Shared trip appears in élise's logbook with her own skipper role
     $eliseTrips = \App\Models\Trip::findAllByUser($eliseId, $boat->id);
     assertSame(1, count($eliseTrips), 'Shared trip must appear in élise boat trips');
     assertSame(true, $eliseTrips[0]->isSkipper(), 'élise effective role must be skipper');
-    assertSame(true, $eliseTrips[0]->is_shared_trip, 'Shared trip flag must be true for élise');
-    assertSame('Éric', $eliseTrips[0]->creator_username, 'Creator username must be populated');
+    assertSame(true, $eliseTrips[0]->is_shared_trip, 'Shared trip flag must be true');
 
     // Stats for élise count 10 NM and 3 days under skipper; stats for Eric count under crew
     $eliseStats = \App\Models\Trip::getUserStats($eliseId, $boat->id);
@@ -704,6 +712,12 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
     $ericStats = \App\Models\Trip::getUserStats($ericId, $boat->id);
     assertSame(0.0, $ericStats['skipper_nm'], 'Eric should have 0 skipper NM on this boat');
     assertSame(10.0, $ericStats['crew_nm'], 'Eric should get 10.0 crew NM');
+
+    // Creator Eric leaves the shared trip -> élise becomes sole linked member and can delete
+    assertSame(true, $trip->leaveTrip($ericId), 'Eric should be able to leave shared trip');
+    assertSame(false, $trip->hasAccess($ericId), 'Eric no longer has access after leaving');
+    assertSame(true, $trip->canDelete($eliseId), 'Last remaining member élise can now delete trip');
+    assertSame(false, $trip->canLeave($eliseId), 'Sole remaining member cannot leave without deleting');
 
     $boat->delete();
 });

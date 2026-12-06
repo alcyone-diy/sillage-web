@@ -521,4 +521,7 @@ return [
     'trip_crew_sillage_account' => 'Compte Sillage lié',
     'trip_crew_label' => 'Équipage',
     'trip_shared_by' => 'Par',
+    'trip_shared_badge' => 'Partagée',
+    'leave_trip' => 'Se retirer de cette navigation',
+    'confirm_leave_trip' => 'Êtes-vous sûr de vouloir vous retirer de cette navigation ? Elle disparaîtra de votre carnet de bord, mais restera disponible pour les autres membres.',
 ];

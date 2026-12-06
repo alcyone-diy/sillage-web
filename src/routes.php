@@ -43,6 +43,7 @@ $router->post('create_trip', [TripController::class, 'handleCreate']);
 $router->get('edit_trip', [TripController::class, 'showEditForm']);
 $router->post('edit_trip', [TripController::class, 'handleEdit']);
 $router->post('delete_trip', [TripController::class, 'handleDeleteTrip']);
+$router->post('leave_trip', [TripController::class, 'handleLeaveTrip']);
 $router->post('delete_track', [TripController::class, 'handleDeleteTrack']);
 $router->post('regenerate_token', [TripController::class, 'handleRegenerateToken']);
 $router->get('download_gpx', [TripController::class, 'handleDownloadGpx']);
