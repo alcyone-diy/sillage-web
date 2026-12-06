@@ -70,7 +70,7 @@
                     <div class="dropdown nav-dropdown-user">
                         <button type="button" class="nav-link btn-ghost user-profile-btn dropdown-btn" aria-expanded="false" aria-haspopup="true">
                             <div class="avatar-circle">
-                                <?= strtoupper(substr($_SESSION['username'], 0, 1)) ?>
+                                <?= htmlspecialchars(\App\Core\Auth::avatarInitial((string)($_SESSION['username'] ?? ''))) ?>
                             </div>
                             <span class="hide-on-mobile"><?= htmlspecialchars($_SESSION['username']) ?></span>
                         </button>

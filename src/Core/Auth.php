@@ -55,6 +55,27 @@ class Auth {
         return null;
     }
 
+    /**
+     * Returns a UTF-8-safe uppercase initial for avatar badges (works with or without mbstring).
+     */
+    public static function avatarInitial(string $name): string {
+        $trimmed = trim($name);
+        if ($trimmed === '') {
+            return '?';
+        }
+        if (function_exists('mb_substr')) {
+            return mb_strtoupper(mb_substr($trimmed, 0, 1, 'UTF-8'), 'UTF-8');
+        }
+        $first = preg_match('/^./u', $trimmed, $matches) ? $matches[0] : substr($trimmed, 0, 1);
+        return strtr(strtoupper($first), [
+            'à' => 'À', 'á' => 'Á', 'â' => 'Â', 'ã' => 'Ã', 'ä' => 'Ä', 'å' => 'Å',
+            'æ' => 'Æ', 'ç' => 'Ç', 'è' => 'È', 'é' => 'É', 'ê' => 'Ê', 'ë' => 'Ë',
+            'ì' => 'Ì', 'í' => 'Í', 'î' => 'Î', 'ï' => 'Ï', 'ñ' => 'Ñ',
+            'ò' => 'Ò', 'ó' => 'Ó', 'ô' => 'Ô', 'õ' => 'Õ', 'ö' => 'Ö', 'œ' => 'Œ',
+            'ù' => 'Ù', 'ú' => 'Ú', 'û' => 'Û', 'ü' => 'Ü', 'ý' => 'Ý', 'ÿ' => 'Ÿ',
+        ]);
+    }
+
     public static function currentUserId(): ?int {
         return isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
     }
