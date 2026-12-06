@@ -49,7 +49,49 @@ class Database {
             $pdo->exec($schema);
             self::markAllMigrationsAsApplied();
         } else {
+            self::ensureLegacyColumns();
             self::runMigrations();
+        }
+    }
+
+    /**
+     * Idempotently ensures columns from removed pre-001 legacy migrations exist
+     * on older SQLite databases (where ALTER TABLE ADD COLUMN cannot use IF NOT EXISTS).
+     */
+    public static function ensureLegacyColumns(): void {
+        $pdo = self::getConnection();
+        $checks = [
+            'api_tokens' => [
+                'last_used_at' => 'DATETIME DEFAULT NULL',
+            ],
+            'user_passkeys' => [
+                'last_used_at' => 'DATETIME DEFAULT NULL',
+            ],
+            'users' => [
+                'last_login_at' => 'DATETIME DEFAULT NULL',
+            ],
+            'trips' => [
+                'is_skipper' => 'BOOLEAN DEFAULT 1',
+            ],
+        ];
+
+        foreach ($checks as $table => $columns) {
+            $tblStmt = $pdo->prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :name");
+            $tblStmt->execute(['name' => $table]);
+            if (!$tblStmt->fetchColumn()) {
+                continue;
+            }
+
+            $existing = [];
+            foreach ($pdo->query("PRAGMA table_info({$table})")->fetchAll() as $col) {
+                $existing[(string)$col['name']] = true;
+            }
+
+            foreach ($columns as $colName => $definition) {
+                if (!isset($existing[$colName])) {
+                    $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$colName} {$definition}");
+                }
+            }
         }
     }
 

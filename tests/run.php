@@ -795,5 +795,22 @@ test('Trip::canView enforces private and unlisted token visibility rules', funct
     assertSame(true, $privateTrip->canView($ownerId, null), 'Member can view private trip');
 });
 
+test('Database::ensureLegacyColumns restores missing api_tokens.last_used_at idempotently', function () {
+    $pdo = \App\Utils\Database::getConnection();
+    $pdo->exec('ALTER TABLE api_tokens DROP COLUMN last_used_at');
+
+    $colsBefore = array_column($pdo->query('PRAGMA table_info(api_tokens)')->fetchAll(), 'name');
+    assertSame(false, in_array('last_used_at', $colsBefore, true), 'Column should be absent before ensureLegacyColumns');
+
+    \App\Utils\Database::ensureLegacyColumns();
+    $colsAfter = array_column($pdo->query('PRAGMA table_info(api_tokens)')->fetchAll(), 'name');
+    assertSame(true, in_array('last_used_at', $colsAfter, true), 'Column should be restored by ensureLegacyColumns');
+
+    // Second call must be a safe no-op
+    \App\Utils\Database::ensureLegacyColumns();
+    $tokens = \App\Models\ApiToken::findByUserId(1);
+    assertTrue(is_array($tokens), 'ApiToken::findByUserId should succeed after restoration');
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);
