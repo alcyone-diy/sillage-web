@@ -6,7 +6,7 @@ ob_start();
 <div class="auth-container">
     <div class="auth-box glass-card">
         <h2><?= __('welcome_back') ?></h2>
-        <form action="?route=login<?= (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? '&redirect=' . urlencode(\App\Core\Auth::sanitizeLocalRedirect($_GET['redirect'])) : '' ?>" method="POST" class="auth-form">
+        <form action="?route=auth/login<?= (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? '&redirect=' . urlencode(\App\Core\Auth::sanitizeLocalRedirect($_GET['redirect'])) : '' ?>" method="POST" class="auth-form">
             <?= \App\Core\Csrf::field() ?>
             <div class="form-group">
                 <label for="email"><?= __('email') ?></label>
@@ -121,15 +121,15 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
 
     <div class="auth-box glass-card">
         <h2><?= __('new_to_site') ?></h2>
-        <form action="?route=login<?= (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? '&redirect=' . urlencode(\App\Core\Auth::sanitizeLocalRedirect($_GET['redirect'])) : '' ?>" method="POST" class="auth-form">
+        <form action="?route=auth/register<?= (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? '&redirect=' . urlencode(\App\Core\Auth::sanitizeLocalRedirect($_GET['redirect'])) : '' ?>" method="POST" class="auth-form">
             <?= \App\Core\Csrf::field() ?>
             <div class="form-group">
                 <label for="reg_username"><?= __('username') ?></label>
                 <input type="text" id="reg_username" name="username" required class="form-control glass-input">
             </div>
             <div class="form-group">
-                <label for="email"><?= __('email') ?></label>
-                <input type="email" id="email" name="email" required class="form-control glass-input">
+                <label for="reg_email"><?= __('email') ?></label>
+                <input type="email" id="reg_email" name="email" required class="form-control glass-input">
             </div>
             <div class="form-group">
                 <label for="reg_password"><?= __('password') ?></label>
