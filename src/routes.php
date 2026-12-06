@@ -33,7 +33,7 @@ $router->get('login', [AuthController::class, 'showLogin']);
 $router->post('login', [AuthController::class, 'handleLoginOrRegister']);
 $router->post('auth/login', [AuthController::class, 'handleLogin']);
 $router->post('auth/register', [AuthController::class, 'handleRegister']);
-$router->get('logout', [AuthController::class, 'handleLogout']);
+$router->post('logout', [AuthController::class, 'handleLogout']);
 
 // Trips & Logbook
 $router->get('dashboard', [TripController::class, 'showDashboard']);

@@ -80,7 +80,10 @@
                                 <a href="?route=admin" class="dropdown-item" style="color: var(--warning);">🛠️ <?= __('admin') ?></a>
                             <?php endif; ?>
                             <div style="height: 1px; background: rgba(255,255,255,0.1); margin: 0.5rem 0;"></div>
-                            <a href="?route=logout" class="dropdown-item" style="color: var(--error);"><?= __('logout') ?></a>
+                            <form action="?route=logout" method="POST" style="margin: 0;">
+                                <?= \App\Core\Csrf::field() ?>
+                                <button type="submit" class="dropdown-item" style="width: 100%; text-align: left; background: transparent; border: none; cursor: pointer; font: inherit; color: var(--error);"><?= __('logout') ?></button>
+                            </form>
                         </div>
                     </div>
                 <?php else: ?>
