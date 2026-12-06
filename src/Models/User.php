@@ -26,8 +26,12 @@ class User {
         return $user ?: null;
     }
     public static function findByEmail(string $email): ?User {
+        $email = trim($email);
+        if ($email === '') {
+            return null;
+        }
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE email = :email');
+        $stmt = $pdo->prepare('SELECT * FROM users WHERE LOWER(email) = LOWER(:email) LIMIT 1');
         $stmt->execute(['email' => $email]);
         $stmt->setFetchMode(PDO::FETCH_CLASS, self::class);
         $user = $stmt->fetch();

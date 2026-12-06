@@ -2592,6 +2592,19 @@ ul.app-checklist li::before {
   gap: 0.6rem;
 }
 
+.crew-type-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-width: 82px;
+  text-align: center;
+}
+
+.crew-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
 .crew-role-select {
   width: auto !important;
   min-width: 165px;
@@ -2604,7 +2617,12 @@ ul.app-checklist li::before {
   }
 
   .crew-role-select {
-    flex: 1 1 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .crew-entry .flex-grow-1 {
+    flex: 1 1 180px;
     min-width: 0;
   }
 }

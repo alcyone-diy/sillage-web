@@ -54,25 +54,28 @@ class TripController {
     }
 
     /**
-     * @return array<int, array{identifier: string, role: string}>
+     * @return array<int, array{type: string, identifier: string, user_id: ?int, role: string}>
      */
     private function parseCrewFromPost(): array {
         $entries = [];
-        if (!isset($_POST['crew_name']) || !is_array($_POST['crew_name'])) {
-            return $entries;
-        }
+        $types = (isset($_POST['crew_type']) && is_array($_POST['crew_type'])) ? $_POST['crew_type'] : [];
+        $names = (isset($_POST['crew_name']) && is_array($_POST['crew_name'])) ? $_POST['crew_name'] : [];
+        $userIds = (isset($_POST['crew_user_id']) && is_array($_POST['crew_user_id'])) ? $_POST['crew_user_id'] : [];
         $roles = (isset($_POST['crew_role']) && is_array($_POST['crew_role'])) ? $_POST['crew_role'] : [];
-        foreach ($_POST['crew_name'] as $idx => $rawName) {
-            if (!is_string($rawName)) {
-                continue;
-            }
-            $name = trim($rawName);
-            if ($name === '') {
+
+        $keys = array_unique(array_merge(array_keys($names), array_keys($userIds), array_keys($types)));
+        foreach ($keys as $idx) {
+            $type = (isset($types[$idx]) && $types[$idx] === 'sillage') ? 'sillage' : 'guest';
+            $name = (isset($names[$idx]) && is_string($names[$idx])) ? trim($names[$idx]) : '';
+            $uid = (isset($userIds[$idx]) && is_numeric($userIds[$idx]) && (int)$userIds[$idx] > 0) ? (int)$userIds[$idx] : null;
+            if ($name === '' && $uid === null) {
                 continue;
             }
             $role = isset($roles[$idx]) && is_string($roles[$idx]) ? $roles[$idx] : 'crew';
             $entries[] = [
+                'type' => $type,
                 'identifier' => $name,
+                'user_id' => $uid,
                 'role' => TripCrew::sanitizeRole($role),
             ];
         }
@@ -120,7 +123,13 @@ class TripController {
             }
             
             // Handle Crew
-            TripCrew::syncForTrip($trip->id, $userId, $isSkipper ? 'skipper' : 'crew', $this->parseCrewFromPost());
+            $crewResult = TripCrew::syncForTrip($trip->id, $userId, $isSkipper ? 'skipper' : 'crew', $this->parseCrewFromPost());
+            if (!empty($crewResult['not_found'])) {
+                $_SESSION['trip_crew_not_found'] = [
+                    'trip_id' => $trip->id,
+                    'emails' => $crewResult['not_found'],
+                ];
+            }
 
             // Handle GPX upload
             if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
@@ -211,7 +220,13 @@ class TripController {
         }
         
         // Handle Crew
-        TripCrew::syncForTrip($trip->id, $userId, $viewerIsSkipper ? 'skipper' : 'crew', $this->parseCrewFromPost());
+        $crewResult = TripCrew::syncForTrip($trip->id, $userId, $viewerIsSkipper ? 'skipper' : 'crew', $this->parseCrewFromPost());
+        if (!empty($crewResult['not_found'])) {
+            $_SESSION['trip_crew_not_found'] = [
+                'trip_id' => $trip->id,
+                'emails' => $crewResult['not_found'],
+            ];
+        }
 
         // Handle new GPX uploads if any
         if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
@@ -378,6 +393,18 @@ class TripController {
             }
         }
         
+        $crewNotFoundEmails = [];
+        if (
+            $hasTripAccess
+            && !empty($_SESSION['trip_crew_not_found'])
+            && is_array($_SESSION['trip_crew_not_found'])
+            && (int)($_SESSION['trip_crew_not_found']['trip_id'] ?? 0) === (int)$trip->id
+            && !empty($_SESSION['trip_crew_not_found']['emails'])
+        ) {
+            $crewNotFoundEmails = $_SESSION['trip_crew_not_found']['emails'];
+            unset($_SESSION['trip_crew_not_found']);
+        }
+
         require SRC_PATH . '/Views/trip_view.php';
     }
 

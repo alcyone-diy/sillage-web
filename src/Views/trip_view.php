@@ -5,6 +5,12 @@ $viewerIsSkipper = $viewerIsSkipper ?? $trip->isSkipper();
 ob_start();
 ?>
 
+<?php if (!empty($crewNotFoundEmails)): ?>
+    <div class="alert alert-danger mb-3">
+        <?= __('trip_crew_email_not_found') ?> <strong><?= htmlspecialchars(implode(', ', $crewNotFoundEmails)) ?></strong>
+    </div>
+<?php endif; ?>
+
 <div class="trip-header glass-card">
     <div class="trip-header-content">
         <h1 class="trip-title"><?= htmlspecialchars($trip->title) ?></h1>

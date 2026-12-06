@@ -652,11 +652,24 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
     $boat = \App\Models\Boat::create($ericId, ['name' => 'CrewBoat', 'boat_type' => 'sailboat']);
     $boat->addCoowner($eliseId);
 
-    // Suggested coowners for Eric should include élise
+    // Suggested coowners for Eric should include élise (with id + username)
     $suggested = \App\Models\TripCrew::getSuggestedCoownersForUser($ericId);
-    assertTrue(in_array('élise', $suggested, true), 'Co-owner élise should be suggested');
+    $suggestedIds = array_column($suggested, 'id');
+    $suggestedNames = array_column($suggested, 'username');
+    assertTrue(in_array($eliseId, $suggestedIds, true), 'Co-owner élise id should be suggested');
+    assertTrue(in_array('élise', $suggestedNames, true), 'Co-owner élise username should be suggested');
 
-    // Eric logs a private trip as crew, naming élise as skipper + Marie as free-text crew
+    // Create a stranger Sillage user named "sophie" to verify guest collision safety
+    $pdo = \App\Utils\Database::getConnection();
+    $sophieEmail = 'sophie_' . bin2hex(random_bytes(3)) . '@example.test';
+    $pdo->prepare('INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)')->execute([
+        'sophie',
+        $sophieEmail,
+        password_hash('Password123!', PASSWORD_BCRYPT),
+    ]);
+    $sophieId = (int)$pdo->lastInsertId();
+
+    // Eric logs a private trip as crew, naming élise as skipper (via co-owner user_id) + guest "sophie"
     $trip = \App\Models\Trip::create($ericId, 'Sortie Partagée', '2026-08-01', '2026-08-03', $boat->name, 'Super vent', 'private', false, $boat->id);
     $step = \App\Models\TripStep::create($trip->id, 'Leg 1', 0);
     \App\Models\GpxTrack::create($step->id, $ericId . '/' . $trip->id . '/leg1.gpx', [
@@ -670,17 +683,36 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
         'max_speed_knots' => 7.0,
     ]);
 
-    \App\Models\TripCrew::syncForTrip($trip->id, $ericId, 'crew', [
-        ['identifier' => 'Éric', 'role' => 'skipper'], // acting user ignored in extra entries
-        ['identifier' => 'élise', 'role' => 'skipper'], // linked Sillage account
-        ['identifier' => 'élise', 'role' => 'crew'],    // duplicate Sillage user ignored
-        ['identifier' => 'Marie', 'role' => 'crew'],    // free-text guest
+    $syncRes = \App\Models\TripCrew::syncForTrip($trip->id, $ericId, 'crew', [
+        ['type' => 'sillage', 'user_id' => $ericId, 'role' => 'skipper'],    // acting user ignored in extra entries
+        ['type' => 'sillage', 'user_id' => $eliseId, 'role' => 'skipper'],   // authorized co-owner by ID
+        ['type' => 'sillage', 'user_id' => $eliseId, 'role' => 'crew'],      // duplicate Sillage user ignored
+        ['type' => 'sillage', 'user_id' => $sophieId, 'role' => 'crew'],     // forged stranger ID MUST be rejected
+        ['type' => 'sillage', 'identifier' => 'missing@example.test', 'role' => 'crew'], // unknown email reported in not_found
+        ['type' => 'guest', 'identifier' => 'sophie', 'role' => 'crew'],     // guest named "sophie" MUST NOT link Sillage user "sophie"
     ]);
+    assertSame(['missing@example.test'], $syncRes['not_found'], 'Unknown Sillage email should be reported in not_found');
+    assertSame(false, $trip->hasAccess($sophieId), 'Guest named sophie and forged stranger user_id must NEVER grant access to stranger Sillage account');
 
     $crew = \App\Models\TripCrew::findByTripId($trip->id);
-    assertSame(3, count($crew), 'Should store 3 crew entries (élise + Éric + Marie)');
+    assertSame(3, count($crew), 'Should store 3 crew entries (élise + Éric + guest sophie)');
     assertSame($eliseId, $crew[0]->user_id, 'Skipper élise should be first');
     assertSame('skipper', $crew[0]->role, 'élise should have skipper role');
+    $guestEntries = array_values(array_filter($crew, fn($m) => !$m->isLinkedUser()));
+    assertSame(1, count($guestEntries), 'Should have 1 unlinked guest entry');
+    assertSame('sophie', $guestEntries[0]->name, 'Guest name should be sophie with user_id NULL');
+
+    // Linking a Sillage user explicitly by email (case-insensitive) works
+    $syncByEmail = \App\Models\TripCrew::syncForTrip($trip->id, $ericId, 'crew', [
+        ['type' => 'sillage', 'user_id' => $eliseId, 'role' => 'skipper'],
+        ['type' => 'sillage', 'identifier' => strtoupper($sophieEmail), 'role' => 'crew'],
+        ['type' => 'guest', 'identifier' => 'Marie', 'role' => 'crew'],
+    ]);
+    assertSame([], $syncByEmail['not_found'], 'Valid email should match cleanly');
+    assertSame(true, $trip->hasAccess($sophieId), 'Explicit Sillage email should link user account');
+    // Have sophie leave so remaining assertions test Eric + élise
+    assertSame(true, $trip->leaveTrip($sophieId), 'Sophie can leave trip');
+    assertSame(false, $trip->hasAccess($sophieId), 'Sophie no longer has access after leaving');
 
     // Equal member permissions: both can edit, neither can delete while >= 2 linked members
     assertSame(true, $trip->hasAccess($ericId), 'Eric has access');

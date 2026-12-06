@@ -120,14 +120,22 @@ class TripCrew {
      * and preventing unilateral removal of other linked Sillage members
      * (each Sillage member leaves voluntarily via leaveTrip).
      *
-     * @param array<int, array{identifier: string, role?: string}> $entries
+     * Entries with type='guest' (default) are always stored as free-text (user_id = NULL)
+     * so typing a first name can never accidentally link an unrelated Sillage account.
+     * Entries with type='sillage' link either an authorized user_id (already on trip or
+     * boat co-owner of actingUserId) or look up a Sillage account strictly by email.
+     *
+     * @param array<int, array{type?: string, identifier?: string, user_id?: int|null, role?: string}> $entries
+     * @return array{not_found: string[]}
      */
-    public static function syncForTrip(int $tripId, int $actingUserId, string $actingUserRole, array $entries): void {
+    public static function syncForTrip(int $tripId, int $actingUserId, string $actingUserRole, array $entries): array {
         $pdo = Database::getConnection();
         $started = !$pdo->inTransaction();
         if ($started) {
             $pdo->beginTransaction();
         }
+
+        $notFound = [];
 
         try {
             // Preserve existing linked Sillage members so nobody can expel another account via edit
@@ -142,6 +150,15 @@ class TripCrew {
                         'role' => self::sanitizeRole($row['role']),
                     ];
                 }
+            }
+
+            // Build set of user IDs authorized to be linked directly by ID (existing members + boat co-owners)
+            $allowedById = [];
+            foreach ($existingLinked as $uid => $_info) {
+                $allowedById[$uid] = true;
+            }
+            foreach (self::getSuggestedCoownersForUser($actingUserId) as $co) {
+                $allowedById[(int)$co['id']] = true;
             }
 
             // Update acting user's own role and clear free-text / non-acting rows before re-inserting
@@ -162,14 +179,28 @@ class TripCrew {
             $seenNames = [];
 
             foreach ($entries as $entry) {
+                $type = (($entry['type'] ?? 'guest') === 'sillage') ? 'sillage' : 'guest';
                 $rawIdentifier = isset($entry['identifier']) ? trim((string)$entry['identifier']) : '';
-                if ($rawIdentifier === '') {
-                    continue;
-                }
+                $rawUserId = isset($entry['user_id']) && is_numeric($entry['user_id']) ? (int)$entry['user_id'] : 0;
                 $role = self::sanitizeRole($entry['role'] ?? 'crew');
 
-                $matchedUser = User::findByUsernameOrEmail($rawIdentifier);
-                if ($matchedUser !== null) {
+                if ($type === 'sillage') {
+                    $matchedUser = null;
+                    if ($rawUserId > 0 && isset($allowedById[$rawUserId])) {
+                        $matchedUser = User::findById($rawUserId);
+                    } elseif ($rawIdentifier !== '') {
+                        $matchedUser = User::findByEmail($rawIdentifier);
+                    } else {
+                        continue;
+                    }
+
+                    if ($matchedUser === null) {
+                        if ($rawIdentifier !== '') {
+                            $notFound[] = $rawIdentifier;
+                        }
+                        continue;
+                    }
+
                     if (isset($seenUserIds[$matchedUser->id])) {
                         continue;
                     }
@@ -182,6 +213,9 @@ class TripCrew {
                         'role' => $role,
                     ]);
                 } else {
+                    if ($rawIdentifier === '') {
+                        continue;
+                    }
                     $nameKey = strtolower($rawIdentifier) . '|' . $role;
                     if (isset($seenNames[$nameKey])) {
                         continue;
@@ -218,18 +252,20 @@ class TripCrew {
             }
             throw $e;
         }
+
+        return ['not_found' => array_values(array_unique($notFound))];
     }
 
     /**
-     * Returns usernames of co-owners across all boats accessible to $userId
+     * Returns boat co-owners (id + username) across all boats accessible to $userId
      * for 1-click quick-add suggestions in the trip form.
      *
-     * @return string[]
+     * @return array<int, array{id: int, username: string}>
      */
     public static function getSuggestedCoownersForUser(int $userId): array {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('
-            SELECT DISTINCT u.username
+            SELECT DISTINCT u.id, u.username
             FROM boat_coowners bc_other
             JOIN boat_coowners bc_me ON bc_me.boat_id = bc_other.boat_id
             JOIN users u ON u.id = bc_other.user_id
@@ -241,6 +277,13 @@ class TripCrew {
             'uid_me' => $userId,
             'uid_self' => $userId,
         ]);
-        return $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $rows = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $rows[] = [
+                'id' => (int)$row['id'],
+                'username' => (string)$row['username'],
+            ];
+        }
+        return $rows;
     }
 }

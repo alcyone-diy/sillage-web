@@ -175,31 +175,38 @@ ob_start();
             <?php if (!empty($suggestedCoowners)): ?>
                 <div class="crew-suggestions mb-3" id="crewSuggestions">
                     <span class="text-muted text-sm"><?= __('trip_crew_quick_add') ?></span>
-                    <?php foreach ($suggestedCoowners as $coName): ?>
-                        <button type="button" class="boat-filter-pill js-quick-add-crew" data-crew-name="<?= htmlspecialchars($coName) ?>">+ <?= htmlspecialchars($coName) ?></button>
+                    <?php foreach ($suggestedCoowners as $co): ?>
+                        <button type="button" class="boat-filter-pill js-quick-add-crew" data-crew-user-id="<?= (int)$co['id'] ?>" data-crew-name="<?= htmlspecialchars($co['username']) ?>">+ ⚓ <?= htmlspecialchars($co['username']) ?></button>
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
 
             <div id="crewContainer">
                 <?php foreach (($existingCrew ?? []) as $member): ?>
-                    <div class="crew-entry mb-2">
+                    <div class="crew-entry mb-2" data-crew-type="<?= $member->isLinkedUser() ? 'sillage' : 'guest' ?>"<?= $member->isLinkedUser() ? ' data-crew-user-id="' . (int)$member->user_id . '"' : '' ?>>
+                        <input type="hidden" name="crew_type[]" value="<?= $member->isLinkedUser() ? 'sillage' : 'guest' ?>">
+                        <input type="hidden" name="crew_user_id[]" value="<?= $member->isLinkedUser() ? (int)$member->user_id : '' ?>">
+                        <span class="badge crew-type-badge <?= $member->isLinkedUser() ? 'badge-coowner' : 'badge-crew' ?>" title="<?= htmlspecialchars($member->isLinkedUser() ? __('trip_crew_sillage_account') : __('trip_crew_badge_guest')) ?>">
+                            <?= $member->isLinkedUser() ? '⚓ ' . __('trip_crew_badge_sillage') : '👤 ' . __('trip_crew_badge_guest') ?>
+                        </span>
                         <select name="crew_role[]" class="form-control glass-input crew-role-select">
                             <option value="crew" <?= !$member->isSkipper() ? 'selected' : '' ?>>👥 <?= __('crew_member') ?></option>
                             <option value="skipper" <?= $member->isSkipper() ? 'selected' : '' ?>>🧑‍✈️ <?= __('is_skipper') ?></option>
                         </select>
                         <?php if ($member->isLinkedUser()): ?>
                             <input type="text" name="crew_name[]" readonly class="form-control glass-input flex-grow-1" value="<?= htmlspecialchars($member->name) ?>">
-                            <span class="badge badge-coowner hide-on-mobile" title="<?= __('trip_crew_sillage_account') ?>">✓ Sillage</span>
                         <?php else: ?>
-                            <input type="text" name="crew_name[]" class="form-control glass-input flex-grow-1" placeholder="<?= __('trip_crew_name_placeholder') ?>" value="<?= htmlspecialchars($member->name) ?>">
+                            <input type="text" name="crew_name[]" class="form-control glass-input flex-grow-1" placeholder="<?= __('trip_crew_guest_placeholder') ?>" value="<?= htmlspecialchars($member->name) ?>">
                             <button type="button" class="btn-icon remove-crew" style="background: transparent; border: none; color: #dc3545; cursor: pointer; padding: 0.4rem; font-size: 1.25rem; line-height: 1;" title="<?= __('remove') ?>">&times;</button>
                         <?php endif; ?>
                     </div>
                 <?php endforeach; ?>
             </div>
 
-            <button type="button" id="addCrewBtn" class="btn btn-outline mt-2" style="font-size: 0.9rem; padding: 0.5rem 1rem;"><?= __('trip_crew_add_btn') ?></button>
+            <div class="crew-add-actions mt-2">
+                <button type="button" id="addSillageCrewBtn" class="btn btn-outline" style="font-size: 0.9rem; padding: 0.5rem 1rem;"><?= __('trip_crew_add_sillage_btn') ?></button>
+                <button type="button" id="addGuestCrewBtn" class="btn btn-outline" style="font-size: 0.9rem; padding: 0.5rem 1rem;"><?= __('trip_crew_add_guest_btn') ?></button>
+            </div>
         </div>
         
         <div class="form-section glass-card mb-4">
@@ -313,7 +320,10 @@ ob_start();
 $linkUrlPlaceholder = addslashes(__('link_url'));
 $linkLabelPlaceholder = addslashes(__('link_label'));
 $removeLinkPlaceholder = addslashes(__('remove_link'));
-$crewNamePlaceholderJs = json_encode(__('trip_crew_name_placeholder'), JSON_UNESCAPED_UNICODE);
+$crewEmailPlaceholderJs = json_encode(__('trip_crew_email_placeholder'), JSON_UNESCAPED_UNICODE);
+$crewGuestPlaceholderJs = json_encode(__('trip_crew_guest_placeholder'), JSON_UNESCAPED_UNICODE);
+$crewBadgeSillageJs = json_encode(__('trip_crew_badge_sillage'), JSON_UNESCAPED_UNICODE);
+$crewBadgeGuestJs = json_encode(__('trip_crew_badge_guest'), JSON_UNESCAPED_UNICODE);
 $crewRoleLabelJs = json_encode(__('crew_member'), JSON_UNESCAPED_UNICODE);
 $skipperRoleLabelJs = json_encode(__('is_skipper'), JSON_UNESCAPED_UNICODE);
 $removeLabelJs = json_encode(__('remove'), JSON_UNESCAPED_UNICODE);
@@ -321,18 +331,43 @@ $extraJs = <<<JS
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const crewContainer = document.getElementById('crewContainer');
-    const addCrewBtn = document.getElementById('addCrewBtn');
+    const addSillageCrewBtn = document.getElementById('addSillageCrewBtn');
+    const addGuestCrewBtn = document.getElementById('addGuestCrewBtn');
     const crewI18n = {
-        placeholder: {$crewNamePlaceholderJs},
+        emailPlaceholder: {$crewEmailPlaceholderJs},
+        guestPlaceholder: {$crewGuestPlaceholderJs},
+        badgeSillage: {$crewBadgeSillageJs},
+        badgeGuest: {$crewBadgeGuestJs},
         crew: {$crewRoleLabelJs},
         skipper: {$skipperRoleLabelJs},
         remove: {$removeLabelJs},
     };
 
-    function appendCrewRow(prefillName = '', prefillRole = 'crew') {
+    function appendCrewRow(type = 'guest', prefillName = '', prefillRole = 'crew', prefillUserId = '') {
         if (!crewContainer) return;
+        const isSillage = (type === 'sillage');
+        const hasUserId = isSillage && String(prefillUserId) !== '';
+
         const div = document.createElement('div');
         div.className = 'crew-entry mb-2';
+        div.dataset.crewType = isSillage ? 'sillage' : 'guest';
+        if (hasUserId) {
+            div.dataset.crewUserId = String(prefillUserId);
+        }
+
+        const typeInput = document.createElement('input');
+        typeInput.type = 'hidden';
+        typeInput.name = 'crew_type[]';
+        typeInput.value = isSillage ? 'sillage' : 'guest';
+
+        const uidInput = document.createElement('input');
+        uidInput.type = 'hidden';
+        uidInput.name = 'crew_user_id[]';
+        uidInput.value = hasUserId ? String(prefillUserId) : '';
+
+        const badge = document.createElement('span');
+        badge.className = 'badge crew-type-badge ' + (isSillage ? 'badge-coowner' : 'badge-crew');
+        badge.textContent = (isSillage ? '⚓ ' + crewI18n.badgeSillage : '👤 ' + crewI18n.badgeGuest);
 
         const select = document.createElement('select');
         select.name = 'crew_role[]';
@@ -352,11 +387,12 @@ document.addEventListener('DOMContentLoaded', function() {
         select.appendChild(optSkipper);
 
         const input = document.createElement('input');
-        input.type = 'text';
+        input.type = (isSillage && !hasUserId) ? 'email' : 'text';
         input.name = 'crew_name[]';
         input.className = 'form-control glass-input flex-grow-1';
-        input.placeholder = crewI18n.placeholder;
+        input.placeholder = isSillage ? crewI18n.emailPlaceholder : crewI18n.guestPlaceholder;
         if (prefillName) input.value = prefillName;
+        if (hasUserId) input.readOnly = true;
 
         const rmBtn = document.createElement('button');
         rmBtn.type = 'button';
@@ -365,6 +401,9 @@ document.addEventListener('DOMContentLoaded', function() {
         rmBtn.title = crewI18n.remove;
         rmBtn.innerHTML = '&times;';
 
+        div.appendChild(typeInput);
+        div.appendChild(uidInput);
+        div.appendChild(badge);
         div.appendChild(select);
         div.appendChild(input);
         div.appendChild(rmBtn);
@@ -374,9 +413,15 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    if (addCrewBtn) {
-        addCrewBtn.addEventListener('click', function() {
-            appendCrewRow('', 'crew');
+    if (addSillageCrewBtn) {
+        addSillageCrewBtn.addEventListener('click', function() {
+            appendCrewRow('sillage', '', 'crew', '');
+        });
+    }
+
+    if (addGuestCrewBtn) {
+        addGuestCrewBtn.addEventListener('click', function() {
+            appendCrewRow('guest', '', 'crew', '');
         });
     }
 
@@ -390,12 +435,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     document.querySelectorAll('.js-quick-add-crew').forEach(btn => {
         btn.addEventListener('click', function() {
+            const uid = this.getAttribute('data-crew-user-id') || '';
             const name = this.getAttribute('data-crew-name') || '';
-            if (!name || !crewContainer) return;
-            const existing = Array.from(crewContainer.querySelectorAll('input[name="crew_name[]"]'))
-                .some(inp => inp.value.trim().toLowerCase() === name.toLowerCase());
+            if (!uid || !name || !crewContainer) return;
+            const existing = Array.from(crewContainer.querySelectorAll('.crew-entry[data-crew-user-id]'))
+                .some(row => row.dataset.crewUserId === uid);
             if (!existing) {
-                appendCrewRow(name, 'crew');
+                appendCrewRow('sillage', name, 'crew', uid);
             }
         });
     });
