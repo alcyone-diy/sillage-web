@@ -8,6 +8,8 @@ use App\Utils\Database;
 use App\Utils\GpxParser;
 
 class GpxTrackService {
+    public const MAX_FILE_SIZE_BYTES = GpxParser::MAX_FILE_SIZE_BYTES;
+    public const MAX_FILES_PER_UPLOAD = 30;
 
     /**
      * Returns the user-independent storage directory for a trip's GPX/JSON files.
@@ -45,9 +47,23 @@ class GpxTrackService {
      * Attaches a single GPX file to a trip: moves it into storage, parses it,
      * persists TripStep + GpxTrack + downsampled JSON, and recalculates trip dates.
      *
-     * @return array{status: 'ok'|'invalid_gpx'|'duplicate'|'move_failed', step?: TripStep, file_hash?: string}
+     * @return array{status: 'ok'|'invalid_gpx'|'file_too_large'|'duplicate'|'move_failed', step?: TripStep, file_hash?: string}
      */
-    public static function attachUploadedFile(Trip $trip, string $tmpPath, string $originalName, ?int $orderIndex = null): array {
+    public static function attachUploadedFile(
+        Trip $trip,
+        string $tmpPath,
+        string $originalName,
+        ?int $orderIndex = null,
+        int $maxBytes = self::MAX_FILE_SIZE_BYTES
+    ): array {
+        $fileSize = is_file($tmpPath) ? @filesize($tmpPath) : false;
+        if ($fileSize === false || $fileSize <= 0) {
+            return ['status' => 'invalid_gpx'];
+        }
+        if ($maxBytes > 0 && $fileSize > $maxBytes) {
+            return ['status' => 'file_too_large'];
+        }
+
         if (!is_dir(GPX_PATH)) {
             mkdir(GPX_PATH, 0750, true);
         }
@@ -76,7 +92,7 @@ class GpxTrackService {
             return ['status' => 'move_failed'];
         }
 
-        $stats = GpxParser::parse($destination);
+        $stats = GpxParser::parse($destination, $maxBytes);
         if (!$stats) {
             @unlink($destination);
             self::cleanupEmptyDirectories($tripGpxPath);
@@ -125,7 +141,7 @@ class GpxTrackService {
             return;
         }
 
-        $count = count($files['name']);
+        $count = min(count($files['name']), self::MAX_FILES_PER_UPLOAD);
         for ($i = 0; $i < $count; $i++) {
             if (($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
                 self::attachUploadedFile(

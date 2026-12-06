@@ -409,6 +409,29 @@ if (function_exists('simplexml_load_string')) {
         $parsed = \App\Utils\GpxParser::parse($validGpx);
         assertTrue($parsed !== null && $parsed['distance_meters'] > 0, 'Valid GPX should parse cleanly');
 
+        // DTD / XXE / entity expansion payloads must be rejected upfront
+        $dtdGpx = $tmpDir . '/xxe.gpx';
+        file_put_contents($dtdGpx, '<?xml version="1.0"?><!DOCTYPE gpx [<!ENTITY lol "lol">]><gpx><trk><trkseg>'
+            . '<trkpt lat="46.15" lon="-1.15"><time>2026-07-01T10:00:00Z</time></trkpt>'
+            . '<trkpt lat="46.16" lon="-1.16"><time>2026-07-01T10:10:00Z</time></trkpt>'
+            . '</trkseg></trk></gpx>');
+        assertSame(null, \App\Utils\GpxParser::parse($dtdGpx), 'GPX with DOCTYPE/ENTITY must be rejected');
+
+        // Size limit enforcement in GpxParser and GpxTrackService
+        assertSame(null, \App\Utils\GpxParser::parse($validGpx, 50), 'Oversized GPX must be rejected by GpxParser');
+        $sizeTrip = \App\Models\Trip::create($ericId, 'Size Limit Test', null, null, 'Alcyone', null, 'private', true, null);
+        $tooBig = \App\Services\GpxTrackService::attachUploadedFile($sizeTrip, $validGpx, 'big.gpx', null, 50);
+        assertSame('file_too_large', $tooBig['status'], 'Oversized upload must return file_too_large');
+        assertTrue(!is_dir(\App\Services\GpxTrackService::getTripStorageDir($sizeTrip->id)), 'Oversized upload must not create trip dir');
+
+        // Out-of-bounds coordinates must be ignored
+        $oobGpx = $tmpDir . '/oob.gpx';
+        file_put_contents($oobGpx, '<?xml version="1.0"?><gpx><trk><trkseg>'
+            . '<trkpt lat="999.0" lon="-1.15"><time>2026-07-01T10:00:00Z</time></trkpt>'
+            . '<trkpt lat="46.16" lon="-250.0"><time>2026-07-01T10:10:00Z</time></trkpt>'
+            . '</trkseg></trk></gpx>');
+        assertSame(null, \App\Utils\GpxParser::parse($oobGpx), 'GPX with only out-of-range coordinates must return null');
+
         // Upload filename hardening: always store as .gpx and strip dots/unsafe chars from stem
         $extTrip = \App\Models\Trip::create($ericId, 'Ext Hardening', null, null, 'Alcyone', null, 'private', true, null);
         $polyglot = $tmpDir . '/evil.php';

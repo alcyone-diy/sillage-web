@@ -109,6 +109,7 @@ class ApiController {
                 'file_hash' => $result['file_hash'],
             ]),
             'duplicate' => $this->jsonResponse(['success' => false, 'error' => 'Duplicate track detected'], 409),
+            'file_too_large' => $this->jsonResponse(['success' => false, 'error' => 'GPX file exceeds maximum allowed size'], 413),
             'invalid_gpx' => $this->jsonResponse(['success' => false, 'error' => 'Invalid or unparseable GPX file'], 400),
             default => $this->jsonResponse(['success' => false, 'error' => 'Failed to move uploaded file'], 500),
         };

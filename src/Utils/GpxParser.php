@@ -4,12 +4,18 @@ namespace App\Utils;
 use DateTime;
 
 class GpxParser {
-    
+    public const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB
+
     /**
      * Parses a GPX file and returns statistics as well as downsampled data.
      */
-    public static function parse(string $filePath): ?array {
-        if (!file_exists($filePath)) {
+    public static function parse(string $filePath, int $maxBytes = self::MAX_FILE_SIZE_BYTES): ?array {
+        if (!is_file($filePath)) {
+            return null;
+        }
+
+        $fileSize = @filesize($filePath);
+        if ($fileSize === false || $fileSize <= 0 || ($maxBytes > 0 && $fileSize > $maxBytes)) {
             return null;
         }
 
@@ -17,10 +23,16 @@ class GpxParser {
         if ($fileContent === false || trim($fileContent) === '') {
             return null;
         }
+
+        // Reject NUL bytes (e.g. UTF-16 DTD bypass / binary files) and DTD / entity declarations upfront
+        if (str_contains($fileContent, "\0") || preg_match('/<!\s*(?:DOCTYPE|ENTITY)\b/i', $fileContent)) {
+            return null;
+        }
+
         $fileHash = hash('sha256', $fileContent);
 
         $prevLibxml = libxml_use_internal_errors(true);
-        $xml = simplexml_load_string($fileContent);
+        $xml = simplexml_load_string($fileContent, 'SimpleXMLElement', LIBXML_NONET | LIBXML_NOCDATA);
         libxml_clear_errors();
         libxml_use_internal_errors($prevLibxml);
         if ($xml === false || !isset($xml->trk)) {
@@ -37,8 +49,19 @@ class GpxParser {
             foreach ($trk->trkseg as $trkseg) {
                 $segment = [];
                 foreach ($trkseg->trkpt as $pt) {
-                    $lat = (float) $pt['lat'];
-                    $lon = (float) $pt['lon'];
+                    if (!isset($pt['lat']) || !isset($pt['lon'])) {
+                        continue;
+                    }
+                    $latRaw = trim((string) $pt['lat']);
+                    $lonRaw = trim((string) $pt['lon']);
+                    if (!is_numeric($latRaw) || !is_numeric($lonRaw)) {
+                        continue;
+                    }
+                    $lat = (float) $latRaw;
+                    $lon = (float) $lonRaw;
+                    if (!is_finite($lat) || !is_finite($lon) || $lat < -90.0 || $lat > 90.0 || $lon < -180.0 || $lon > 180.0) {
+                        continue;
+                    }
                     $timeStr = (string) $pt->time;
                     if (empty($timeStr)) continue;
                     
@@ -71,7 +94,6 @@ class GpxParser {
         $speedPoints = [];
 
         $lastMapTime = 0;
-        $lastSpeedTime = 0;
         
         $overallStartTime = null;
         $overallEndTime = null;
@@ -170,6 +192,7 @@ class GpxParser {
              cos(deg2rad($lat1)) * cos(deg2rad($lat2)) *
              sin($lonDelta / 2) * sin($lonDelta / 2);
              
+        $a = min(1.0, max(0.0, $a));
         $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
         
         return $earthRadius * $c;
