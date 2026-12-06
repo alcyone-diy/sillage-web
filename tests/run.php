@@ -722,5 +722,46 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
     $boat->delete();
 });
 
+test('Trip::canView enforces private and unlisted token visibility rules', function () {
+    $pdo = \App\Utils\Database::getConnection();
+    $ownerUser = 'vis_owner_' . bin2hex(random_bytes(3));
+    $otherUser = 'vis_other_' . bin2hex(random_bytes(3));
+    $hash = password_hash('Password123!', PASSWORD_BCRYPT);
+
+    $stmt = $pdo->prepare('INSERT INTO users (username, email, password_hash) VALUES (?, ?, ?)');
+    $stmt->execute([$ownerUser, $ownerUser . '@example.test', $hash]);
+    $ownerId = (int)$pdo->lastInsertId();
+    $stmt->execute([$otherUser, $otherUser . '@example.test', $hash]);
+    $otherId = (int)$pdo->lastInsertId();
+
+    $publicTrip = \App\Models\Trip::create($ownerId, 'Public Trip', null, null, null, '', 'public');
+    $unlistedTrip = \App\Models\Trip::create($ownerId, 'Unlisted Trip', null, null, null, '', 'unlisted');
+    $privateTrip = \App\Models\Trip::create($ownerId, 'Private Trip', null, null, null, '', 'private');
+
+    // Public: anyone can view
+    assertSame(true, $publicTrip->canView(null, null), 'Guest can view public trip');
+    assertSame(true, $publicTrip->canView($otherId, null), 'Non-member can view public trip');
+    assertSame(true, $publicTrip->canView($ownerId, null), 'Member can view public trip');
+
+    // Unlisted: member can view without token; non-member/guest MUST provide exact token
+    assertTrue(!empty($unlistedTrip->unlisted_token), 'Unlisted trip should have a generated token');
+    assertSame(true, $unlistedTrip->canView($ownerId, null), 'Member can view unlisted trip without token');
+    assertSame(false, $unlistedTrip->canView(null, null), 'Guest cannot view unlisted trip without token');
+    assertSame(false, $unlistedTrip->canView(null, ''), 'Guest cannot view unlisted trip with empty token');
+    assertSame(false, $unlistedTrip->canView(null, 'wrong-token'), 'Guest cannot view unlisted trip with wrong token');
+    assertSame(false, $unlistedTrip->canView($otherId, null), 'Non-member cannot view unlisted trip without token');
+    assertSame(false, $unlistedTrip->canView($otherId, 'wrong-token'), 'Non-member cannot view unlisted trip with wrong token');
+    assertSame(true, $unlistedTrip->canView(null, $unlistedTrip->unlisted_token), 'Guest can view unlisted trip with valid token');
+    assertSame(true, $unlistedTrip->canView($otherId, $unlistedTrip->unlisted_token), 'Non-member can view unlisted trip with valid token');
+
+    // Private: only members can view, even if an old unlisted_token still exists
+    $unlistedTrip->visibility = 'private';
+    $unlistedTrip->update();
+    assertSame(false, $unlistedTrip->canView(null, $unlistedTrip->unlisted_token), 'Old token must not grant access after switching to private');
+    assertSame(false, $privateTrip->canView(null, null), 'Guest cannot view private trip');
+    assertSame(false, $privateTrip->canView($otherId, null), 'Non-member cannot view private trip');
+    assertSame(true, $privateTrip->canView($ownerId, null), 'Member can view private trip');
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);

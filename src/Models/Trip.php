@@ -31,6 +31,24 @@ class Trip {
         return TripCrew::isMember($this->id, $userId);
     }
 
+    public function canView(?int $userId, ?string $token = null): bool {
+        if ($userId !== null && $this->hasAccess($userId)) {
+            return true;
+        }
+        if ($this->visibility === 'public') {
+            return true;
+        }
+        if ($this->visibility === 'unlisted') {
+            return (
+                $token !== null
+                && $token !== ''
+                && !empty($this->unlisted_token)
+                && hash_equals($this->unlisted_token, $token)
+            );
+        }
+        return false;
+    }
+
     public function getLinkedMemberCount(): int {
         return TripCrew::countLinkedMembers($this->id);
     }

@@ -307,13 +307,13 @@ class TripController {
     }
 
     public function showTrip() {
-        $id = $_GET['id'] ?? null;
-        $token = $_GET['token'] ?? null;
+        $id = (isset($_GET['id']) && is_scalar($_GET['id'])) ? (int)$_GET['id'] : 0;
+        $token = (isset($_GET['token']) && is_string($_GET['token'])) ? trim($_GET['token']) : '';
         
         $trip = null;
-        if ($id) {
-            $trip = Trip::findById((int)$id);
-        } elseif ($token) {
+        if ($id > 0) {
+            $trip = Trip::findById($id);
+        } elseif ($token !== '') {
             $trip = Trip::findByToken($token);
         }
         
@@ -327,16 +327,15 @@ class TripController {
         $currentUserId = Auth::currentUserId();
         $hasTripAccess = ($currentUserId !== null && $trip->hasAccess($currentUserId));
         
-        if ($trip->visibility === 'private' && !$hasTripAccess) {
+        if (!$trip->canView($currentUserId, $token)) {
             if ($currentUserId === null) {
-                $target = '?route=trip&' . ($id ? 'id='.$id : 'token='.$token);
+                $target = '?route=trip&' . ($id > 0 ? 'id=' . $id : 'token=' . $token);
                 header('Location: ?route=login&redirect=' . urlencode($target));
                 exit;
-            } else {
-                http_response_code(403);
-                require SRC_PATH . '/Views/403.php';
-                exit;
             }
+            http_response_code(403);
+            require SRC_PATH . '/Views/403.php';
+            exit;
         }
         
         if (!$hasTripAccess) {
@@ -390,23 +389,12 @@ class TripController {
             $tripRecord = Trip::findById($step->trip_id);
             if ($tripRecord) {
                 $currentUserId = Auth::currentUserId();
-                $hasAccess = ($currentUserId !== null && $tripRecord->hasAccess($currentUserId));
-
-                if ($tripRecord->visibility === 'private' && !$hasAccess) {
+                $providedToken = (isset($_GET['token']) && is_string($_GET['token'])) ? trim($_GET['token']) : '';
+                if (!$tripRecord->canView($currentUserId, $providedToken)) {
                     http_response_code(403);
                     header('Content-Type: application/json');
                     echo json_encode(['error' => 'Forbidden']);
                     exit;
-                }
-
-                if ($tripRecord->visibility === 'unlisted' && !$hasAccess) {
-                    $providedToken = (isset($_GET['token']) && is_string($_GET['token'])) ? $_GET['token'] : '';
-                    if ($providedToken === '' || empty($tripRecord->unlisted_token) || !hash_equals($tripRecord->unlisted_token, $providedToken)) {
-                        http_response_code(403);
-                        header('Content-Type: application/json');
-                        echo json_encode(['error' => 'Forbidden']);
-                        exit;
-                    }
                 }
 
                 $jsonFile = GPX_PATH . '/' . $tripRecord->user_id . '/' . $step->trip_id . '/track_' . $stepId . '.json';
