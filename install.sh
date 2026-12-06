@@ -66,8 +66,8 @@ if [ ! -f "src/config.local.php" ]; then
 define('TURNSTILE_SITE_KEY', '');
 define('TURNSTILE_SECRET_KEY', '');
 define('ADMIN_EMAIL', 'admin@example.com');
-// Bare domain for Passkeys / WebAuthn (no scheme, no port), e.g. 'example.com'
-define('WEBAUTHN_RP_ID', 'localhost');
+// Bare site domain (no scheme, no port), e.g. 'example.com' (used for Passkeys/WebAuthn & User-Agent)
+define('SITE_DOMAIN', 'localhost');
 EOF
     chmod 640 src/config.local.php
     echo "Please edit src/config.local.php to add your Turnstile keys and email."

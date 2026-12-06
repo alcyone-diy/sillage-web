@@ -1054,6 +1054,12 @@ test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     $passkeySrc = (string)file_get_contents(SRC_PATH . '/Controllers/PasskeyController.php');
     assertTrue(!str_contains($passkeySrc, "'discouraged'"), 'PasskeyController must not set userVerification to discouraged');
     assertTrue(str_contains($passkeySrc, "'required'"), 'PasskeyController must request required userVerification');
+
+    assertSame('SillageWeb/1.0', \App\Services\OpenFoodFactsService::getUserAgent('localhost'), 'localhost should not appear in OFF User-Agent');
+    assertSame('SillageWeb/1.0', \App\Services\OpenFoodFactsService::getUserAgent(''), 'Empty domain should fall back to bare User-Agent');
+    assertSame('SillageWeb/1.0 (+https://example.org)', \App\Services\OpenFoodFactsService::getUserAgent('example.org'), 'Valid domain should appear in OFF User-Agent');
+    $offSrc = (string)file_get_contents(SRC_PATH . '/Services/OpenFoodFactsService.php');
+    assertTrue(!str_contains($offSrc, 'alcyone-sillage.com'), 'OpenFoodFactsService must not hardcode a site domain');
 });
 
 test('OAuthAuthCode enforces PKCE S256, single-use, redirect_uri binding, and expiration', function () use ($pdo, $ericId) {

@@ -44,22 +44,32 @@ if (file_exists(BASE_PATH . '/vendor/autoload.php')) {
     require_once BASE_PATH . '/vendor/autoload.php';
 }
 
-// WebAuthn Configuration
-if (!defined('WEBAUTHN_RP_NAME')) {
-    define('WEBAUTHN_RP_NAME', 'Sillage');
-}
-// RP_ID must be a statically pinned bare domain name without port (set in src/config.local.php or env).
+// Site Domain (bare domain without scheme or port, e.g. 'example.com', set in src/config.local.php or env).
 // Never derive it from the untrusted HTTP_HOST header.
-if (!defined('WEBAUTHN_RP_ID')) {
-    $envRpId = getenv('WEBAUTHN_RP_ID');
-    if (is_string($envRpId) && trim($envRpId) !== '') {
-        define('WEBAUTHN_RP_ID', strtolower(trim($envRpId)));
+if (!defined('SITE_DOMAIN')) {
+    $envDomain = getenv('SITE_DOMAIN');
+    if (is_string($envDomain) && trim($envDomain) !== '') {
+        define('SITE_DOMAIN', strtolower(trim($envDomain)));
     } else {
         $serverName = is_string($_SERVER['SERVER_NAME'] ?? null) ? strtolower(trim($_SERVER['SERVER_NAME'])) : '';
         $remoteAddr = is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '';
         $isLocal = PHP_SAPI === 'cli'
             || (in_array($remoteAddr, ['127.0.0.1', '::1'], true)
                 && in_array($serverName, ['localhost', '127.0.0.1', '::1'], true));
-        define('WEBAUTHN_RP_ID', $isLocal ? 'localhost' : '');
+        define('SITE_DOMAIN', $isLocal ? 'localhost' : '');
+    }
+}
+
+// WebAuthn Configuration
+if (!defined('WEBAUTHN_RP_NAME')) {
+    define('WEBAUTHN_RP_NAME', 'Sillage');
+}
+// RP_ID defaults to SITE_DOMAIN, and can be overridden independently in src/config.local.php or env.
+if (!defined('WEBAUTHN_RP_ID')) {
+    $envRpId = getenv('WEBAUTHN_RP_ID');
+    if (is_string($envRpId) && trim($envRpId) !== '') {
+        define('WEBAUTHN_RP_ID', strtolower(trim($envRpId)));
+    } else {
+        define('WEBAUTHN_RP_ID', SITE_DOMAIN);
     }
 }

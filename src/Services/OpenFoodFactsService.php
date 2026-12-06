@@ -5,7 +5,28 @@ use App\Models\BoatProvision;
 
 class OpenFoodFactsService {
 
-    private const USER_AGENT = 'SillageWeb/1.0 (+https://alcyone-sillage.com)';
+    private const USER_AGENT_PREFIX = 'SillageWeb/1.0';
+
+    public static function getUserAgent(?string $domain = null): string {
+        if ($domain === null) {
+            if (defined('SITE_DOMAIN') && is_string(SITE_DOMAIN) && SITE_DOMAIN !== '') {
+                $domain = SITE_DOMAIN;
+            } elseif (defined('WEBAUTHN_RP_ID') && is_string(WEBAUTHN_RP_ID) && WEBAUTHN_RP_ID !== '') {
+                $domain = WEBAUTHN_RP_ID;
+            } else {
+                $domain = '';
+            }
+        }
+        $domain = strtolower(trim($domain));
+        if (
+            $domain !== ''
+            && !in_array($domain, ['localhost', '127.0.0.1', '::1'], true)
+            && preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/', $domain)
+        ) {
+            return self::USER_AGENT_PREFIX . ' (+https://' . $domain . ')';
+        }
+        return self::USER_AGENT_PREFIX;
+    }
 
     private const ENDPOINTS = [
         [
@@ -149,6 +170,7 @@ class OpenFoodFactsService {
     }
 
     private static function httpGet(string $url): ?string {
+        $userAgent = self::getUserAgent();
         if (function_exists('curl_init')) {
             $ch = curl_init($url);
             if ($ch === false) {
@@ -159,7 +181,7 @@ class OpenFoodFactsService {
                 CURLOPT_TIMEOUT => 3,
                 CURLOPT_CONNECTTIMEOUT => 2,
                 CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_USERAGENT => self::USER_AGENT,
+                CURLOPT_USERAGENT => $userAgent,
             ]);
             $resp = curl_exec($ch);
             $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -171,7 +193,7 @@ class OpenFoodFactsService {
             'http' => [
                 'method' => 'GET',
                 'timeout' => 3,
-                'header' => 'User-Agent: ' . self::USER_AGENT . "\r\n",
+                'header' => 'User-Agent: ' . $userAgent . "\r\n",
             ],
         ]);
         $resp = @file_get_contents($url, false, $context);
