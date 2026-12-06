@@ -1,5 +1,6 @@
 <?php
 $pageTitle = $trip->title . ' - ' . __('site_title');
+$loadMapAssets = true;
 $hasTripAccess = $hasTripAccess ?? (isset($_SESSION['user_id']) && $trip->hasAccess((int)$_SESSION['user_id']));
 $viewerIsSkipper = $viewerIsSkipper ?? $trip->isSkipper();
 ob_start();

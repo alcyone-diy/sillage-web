@@ -1,5 +1,6 @@
 <?php 
 $pageTitle = __('about') . ' - ' . __('site_title');
+$loadTurnstile = true;
 ob_start(); 
 ?>
 

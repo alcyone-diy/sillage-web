@@ -637,16 +637,24 @@
     // =========================================================================
     // Camera Management (warm pause/resume across sheets + clean stop on close)
     // =========================================================================
+    let scannerLibPromise = null;
     function loadScannerLibrary() {
         if (window.Html5Qrcode) return Promise.resolve();
-        return new Promise((resolve, reject) => {
+        if (scannerLibPromise) return scannerLibPromise;
+        scannerLibPromise = new Promise((resolve, reject) => {
             const script = document.createElement('script');
             script.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+            script.integrity = 'sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+';
+            script.crossOrigin = 'anonymous';
             script.async = true;
             script.onload = resolve;
-            script.onerror = reject;
+            script.onerror = (err) => {
+                scannerLibPromise = null;
+                reject(err);
+            };
             document.head.appendChild(script);
         });
+        return scannerLibPromise;
     }
 
     let scannerSessionId = 0;

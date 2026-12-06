@@ -1142,5 +1142,33 @@ if (function_exists('simplexml_load_string')) {
     });
 }
 
+test('CDN scripts and stylesheets are version-pinned with SRI and loaded only on required views', function () use ($ericId) {
+    $layoutSrc = (string)file_get_contents(SRC_PATH . '/Views/layout.php');
+    assertTrue(!str_contains($layoutSrc, 'cdn.jsdelivr.net/npm/chart.js"'), 'Unpinned chart.js CDN URL must not be used');
+    assertTrue(str_contains($layoutSrc, 'chart.js@4.4.7/dist/chart.umd.min.js'), 'Chart.js must be pinned to an exact version');
+    assertTrue(substr_count($layoutSrc, 'integrity="sha384-') === 3, 'Leaflet CSS, Leaflet JS, and Chart.js must all have SHA-384 SRI');
+    assertTrue(substr_count($layoutSrc, 'crossorigin="anonymous"') === 3, 'All SRI CDN assets in layout.php must set crossorigin="anonymous"');
+
+    $provisionsJs = (string)file_get_contents(PUBLIC_PATH . '/js/boat-provisions.js');
+    assertTrue(str_contains($provisionsJs, "script.integrity = 'sha384-"), 'html5-qrcode script must set SHA-384 SRI');
+    assertTrue(str_contains($provisionsJs, "script.crossOrigin = 'anonymous'"), 'html5-qrcode script must set crossOrigin anonymous');
+
+    // Verify conditional rendering: trip_view loads Leaflet/Chart.js, login does not
+    $trip = \App\Models\Trip::create($ericId, 'SRI View Test', null, null, 'Alcyone', null, 'private', true, null);
+    $render = function (string $viewFile, array $vars = []): string {
+        extract($vars, EXTR_SKIP);
+        ob_start();
+        require SRC_PATH . '/Views/' . $viewFile;
+        return (string)ob_get_clean();
+    };
+    $tripHtml = $render('trip_view.php', ['trip' => $trip, 'links' => [], 'tracksData' => [], 'linkedBoat' => null]);
+    assertTrue(str_contains($tripHtml, 'leaflet@1.9.4/dist/leaflet.js'), 'trip_view should load Leaflet');
+    assertTrue(str_contains($tripHtml, 'chart.js@4.4.7/dist/chart.umd.min.js'), 'trip_view should load pinned Chart.js');
+
+    $loginHtml = $render('login.php');
+    assertTrue(!str_contains($loginHtml, 'leaflet@1.9.4'), 'login should not load Leaflet');
+    assertTrue(!str_contains($loginHtml, 'chart.js@'), 'login should not load Chart.js');
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);
