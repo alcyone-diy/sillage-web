@@ -1,77 +1,77 @@
-# Design Document: Intégration Sillage (iOS) ↔ Sillage (Web)
+# Design Document: Sillage (iOS) ↔ Sillage (Web) Integration
 
-Ce document décrit l'architecture et les développements nécessaires côté serveur (Sillage Web) pour permettre à l'application iOS Sillage de se synchroniser, d'envoyer ses traces GPX et de communiquer avec le backend.
+This document describes the architecture and server-side (Sillage Web) developments needed to allow the Sillage iOS app to synchronize, upload GPX tracks, and communicate with the backend.
 
-## 1. Vue d'ensemble
-L'objectif est de transformer Sillage Web, qui est pour l'instant un site web monolithique, en une **véritable API** capable de dialoguer avec une application mobile native. 
-L'application iOS devra pouvoir :
-- S'authentifier de manière sécurisée.
-- Envoyer automatiquement ou manuellement une trace GPX enregistrée en mer.
-- Récupérer la liste des traces existantes.
+## 1. Overview
+The goal is to evolve Sillage Web, currently a monolithic website, into a **proper API** capable of communicating with a native mobile application.
+The iOS application should be able to:
+- Authenticate securely.
+- Upload a GPX track recorded at sea, automatically or manually.
+- Retrieve the list of existing tracks.
 
 ---
 
-## 2. Authentification (Le gros morceau)
+## 2. Authentication (The Main Piece)
 
-Le site web utilise actuellement les **Passkeys** pour l'authentification. C'est parfait pour le web, mais l'intégration mobile demande une réflexion.
+The website currently uses **Passkeys** for authentication. This works great on the web, while mobile integration requires some design consideration.
 
-### Option A : API Tokens (Classique & Simple)
-On crée un système de jetons d'accès (API Keys ou JWT). 
-- L'utilisateur se connecte sur l'app iOS (avec un mot de passe ou un passkey).
-- Le serveur renvoie un `Bearer Token` valide pour X mois.
-- L'app iOS utilise ce token dans les headers HTTP pour chaque requête.
-- **Complexité côté serveur** : Faible/Moyenne (création d'une table `api_tokens`).
+### Option A: API Tokens (Classic & Simple)
+Create an access token system (API Keys or JWT).
+- The user logs in on the iOS app (with a password or passkey).
+- The server returns a `Bearer Token` valid for several months.
+- The iOS app sends this token in HTTP headers for every request.
+- **Server-side complexity**: Low/Medium (creating an `api_tokens` table).
 
-### Option B : Passkeys Natifs iOS (Moderne & Complexe)
-Apple supporte les Passkeys natifs (via `ASAuthorizationPlatformPublicKeyCredentialProvider`). L'utilisateur pourrait se connecter sur l'app iOS avec FaceID, exactement comme sur le web.
-- Nécessite d'héberger un fichier `apple-app-site-association` (AASA) sur le domaine web pour lier l'application iOS au domaine Sillage.
-- **Complexité côté serveur** : Moyenne. (Il faut configurer le fichier AASA et adapter un peu les routes de challenge/verify pour renvoyer du JSON strict sans redirection).
-- **Complexité côté iOS** : Élevée (Configuration des entitlements Apple).
+### Option B: Native iOS Passkeys (Modern & Complex)
+Apple supports native Passkeys (via `ASAuthorizationPlatformPublicKeyCredentialProvider`). Users can log in on the iOS app with Face ID, just like on the web.
+- Requires hosting an `apple-app-site-association` (AASA) file on the web domain to link the iOS app to the Sillage domain.
+- **Server-side complexity**: Medium (configuring the AASA file and adapting challenge/verify routes to return strict JSON without redirects).
+- **iOS-side complexity**: High (Apple entitlements configuration).
 
 > [!RECOMMENDATION]
-> Je recommande de configurer le fichier **AASA** pour permettre l'authentification Passkey sur iOS, puis de délivrer un **API Token** persistant à l'application iOS pour simplifier les envois de GPX en arrière-plan (quand le réseau revient près des côtes).
+> Configure the **AASA** file to enable Passkey authentication on iOS, then issue a persistent **API Token** to the iOS app to simplify background GPX uploads (when connectivity returns near the coast).
 
 ---
 
-## 3. Nouveaux Endpoints API à Créer
+## 3. New API Endpoints to Create
 
-Il faudra créer des routes spécifiques (ex: `/api/v1/...`) qui ne renvoient **que du JSON** (pas de vues HTML).
+Dedicated routes (e.g. `/api/v1/...`) that return **JSON only** (no HTML views) should be created.
 
-### A. Endpoint d'Upload (`POST /api/v1/trips/upload`)
-- **Rôle** : Recevoir un fichier `.gpx` depuis l'application iOS.
-- **Payload** : `multipart/form-data` contenant le fichier `.gpx`, le titre de la navigation, et la confidentialité (public/privé).
-- **Logique** : Vérifier le token, parser le GPX (comme on le fait déjà sur le web via `TripController`), enregistrer dans la base de données SQLite, et stocker le fichier.
-- **Complexité** : Moyenne (On peut réutiliser 80% du code existant dans `TripController::handleCreate`).
+### A. Upload Endpoint (`POST /api/v1/trips/upload`)
+- **Role**: Receive a `.gpx` file from the iOS app.
+- **Payload**: `multipart/form-data` containing the `.gpx` file, the trip title, and visibility (public/private).
+- **Logic**: Verify the token, parse the GPX (as already done on the web via `TripController`), save to the SQLite database, and store the file.
+- **Complexity**: Medium (~80% of existing code in `TripController::handleCreate` can be reused).
 
-### B. Endpoint de Synchronisation (`GET /api/v1/trips`)
-- **Rôle** : Renvoyer la liste des navigations au format JSON pour que l'app iOS affiche un historique.
-- **Complexité** : Faible (Simple `SELECT` avec formattage JSON).
+### B. Sync Endpoint (`GET /api/v1/trips`)
+- **Role**: Return the list of trips in JSON format so the iOS app can display history.
+- **Complexity**: Low (simple `SELECT` with JSON formatting).
 
-### C. Endpoint de Téléchargement (`GET /api/v1/trips/{id}/gpx`)
-- **Rôle** : Permettre à l'app iOS de télécharger une trace GPX existante pour la visualiser sur sa propre carte native (MapKit).
-- **Complexité** : Faible.
-
----
-
-## 4. Modifications sur la Base de Données
-
-Il n'y aura pas besoin de bouleverser la base de données. Quelques ajouts mineurs :
-1. **Table `api_tokens`** : Pour gérer les sessions persistantes de l'application iOS.
-2. **Table `trips` (Optionnel)** : Ajouter une colonne `source VARCHAR` (ex: `"web"` ou `"ios"`) pour identifier d'où provient la trace.
+### C. Download Endpoint (`GET /api/v1/trips/{id}/gpx`)
+- **Role**: Allow the iOS app to download an existing GPX track to display it on its own native map (MapKit).
+- **Complexity**: Low.
 
 ---
 
-## 5. Résumé de la Complexité Globale
+## 4. Database Changes
 
-| Tâche | Complexité Backend | Temps estimé |
-|-------|-------------------|--------------|
-| Configuration AASA (Apple App Site Association) | Faible | Rapide |
-| Authentification API (Tokens) | Moyenne | 1 session |
-| Endpoint Upload GPX (API) | Faible (code existant) | Rapide |
-| Endpoints Listing/Download | Faible | Rapide |
-| **Total** | **Moyenne** | **Très faisable** |
+No major database overhaul is required—only a few minor additions:
+1. **`api_tokens` table**: To manage persistent sessions for the iOS app.
+2. **`trips` table (Optional)**: Add a `source VARCHAR` column (e.g. `"web"` or `"ios"`) to identify where a track originated.
 
-## Prochaines étapes suggérées :
-1. Valider cette architecture (Préfères-tu des API Tokens ou une connexion via Passkey sur iOS ?).
-2. Créer le fichier `apple-app-site-association` à la racine du dossier `public/`.
-3. Créer un `ApiController` dédié pour séparer la logique Web de la logique Mobile.
+---
+
+## 5. Overall Complexity Summary
+
+| Task | Backend Complexity | Estimated Effort |
+|------|-------------------|------------------|
+| AASA (Apple App Site Association) setup | Low | Quick |
+| API Authentication (Tokens) | Medium | 1 session |
+| GPX Upload Endpoint (API) | Low (existing code) | Quick |
+| Listing/Download Endpoints | Low | Quick |
+| **Total** | **Medium** | **Very doable** |
+
+## Suggested Next Steps:
+1. Validate this architecture (API Tokens vs Passkey login on iOS).
+2. Create the `apple-app-site-association` file at the root of `public/`.
+3. Create a dedicated `ApiController` to separate Web logic from Mobile logic.
