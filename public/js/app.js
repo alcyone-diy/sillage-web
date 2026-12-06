@@ -224,4 +224,47 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     });
+
+    // --- Accessible / Touch-friendly Navbar Dropdowns ---
+    const dropdowns = Array.from(document.querySelectorAll('.dropdown'));
+    function closeAllDropdowns(except = null) {
+        dropdowns.forEach(dd => {
+            if (dd !== except) {
+                dd.classList.remove('open');
+                const btn = dd.querySelector('.dropdown-btn');
+                if (btn) btn.setAttribute('aria-expanded', 'false');
+                if (dd.contains(document.activeElement) && typeof document.activeElement.blur === 'function') {
+                    document.activeElement.blur();
+                }
+            }
+        });
+    }
+
+    dropdowns.forEach(dd => {
+        const btn = dd.querySelector('.dropdown-btn');
+        if (!btn) return;
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const willOpen = !dd.classList.contains('open');
+            closeAllDropdowns(dd);
+            dd.classList.toggle('open', willOpen);
+            btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            if (!willOpen) {
+                btn.blur();
+            }
+        });
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!(e.target instanceof Element) || !e.target.closest('.dropdown')) {
+            closeAllDropdowns();
+        }
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeAllDropdowns();
+        }
+    });
 });

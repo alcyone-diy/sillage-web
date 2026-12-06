@@ -48,7 +48,7 @@
                 
                 <!-- Language Dropdown -->
                 <div class="dropdown nav-dropdown-lang">
-                    <button class="nav-link btn-ghost dropdown-btn">
+                    <button type="button" class="nav-link btn-ghost dropdown-btn" aria-expanded="false" aria-haspopup="true">
                         <?= strtoupper(\App\Utils\Translator::getCurrentLang()) ?>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
                     </button>
@@ -68,7 +68,7 @@
                     
                     <!-- User Profile Dropdown -->
                     <div class="dropdown nav-dropdown-user">
-                        <button class="nav-link btn-ghost user-profile-btn dropdown-btn">
+                        <button type="button" class="nav-link btn-ghost user-profile-btn dropdown-btn" aria-expanded="false" aria-haspopup="true">
                             <div class="avatar-circle">
                                 <?= strtoupper(substr($_SESSION['username'], 0, 1)) ?>
                             </div>
