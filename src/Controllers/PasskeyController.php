@@ -1,6 +1,7 @@
 <?php
 namespace App\Controllers;
 
+use App\Core\Auth;
 use App\Models\User;
 use App\Utils\Database;
 
@@ -9,7 +10,7 @@ class PasskeyController {
 
     public function __construct() {
         if (!class_exists('\lbuchs\WebAuthn\WebAuthn')) {
-            $this->jsonError('WebAuthn library not installed');
+            $this->jsonError('WebAuthn library not installed', 500);
         }
         $this->webAuthn = new \lbuchs\WebAuthn\WebAuthn(WEBAUTHN_RP_NAME, WEBAUTHN_RP_ID);
     }
@@ -27,23 +28,56 @@ class PasskeyController {
         exit;
     }
 
+    private function readJsonObject(): array {
+        $decoded = json_decode((string)file_get_contents('php://input'), true);
+        if (!is_array($decoded)) {
+            $this->jsonError('Invalid JSON payload', 400);
+        }
+        return $decoded;
+    }
+
+    private function decodeBase64Field(array $input, string $key): string {
+        $raw = $input[$key] ?? '';
+        if (!is_string($raw)) {
+            $this->jsonError("Invalid field: {$key}", 400);
+        }
+        if ($raw === '') {
+            return '';
+        }
+        $decoded = base64_decode($raw, true);
+        if ($decoded === false) {
+            $this->jsonError("Invalid base64 field: {$key}", 400);
+        }
+        return $decoded;
+    }
+
     public function apiRegisterChallenge() {
-        if (!isset($_SESSION['user_id'])) {
-            $this->jsonError('Must be logged in to register a passkey');
+        $authUserId = Auth::requireUser(true);
+        $user = User::findById($authUserId);
+        if (!$user) {
+            $this->jsonError('Unauthorized', 401);
         }
 
-        $userId = (string) $_SESSION['user_id'];
-        $username = $_SESSION['username'];
+        $userId = (string)$user->id;
+        $username = $user->username;
 
         try {
             // Get already registered keys to prevent re-registering
             $pdo = Database::getConnection();
             $stmt = $pdo->prepare("SELECT credential_id FROM user_passkeys WHERE user_id = ?");
-            $stmt->execute([$_SESSION['user_id']]);
+            $stmt->execute([$user->id]);
             $existingKeys = $stmt->fetchAll(\PDO::FETCH_COLUMN);
-            
-            // convert existing keys from hex back to binary
-            $existingKeysBin = array_map('hex2bin', $existingKeys);
+
+            // Convert existing keys from hex back to binary (skip any malformed entry safely)
+            $existingKeysBin = [];
+            foreach ($existingKeys as $hexKey) {
+                if (is_string($hexKey) && $hexKey !== '') {
+                    $bin = @hex2bin($hexKey);
+                    if ($bin !== false) {
+                        $existingKeysBin[] = $bin;
+                    }
+                }
+            }
 
             $crossPlatformAttachment = null; // null = both cross-platform and platform
 
@@ -68,43 +102,44 @@ class PasskeyController {
     }
 
     public function apiRegisterVerify() {
-        if (!isset($_SESSION['user_id']) || !isset($_SESSION['webauthn_challenge'])) {
+        $authUserId = Auth::requireUser(true);
+        if (!isset($_SESSION['webauthn_challenge'])) {
             $this->jsonError('Invalid session state');
         }
 
-        $input = json_decode(file_get_contents('php://input'), true);
+        // Consume challenge immediately (single-use even if verification fails)
+        $challenge = $_SESSION['webauthn_challenge'];
+        unset($_SESSION['webauthn_challenge']);
 
-        $clientDataJSON = base64_decode($input['clientDataJSON'] ?? '');
-        $attestationObject = base64_decode($input['attestationObject'] ?? '');
-        $passkeyName = trim($input['name'] ?? '');
+        $input = $this->readJsonObject();
+        $clientDataJSON = $this->decodeBase64Field($input, 'clientDataJSON');
+        $attestationObject = $this->decodeBase64Field($input, 'attestationObject');
+        $passkeyName = is_string($input['name'] ?? null) ? trim($input['name']) : '';
 
         // Enforce strict name constraint matching the database schema (NOT NULL, CHECK name <> '')
-        if (empty($passkeyName)) {
+        if ($passkeyName === '') {
             $this->jsonError('Passkey name is required');
         }
-
-        $challenge = $_SESSION['webauthn_challenge'];
 
         try {
             // 4th arg is bool $requireUserVerification
             $data = $this->webAuthn->processCreate($clientDataJSON, $attestationObject, $challenge, false, true, false);
-            
+
             // Save to database
             $pdo = Database::getConnection();
             $stmt = $pdo->prepare("INSERT INTO user_passkeys (user_id, credential_id, public_key, user_handle, sign_count, name) VALUES (?, ?, ?, ?, ?, ?)");
-            
-            // Credential ID is binary, we can store as base64 or hex
+
+            // Credential ID is binary, stored as hex
             $credentialIdHex = bin2hex($data->credentialId);
             $stmt->execute([
-                $_SESSION['user_id'],
+                $authUserId,
                 $credentialIdHex,
                 $data->credentialPublicKey,
-                (string)$_SESSION['user_id'],
+                (string)$authUserId,
                 $data->signatureCounter ?? 0,
                 $passkeyName
             ]);
 
-            unset($_SESSION['webauthn_challenge']);
             $this->jsonSuccess(['success' => true]);
 
         } catch (\Throwable $e) {
@@ -127,15 +162,17 @@ class PasskeyController {
             $this->jsonError('Invalid session state');
         }
 
-        $input = json_decode(file_get_contents('php://input'), true);
-
-        $clientDataJSON = base64_decode($input['clientDataJSON'] ?? '');
-        $authenticatorData = base64_decode($input['authenticatorData'] ?? '');
-        $signature = base64_decode($input['signature'] ?? '');
-        $userHandle = base64_decode($input['userHandle'] ?? '');
-        $id = base64_decode($input['id'] ?? '');
-
+        // Consume challenge immediately (single-use even if verification fails)
         $challenge = $_SESSION['webauthn_challenge'];
+        unset($_SESSION['webauthn_challenge']);
+
+        $input = $this->readJsonObject();
+        $clientDataJSON = $this->decodeBase64Field($input, 'clientDataJSON');
+        $authenticatorData = $this->decodeBase64Field($input, 'authenticatorData');
+        $signature = $this->decodeBase64Field($input, 'signature');
+        $userHandle = $this->decodeBase64Field($input, 'userHandle');
+        $id = $this->decodeBase64Field($input, 'id');
+
         $credentialIdHex = bin2hex($id);
 
         try {
@@ -164,21 +201,24 @@ class PasskeyController {
             );
 
             // Login successful
-            $user = User::findById($credential->user_id);
-            if ($user) {
-                // Update last used timestamp
-                $updateStmt = $pdo->prepare("UPDATE user_passkeys SET last_used_at = CURRENT_TIMESTAMP WHERE credential_id = ?");
-                $updateStmt->execute([$credentialIdHex]);
-
-                User::updateLastLogin($user->id);
-
-                $_SESSION['user_id'] = $user->id;
-                $_SESSION['username'] = $user->username;
-                unset($_SESSION['webauthn_challenge']);
-                $this->jsonSuccess(['success' => true]);
-            } else {
-                $this->jsonError('User not found');
+            $user = User::findById((int)$credential->user_id);
+            if (!$user) {
+                $this->jsonError('User not found', 404);
             }
+
+            // Persist updated signature counter and last used timestamp
+            $newSignCount = method_exists($this->webAuthn, 'getSignatureCounter')
+                ? ($this->webAuthn->getSignatureCounter() ?? (int)$credential->sign_count)
+                : (int)$credential->sign_count;
+            $updateStmt = $pdo->prepare("UPDATE user_passkeys SET last_used_at = CURRENT_TIMESTAMP, sign_count = ? WHERE credential_id = ?");
+            $updateStmt->execute([(int)$newSignCount, $credentialIdHex]);
+
+            User::updateLastLogin($user->id);
+
+            session_regenerate_id(true);
+            $_SESSION['user_id'] = $user->id;
+            $_SESSION['username'] = $user->username;
+            $this->jsonSuccess(['success' => true]);
 
         } catch (\Throwable $e) {
             $this->jsonError($e->getMessage());
