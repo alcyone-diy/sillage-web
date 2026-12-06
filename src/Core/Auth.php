@@ -178,17 +178,16 @@ class Auth {
     }
 
     /**
-     * Validates OAuth-like redirect_uri for the native iOS app (strict custom scheme allowlist).
+     * Validates OAuth 2.0 redirect_uri against an exact allowlist (scheme + host + path, no fragment/query/userinfo).
      */
     public static function isAllowedOAuthRedirectUri(string $uri): bool {
         $uri = trim($uri);
-        if ($uri === '' || preg_match('/[\r\n]/', $uri)) {
+        if ($uri === '' || preg_match('/[\x00-\x1f\x7f#]/', $uri)) {
             return false;
         }
-        $scheme = strtolower((string)parse_url($uri, PHP_URL_SCHEME));
-        $allowedSchemes = defined('ALLOWED_OAUTH_SCHEMES') && is_array(ALLOWED_OAUTH_SCHEMES)
-            ? ALLOWED_OAUTH_SCHEMES
-            : ['sillage'];
-        return in_array($scheme, $allowedSchemes, true);
+        $allowedUris = defined('ALLOWED_OAUTH_REDIRECT_URIS') && is_array(ALLOWED_OAUTH_REDIRECT_URIS)
+            ? ALLOWED_OAUTH_REDIRECT_URIS
+            : ['sillage://auth/callback'];
+        return in_array($uri, $allowedUris, true);
     }
 }

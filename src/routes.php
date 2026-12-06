@@ -15,8 +15,9 @@ use App\Controllers\TripController;
 
 $router = new Router();
 
-// Global CSRF protection for all web POST endpoints (stateless Bearer API routes exempted)
+// Global CSRF protection for all web POST endpoints (stateless API / OAuth token routes exempted)
 $router->addMiddleware(Csrf::middleware([
+    'api/auth/token',
     'api/trips',
     'api/tracks/upload',
 ]));
@@ -102,6 +103,7 @@ $router->post('api/admin/recalculate_tracks', [AdminController::class, 'recalcul
 // Mobile / External JSON API
 $router->get('api/auth/authorize', [ApiAuthController::class, 'showAuthorize']);
 $router->post('api/auth/authorize', [ApiAuthController::class, 'handleAuthorize']);
+$router->post('api/auth/token', [ApiAuthController::class, 'exchangeToken']);
 $router->get('api/boats', [ApiController::class, 'listBoats']);
 $router->get('api/trips', [ApiController::class, 'listTrips']);
 $router->post('api/trips', [ApiController::class, 'createTrip']);

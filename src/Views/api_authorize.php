@@ -19,6 +19,9 @@ ob_start();
             <?= \App\Core\Csrf::field() ?>
             <input type="hidden" name="device_name" value="<?= htmlspecialchars($deviceName ?? 'Sillage iOS') ?>">
             <input type="hidden" name="redirect_uri" value="<?= htmlspecialchars($redirectUri ?? '') ?>">
+            <input type="hidden" name="code_challenge" value="<?= htmlspecialchars($codeChallenge ?? '') ?>">
+            <input type="hidden" name="code_challenge_method" value="<?= htmlspecialchars($codeChallengeMethod ?? '') ?>">
+            <input type="hidden" name="state" value="<?= htmlspecialchars($state ?? '') ?>">
             <button type="submit" class="btn btn-primary btn-block"><?= __('api_auth_confirm_btn') ?></button>
             <a href="?route=profile" class="btn btn-outline btn-block" style="text-align: center;"><?= __('cancel') ?></a>
         </form>

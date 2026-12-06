@@ -182,7 +182,10 @@ test('Auth URL & redirect sanitizers block unsafe inputs', function (): void {
     assertSame(null, \App\Core\Auth::sanitizeExternalUrl('ftp://example.com'), 'Non-http URL not blocked');
     assertSame('https://example.com/photos', \App\Core\Auth::sanitizeExternalUrl('https://example.com/photos'), 'Valid https URL rejected');
 
-    assertTrue(\App\Core\Auth::isAllowedOAuthRedirectUri('sillage://auth/callback'), 'sillage:// scheme should be allowed');
+    assertTrue(\App\Core\Auth::isAllowedOAuthRedirectUri('sillage://auth/callback'), 'sillage://auth/callback should be allowed');
+    assertTrue(!\App\Core\Auth::isAllowedOAuthRedirectUri('sillage://evil/steal'), 'Arbitrary sillage:// host/path must be rejected');
+    assertTrue(!\App\Core\Auth::isAllowedOAuthRedirectUri('sillage://auth/callback#frag'), 'Fragment in redirect_uri must be rejected');
+    assertTrue(!\App\Core\Auth::isAllowedOAuthRedirectUri('sillage://auth/callback?extra=1'), 'Query string in redirect_uri must be rejected');
     assertTrue(!\App\Core\Auth::isAllowedOAuthRedirectUri('https://evil.com/steal'), 'https:// OAuth redirect must be rejected');
 });
 
@@ -1028,6 +1031,44 @@ test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     $passkeySrc = (string)file_get_contents(SRC_PATH . '/Controllers/PasskeyController.php');
     assertTrue(!str_contains($passkeySrc, "'discouraged'"), 'PasskeyController must not set userVerification to discouraged');
     assertTrue(str_contains($passkeySrc, "'required'"), 'PasskeyController must request required userVerification');
+});
+
+test('OAuthAuthCode enforces PKCE S256, single-use, redirect_uri binding, and expiration', function () use ($pdo, $ericId) {
+    $redirectUri = 'sillage://auth/callback';
+    $verifier = str_repeat('aB3dE6gH9j', 5); // 50 chars, valid RFC 7636 verifier
+    $challenge = \App\Models\OAuthAuthCode::computeS256Challenge($verifier);
+
+    assertTrue(\App\Models\OAuthAuthCode::isValidCodeVerifier($verifier), 'Valid verifier should pass');
+    assertTrue(\App\Models\OAuthAuthCode::isValidCodeChallenge($challenge), 'Computed S256 challenge should be valid');
+    assertSame(false, \App\Models\OAuthAuthCode::isValidCodeVerifier('short'), 'Short verifier must be rejected');
+    assertSame(null, \App\Models\OAuthAuthCode::create($ericId, 'iPhone', $redirectUri, 'too-short'), 'Invalid challenge must fail create');
+
+    // Happy path: create, verify hashed storage, consume once, replay fails
+    $code = \App\Models\OAuthAuthCode::create($ericId, 'iPhone 16', $redirectUri, $challenge, 60);
+    assertTrue(is_string($code) && strlen($code) >= 40, 'Authorization code should be issued');
+    $storedHash = (string)$pdo->query("SELECT code_hash FROM oauth_auth_codes WHERE device_name = 'iPhone 16' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    assertTrue(str_starts_with($storedHash, 'sha256:') && $storedHash !== $code, 'Code must be stored hashed');
+
+    $grant = \App\Models\OAuthAuthCode::consume($code, $redirectUri, $verifier);
+    assertSame(['user_id' => $ericId, 'device_name' => 'iPhone 16'], $grant, 'Valid PKCE exchange should succeed');
+    assertSame(null, \App\Models\OAuthAuthCode::consume($code, $redirectUri, $verifier), 'Replaying consumed code must fail');
+
+    // Wrong verifier burns the code immediately
+    $code2 = \App\Models\OAuthAuthCode::create($ericId, 'iPad', $redirectUri, $challenge, 60);
+    $wrongVerifier = str_repeat('zY9xW8vU7t', 5);
+    assertSame(null, \App\Models\OAuthAuthCode::consume($code2, $redirectUri, $wrongVerifier), 'Wrong verifier must fail');
+    assertSame(null, \App\Models\OAuthAuthCode::consume($code2, $redirectUri, $verifier), 'Code must be burned after failed PKCE check');
+
+    // Wrong redirect_uri burns the code
+    $code3 = \App\Models\OAuthAuthCode::create($ericId, 'Mac', $redirectUri, $challenge, 60);
+    assertSame(null, \App\Models\OAuthAuthCode::consume($code3, 'sillage://other/callback', $verifier), 'Mismatched redirect_uri must fail');
+    assertSame(null, \App\Models\OAuthAuthCode::consume($code3, $redirectUri, $verifier), 'Code must be burned after redirect_uri mismatch');
+
+    // Expired code is rejected
+    $code4 = \App\Models\OAuthAuthCode::create($ericId, 'ExpiredDev', $redirectUri, $challenge, 60);
+    $pdo->prepare('UPDATE oauth_auth_codes SET expires_at = :past WHERE code_hash = :h')
+        ->execute(['past' => gmdate('Y-m-d H:i:s', time() - 10), 'h' => \App\Models\OAuthAuthCode::hash($code4)]);
+    assertSame(null, \App\Models\OAuthAuthCode::consume($code4, $redirectUri, $verifier), 'Expired code must be rejected');
 });
 
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
