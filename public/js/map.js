@@ -364,7 +364,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 data.speed_points.forEach((p, index) => {
                     let lat = p.lat;
                     let lon = p.lon;
-                    if (!lat || !lon) {
+                    if (lat === undefined || lat === null || lon === undefined || lon === null) {
                         // Fallback for old tracks: estimate from map_points (ratio 10:1)
                         if (data.map_points) {
                             const mapIdx = Math.min(index * 10, data.map_points.length - 1);
