@@ -384,6 +384,7 @@ $wheelBaseYear = (int)date('Y');
                             $lots = $group['lots'];
                             $totalQty = (int)$group['total_quantity'];
                             $openedCount = (int)$group['opened_count'];
+                            $minOpenedPct = $group['min_opened_pct'] ?? null;
                             $earliestExpiry = $group['earliest_expiry'];
                             $worstAlert = $group['worst_expiry_alert'];
 
@@ -405,7 +406,14 @@ $wheelBaseYear = (int)date('Y');
                                     <span class="prov-chevron" aria-hidden="true">▸</span>
                                     <span class="prov-item-name"><?= htmlspecialchars($primary->name) ?></span>
                                     <?php if ($openedCount > 0): ?>
-                                        <span class="prov-opened-tag" title="<?= htmlspecialchars(__('provision_opened')) ?>">📂 <?= $totalQty > 1 ? ($openedCount . ' ' . __('provision_opened_lower')) : __('provision_opened') ?></span>
+                                        <?php
+                                            $pctNum = $minOpenedPct !== null ? (int)$minOpenedPct : 50;
+                                            $levelClass = $pctNum <= 25 ? 'is-low' : ($pctNum <= 50 ? 'is-mid' : 'is-high');
+                                            $openedLabel = $openedCount === 1
+                                                ? ($pctNum . '%')
+                                                : ($openedCount . ' ' . __('provision_opened_lower') . ' · ' . $pctNum . '%');
+                                        ?>
+                                        <span class="prov-opened-tag <?= $levelClass ?>" title="<?= htmlspecialchars(__('provision_opened')) ?> (<?= $pctNum ?>%)">📂 <?= htmlspecialchars($openedLabel) ?></span>
                                     <?php endif; ?>
                                 </div>
                             </td>
@@ -462,9 +470,17 @@ $wheelBaseYear = (int)date('Y');
                                                         <span class="lot-expiry-label">DLC</span>
                                                         <input type="date" class="lot-expiry-input" data-action="set-expiry" data-provision-id="<?= (int)$lot->id ?>" value="<?= htmlspecialchars($lot->expiry_date ?? '') ?>">
                                                     </label>
-                                                    <button type="button" class="btn btn-outline btn-xs <?= $lot->isOpened() ? 'btn-opened-active' : '' ?>" data-action="toggle-open" data-provision-id="<?= (int)$lot->id ?>">
-                                                        📂 <?= $lot->isOpened() ? __('provision_opened') : __('provision_open_btn') ?>
-                                                    </button>
+                                                    <?php $lotPct = $lot->getRemainingPct(); ?>
+                                                    <div class="lot-level-picker" role="group" aria-label="<?= htmlspecialchars(__('provision_level_label')) ?>">
+                                                        <?php foreach (\App\Models\BoatProvision::REMAINING_LEVELS as $lvl): ?>
+                                                            <button type="button"
+                                                                class="lot-level-btn <?= $lotPct === $lvl ? 'is-active level-' . $lvl : '' ?>"
+                                                                data-action="set-level"
+                                                                data-provision-id="<?= (int)$lot->id ?>"
+                                                                data-level="<?= $lvl ?>"
+                                                                aria-pressed="<?= $lotPct === $lvl ? 'true' : 'false' ?>"><?= $lvl ?>%</button>
+                                                        <?php endforeach; ?>
+                                                    </div>
                                                     <button type="button" class="lot-mini-btn lot-remove-btn" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="-1" title="<?= __('remove') ?>">&times;</button>
                                                 </div>
                                             </div>
@@ -574,6 +590,9 @@ $provisionsJsConfig = [
         'sealedBadge' => __('provision_remove_sealed_badge'),
         'inStock' => __('provision_remove_in_stock'),
         'markedOpened' => __('provision_marked_opened'),
+        'levelLabel' => __('provision_level_label'),
+        'levelUpdated' => __('provision_level_updated'),
+        'levelSealed' => __('provision_level_sealed'),
         'addOneBtn' => __('provision_add_one_btn'),
     ],
 ];

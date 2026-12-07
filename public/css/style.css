@@ -2374,10 +2374,23 @@ ul.app-checklist li::before {
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   background: rgba(245, 158, 11, 0.16);
   color: #92400e;
   border: 1px solid rgba(245, 158, 11, 0.32);
   white-space: nowrap;
+}
+
+.prov-opened-tag.is-high {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.28);
+}
+
+.prov-opened-tag.is-low {
+  background: rgba(234, 88, 12, 0.15);
+  color: #c2410c;
+  border-color: rgba(234, 88, 12, 0.38);
 }
 
 .prov-cell-dlc {
@@ -2508,6 +2521,19 @@ ul.app-checklist li::before {
   background: rgba(245, 158, 11, 0.16);
   color: #92400e;
   border: 1px solid rgba(245, 158, 11, 0.35);
+  font-variant-numeric: tabular-nums;
+}
+
+.badge-prov-opened.is-high {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+  border-color: rgba(2, 132, 199, 0.3);
+}
+
+.badge-prov-opened.is-low {
+  background: rgba(234, 88, 12, 0.15);
+  color: #c2410c;
+  border-color: rgba(234, 88, 12, 0.38);
 }
 
 .provision-lots {
@@ -2591,6 +2617,133 @@ ul.app-checklist li::before {
   background: rgba(245, 158, 11, 0.16) !important;
   border-color: rgba(245, 158, 11, 0.45) !important;
   color: #92400e !important;
+}
+
+/* Segmented Fill-Level Picker (100% / 75% / 50% / 25%) */
+.lot-level-picker {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #ffffff;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.lot-level-btn {
+  appearance: none;
+  border: none;
+  border-right: 1px solid rgba(15, 23, 42, 0.1);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 0.24rem 0.42rem;
+  line-height: 1.15;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.lot-level-btn:last-child {
+  border-right: none;
+}
+
+.lot-level-btn:hover:not(.is-active) {
+  background: rgba(15, 23, 42, 0.05);
+  color: var(--text-primary);
+}
+
+.lot-level-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.lot-level-btn.is-active.level-100 {
+  background: rgba(16, 185, 129, 0.16);
+  color: #065f46;
+}
+
+.lot-level-btn.is-active.level-75 {
+  background: rgba(2, 132, 199, 0.16);
+  color: #0369a1;
+}
+
+.lot-level-btn.is-active.level-50 {
+  background: rgba(245, 158, 11, 0.22);
+  color: #92400e;
+}
+
+.lot-level-btn.is-active.level-25 {
+  background: rgba(234, 88, 12, 0.2);
+  color: #c2410c;
+}
+
+/* Form radio pills for remaining_pct */
+.provision-level-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.provision-level-radio {
+  position: relative;
+  display: inline-flex;
+  margin: 0;
+  cursor: pointer;
+}
+
+.provision-level-radio input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.provision-level-radio-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.42rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.provision-level-radio input:focus-visible + .provision-level-radio-pill {
+  outline: 2px solid var(--accent-primary, #0284c7);
+  outline-offset: 2px;
+}
+
+.provision-level-radio input:checked + .provision-level-radio-pill.level-100 {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(16, 185, 129, 0.5);
+  color: #065f46;
+}
+
+.provision-level-radio input:checked + .provision-level-radio-pill.level-75 {
+  background: rgba(2, 132, 199, 0.16);
+  border-color: rgba(2, 132, 199, 0.48);
+  color: #0369a1;
+}
+
+.provision-level-radio input:checked + .provision-level-radio-pill.level-50 {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.52);
+  color: #92400e;
+}
+
+.provision-level-radio input:checked + .provision-level-radio-pill.level-25 {
+  background: rgba(234, 88, 12, 0.2);
+  border-color: rgba(234, 88, 12, 0.5);
+  color: #c2410c;
 }
 
 .lot-remove-btn {
@@ -2847,6 +3000,78 @@ ul.app-checklist li::before {
   gap: 0.55rem;
 }
 
+.remove-lot-card.is-single .remove-lot-actions.is-level-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.remove-lot-actions.is-multi-levels {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.remove-level-group {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+  width: 100%;
+}
+
+.remove-level-group.is-compact {
+  display: inline-flex;
+  width: auto;
+  gap: 0.25rem;
+}
+
+.remove-level-btn {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 0.55rem 0.6rem;
+  min-height: 2.5rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.remove-level-group.is-compact .remove-level-btn {
+  border-radius: 8px;
+  font-size: 0.76rem;
+  padding: 0.3rem 0.48rem;
+}
+
+.remove-level-btn.level-75:hover:not(:disabled) {
+  background: rgba(2, 132, 199, 0.12);
+  border-color: rgba(2, 132, 199, 0.4);
+  color: #0369a1;
+}
+
+.remove-level-btn.level-50:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.18);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #92400e;
+}
+
+.remove-level-btn.level-25:hover:not(:disabled) {
+  background: rgba(234, 88, 12, 0.16);
+  border-color: rgba(234, 88, 12, 0.45);
+  color: #c2410c;
+}
+
+.remove-level-btn.is-current {
+  background: rgba(15, 23, 42, 0.08);
+  border-color: rgba(15, 23, 42, 0.2);
+  color: var(--text-muted);
+  cursor: default;
+}
+
 .btn-danger-soft {
   background: #dc2626;
   color: #ffffff;
@@ -2885,6 +3110,25 @@ ul.app-checklist li::before {
   .remove-lot-card:not(.is-single) .remove-lot-actions {
     width: 100%;
     justify-content: flex-end;
+  }
+
+  .remove-lot-card:not(.is-single) .remove-lot-actions.is-multi-levels {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.45rem;
+  }
+
+  .remove-lot-card:not(.is-single) .remove-level-group.is-compact {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 0.35rem;
+  }
+
+  .remove-lot-card:not(.is-single) .remove-level-group.is-compact .remove-level-btn {
+    padding: 0.5rem 0.3rem;
+    font-size: 0.85rem;
+    min-height: 2.35rem;
   }
 
   .remove-lot-card:not(.is-single) .remove-lot-actions .btn {
@@ -3834,25 +4078,69 @@ body.scanner-open {
   }
 
   .provision-lot-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.45rem;
-    padding: 0.55rem 0.6rem;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.45rem;
+    padding: 0.48rem 0.55rem;
+  }
+
+  .provision-lot-meta {
+    order: 1;
+    flex-shrink: 0;
+    font-size: 0.76rem;
   }
 
   .provision-lot-controls {
-    width: 100%;
-    justify-content: space-between;
+    display: contents;
+  }
+
+  .lot-expiry-field {
+    order: 2;
+    margin-left: auto;
+    min-width: 0;
   }
 
   .lot-expiry-input {
-    max-width: 148px;
+    max-width: 138px;
+    min-width: 0;
+    padding: 0.16rem 0.32rem;
   }
 
   .lot-mini-btn {
-    width: 2.1rem;
-    height: 2.1rem;
-    font-size: 1.05rem;
+    width: 1.95rem;
+    height: 1.95rem;
+    font-size: 1rem;
+  }
+
+  .lot-remove-btn {
+    order: 3;
+    flex-shrink: 0;
+  }
+
+  .lot-level-picker {
+    order: 4;
+    flex: 1 0 100%;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .lot-level-btn {
+    padding: 0.4rem 0.25rem;
+    font-size: 0.82rem;
+    min-height: 2.1rem;
+    text-align: center;
+  }
+
+  .provision-level-radios {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .provision-level-radio-pill {
+    width: 100%;
+    padding: 0.55rem 0.6rem;
   }
 
   .trips-grid,

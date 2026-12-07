@@ -21,6 +21,7 @@ class BoatProvision {
     ];
 
     public const SOON_DAYS_THRESHOLD = 30;
+    public const REMAINING_LEVELS = [100, 75, 50, 25];
 
     public int $id;
     public int $boat_id;
@@ -31,14 +32,40 @@ class BoatProvision {
     public int $quantity = 1;
     public ?string $unit = null;
     public int|bool $is_opened = 0;
+    public int $remaining_pct = 100;
     public ?string $added_date = null;
     public ?string $expiry_date = null;
     public ?string $notes = null;
     public string $created_at;
     public string $updated_at;
 
+    public static function sanitizeRemainingPct(mixed $value, bool $fallbackOpened = false): int {
+        if ($value === null || $value === '' || !is_numeric($value)) {
+            return $fallbackOpened ? 50 : 100;
+        }
+        $pct = (int)$value;
+        if ($pct >= 88) {
+            return 100;
+        }
+        if ($pct >= 63) {
+            return 75;
+        }
+        if ($pct >= 38) {
+            return 50;
+        }
+        return 25;
+    }
+
+    public function getRemainingPct(): int {
+        $pct = self::sanitizeRemainingPct($this->remaining_pct, (bool)$this->is_opened);
+        if ((bool)$this->is_opened && $pct >= 100) {
+            return 50;
+        }
+        return $pct;
+    }
+
     public function isOpened(): bool {
-        return (bool)$this->is_opened;
+        return (bool)$this->is_opened || $this->remaining_pct < 100;
     }
 
     public function getAddedDate(): string {
@@ -127,7 +154,14 @@ class BoatProvision {
         }
 
         $quantity = Boat::sanitizeInt($data['quantity'] ?? 1, 1, 9999) ?? 1;
-        $isOpened = !empty($data['is_opened']) ? 1 : 0;
+        $hasPct = array_key_exists('remaining_pct', $data) && $data['remaining_pct'] !== null && $data['remaining_pct'] !== '';
+        if ($hasPct) {
+            $remainingPct = self::sanitizeRemainingPct($data['remaining_pct']);
+            $isOpened = $remainingPct < 100 ? 1 : 0;
+        } else {
+            $isOpened = !empty($data['is_opened']) ? 1 : 0;
+            $remainingPct = $isOpened ? 50 : 100;
+        }
         $addedDate = Boat::sanitizeDate($data['added_date'] ?? null) ?? ($defaultAddedDate ?? date('Y-m-d'));
 
         return [
@@ -138,6 +172,7 @@ class BoatProvision {
             'quantity' => $quantity,
             'unit' => Boat::sanitizeString($data['unit'] ?? null),
             'is_opened' => $isOpened,
+            'remaining_pct' => $remainingPct,
             'added_date' => $addedDate,
             'expiry_date' => Boat::sanitizeDate($data['expiry_date'] ?? null),
             'notes' => Boat::sanitizeString($data['notes'] ?? null),
@@ -155,6 +190,7 @@ class BoatProvision {
             WHERE boat_id = :boat_id
             ORDER BY
                 is_opened DESC,
+                remaining_pct ASC,
                 CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END ASC,
                 expiry_date ASC,
                 COALESCE(added_date, substr(created_at, 1, 10)) ASC,
@@ -194,6 +230,7 @@ class BoatProvision {
             WHERE boat_id = :boat_id AND barcode = :barcode
             ORDER BY
                 is_opened DESC,
+                remaining_pct ASC,
                 CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END ASC,
                 expiry_date ASC,
                 COALESCE(added_date, substr(created_at, 1, 10)) ASC,
@@ -216,10 +253,10 @@ class BoatProvision {
         $stmt = $pdo->prepare('
             INSERT INTO boat_provisions (
                 boat_id, name, brand, barcode, category,
-                quantity, unit, is_opened, added_date, expiry_date, notes
+                quantity, unit, is_opened, remaining_pct, added_date, expiry_date, notes
             ) VALUES (
                 :boat_id, :name, :brand, :barcode, :category,
-                :quantity, :unit, :is_opened, :added_date, :expiry_date, :notes
+                :quantity, :unit, :is_opened, :remaining_pct, :added_date, :expiry_date, :notes
             )
         ');
         $stmt->execute(array_merge(['boat_id' => $boatId], $normalized));
@@ -302,6 +339,7 @@ class BoatProvision {
                 quantity = :quantity,
                 unit = :unit,
                 is_opened = :is_opened,
+                remaining_pct = :remaining_pct,
                 added_date = :added_date,
                 expiry_date = :expiry_date,
                 notes = :notes,
@@ -372,12 +410,16 @@ class BoatProvision {
     }
 
     /**
-     * Toggles opened state. If this lot is unopened and has quantity > 1,
-     * splits 1 opened unit out into its own lot while keeping the rest unopened.
+     * Sets the remaining fill level (100, 75, 50, 25).
+     * If setting < 100% on an unopened lot with quantity > 1,
+     * splits 1 opened unit out at that level while keeping the rest sealed at 100%.
      *
-     * @return array{split: bool, opened: BoatProvision, remaining: ?BoatProvision}
+     * @return array{split: bool, provision: BoatProvision, remaining: ?BoatProvision}
      */
-    public function toggleOpened(): array {
+    public function setRemainingPct(int $pct): array {
+        $targetPct = self::sanitizeRemainingPct($pct);
+        $targetOpened = $targetPct < 100 ? 1 : 0;
+
         $pdo = Database::getConnection();
         $started = !$pdo->inTransaction();
         if ($started) {
@@ -385,66 +427,95 @@ class BoatProvision {
         }
 
         try {
-            $curStmt = $pdo->prepare('SELECT quantity, is_opened FROM boat_provisions WHERE id = :id');
+            $curStmt = $pdo->prepare('SELECT quantity, is_opened, remaining_pct FROM boat_provisions WHERE id = :id');
             $curStmt->execute(['id' => $this->id]);
             $row = $curStmt->fetch();
             if ($row) {
                 $this->quantity = (int)$row['quantity'];
                 $this->is_opened = (int)$row['is_opened'];
+                $this->remaining_pct = (int)($row['remaining_pct'] ?? ($this->is_opened ? 50 : 100));
             }
 
-            if ($this->isOpened()) {
-                $this->is_opened = 0;
-                $stmt = $pdo->prepare('UPDATE boat_provisions SET is_opened = 0, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
-                $stmt->execute(['id' => $this->id]);
-                if ($started) {
-                    $pdo->commit();
+            if ($targetOpened === 1 && !$this->isOpened()) {
+                // Atomically decrement if quantity > 1 and sealed
+                $dec = $pdo->prepare('
+                    UPDATE boat_provisions
+                    SET quantity = quantity - 1, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = :id AND is_opened = 0 AND quantity > 1
+                ');
+                $dec->execute(['id' => $this->id]);
+
+                if ($dec->rowCount() > 0) {
+                    $this->quantity = max(1, $this->quantity - 1);
+                    $openedLot = self::create($this->boat_id, [
+                        'name' => $this->name,
+                        'brand' => $this->brand,
+                        'barcode' => $this->barcode,
+                        'category' => $this->category,
+                        'quantity' => 1,
+                        'unit' => $this->unit,
+                        'is_opened' => 1,
+                        'remaining_pct' => $targetPct,
+                        'added_date' => $this->getAddedDate(),
+                        'expiry_date' => $this->expiry_date,
+                        'notes' => $this->notes,
+                    ]);
+
+                    if ($started) {
+                        $pdo->commit();
+                    }
+                    return ['split' => true, 'provision' => $openedLot, 'remaining' => $this];
                 }
-                return ['split' => false, 'opened' => $this, 'remaining' => null];
             }
 
-            // Atomically decrement if quantity > 1 and unopened
-            $dec = $pdo->prepare('
+            $this->is_opened = $targetOpened;
+            $this->remaining_pct = $targetPct;
+            $stmt = $pdo->prepare('
                 UPDATE boat_provisions
-                SET quantity = quantity - 1, updated_at = CURRENT_TIMESTAMP
-                WHERE id = :id AND is_opened = 0 AND quantity > 1
+                SET is_opened = :is_opened, remaining_pct = :remaining_pct, updated_at = CURRENT_TIMESTAMP
+                WHERE id = :id
             ');
-            $dec->execute(['id' => $this->id]);
-
-            if ($dec->rowCount() === 0) {
-                $this->is_opened = 1;
-                $stmt = $pdo->prepare('UPDATE boat_provisions SET is_opened = 1, updated_at = CURRENT_TIMESTAMP WHERE id = :id');
-                $stmt->execute(['id' => $this->id]);
-                if ($started) {
-                    $pdo->commit();
-                }
-                return ['split' => false, 'opened' => $this, 'remaining' => null];
-            }
-
-            $this->quantity = max(1, $this->quantity - 1);
-            $openedLot = self::create($this->boat_id, [
-                'name' => $this->name,
-                'brand' => $this->brand,
-                'barcode' => $this->barcode,
-                'category' => $this->category,
-                'quantity' => 1,
-                'unit' => $this->unit,
-                'is_opened' => 1,
-                'added_date' => $this->getAddedDate(),
-                'expiry_date' => $this->expiry_date,
-                'notes' => $this->notes,
+            $stmt->execute([
+                'is_opened' => $targetOpened,
+                'remaining_pct' => $targetPct,
+                'id' => $this->id,
             ]);
 
             if ($started) {
                 $pdo->commit();
             }
-            return ['split' => true, 'opened' => $openedLot, 'remaining' => $this];
+            return ['split' => false, 'provision' => $this, 'remaining' => null];
         } catch (\Throwable $e) {
             if ($started && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
             throw $e;
         }
+    }
+
+    /**
+     * Toggles opened state. If this lot is unopened and has quantity > 1,
+     * splits 1 opened unit (at 75%) out into its own lot while keeping the rest unopened.
+     *
+     * @return array{split: bool, opened: BoatProvision, remaining: ?BoatProvision}
+     */
+    public function toggleOpened(): array {
+        $pdo = Database::getConnection();
+        $curStmt = $pdo->prepare('SELECT is_opened, remaining_pct FROM boat_provisions WHERE id = :id');
+        $curStmt->execute(['id' => $this->id]);
+        $row = $curStmt->fetch();
+        if ($row) {
+            $this->is_opened = (int)$row['is_opened'];
+            $this->remaining_pct = (int)($row['remaining_pct'] ?? ($this->is_opened ? 50 : 100));
+        }
+
+        $targetPct = $this->isOpened() ? 100 : 75;
+        $res = $this->setRemainingPct($targetPct);
+        return [
+            'split' => $res['split'],
+            'opened' => $res['provision'],
+            'remaining' => $res['remaining'],
+        ];
     }
 
     public function delete(): void {
@@ -495,6 +566,7 @@ class BoatProvision {
                     'total_quantity' => 0,
                     'opened_count' => 0,
                     'has_opened' => false,
+                    'min_opened_pct' => null,
                     'earliest_expiry' => null,
                     'worst_expiry_alert' => null,
                 ];
@@ -505,6 +577,10 @@ class BoatProvision {
             if ($item->isOpened()) {
                 $groups[$key]['has_opened'] = true;
                 $groups[$key]['opened_count'] += $qty;
+                $pct = $item->getRemainingPct();
+                if ($groups[$key]['min_opened_pct'] === null || $pct < $groups[$key]['min_opened_pct']) {
+                    $groups[$key]['min_opened_pct'] = $pct;
+                }
             }
             if (!empty($item->expiry_date)) {
                 if ($groups[$key]['earliest_expiry'] === null || $item->expiry_date < $groups[$key]['earliest_expiry']) {
@@ -532,6 +608,7 @@ class BoatProvision {
             'quantity' => $this->quantity,
             'unit' => $this->unit,
             'is_opened' => $this->isOpened(),
+            'remaining_pct' => $this->getRemainingPct(),
             'added_date' => $this->getAddedDate(),
             'expiry_date' => $this->expiry_date,
             'expiry_alert' => $this->getExpiryAlert($today),

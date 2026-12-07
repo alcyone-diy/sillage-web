@@ -99,12 +99,27 @@ ob_start();
                 </div>
             </div>
 
-            <?php $isOpenedChecked = isset($_POST['name']) ? !empty($_POST['is_opened']) : ($isEdit && $provision->isOpened()); ?>
+            <?php
+                if (isset($_POST['remaining_pct']) && is_numeric($_POST['remaining_pct'])) {
+                    $currentLevel = \App\Models\BoatProvision::sanitizeRemainingPct($_POST['remaining_pct']);
+                } elseif (isset($_POST['name'])) {
+                    $currentLevel = !empty($_POST['is_opened']) ? 50 : 100;
+                } elseif ($isEdit) {
+                    $currentLevel = $provision->getRemainingPct();
+                } else {
+                    $currentLevel = 100;
+                }
+            ?>
             <div class="form-group mt-2">
-                <label class="d-flex align-items-center" style="gap: 0.55rem; cursor: pointer; font-weight: 500;">
-                    <input type="checkbox" name="is_opened" value="1" <?= $isOpenedChecked ? 'checked' : '' ?> style="width: 1.1rem; height: 1.1rem; accent-color: var(--accent-primary); margin: 0;">
-                    <span>📂 <?= __('provision_is_opened_label') ?></span>
-                </label>
+                <label style="display: block; margin-bottom: 0.4rem;"><?= __('provision_level_label') ?></label>
+                <div class="provision-level-radios" role="radiogroup" aria-label="<?= htmlspecialchars(__('provision_level_label')) ?>">
+                    <?php foreach (\App\Models\BoatProvision::REMAINING_LEVELS as $lvl): ?>
+                        <label class="provision-level-radio">
+                            <input type="radio" name="remaining_pct" value="<?= $lvl ?>" <?= $currentLevel === $lvl ? 'checked' : '' ?>>
+                            <span class="provision-level-radio-pill level-<?= $lvl ?>"><?= $lvl === 100 ? __('provision_level_sealed_option') : ($lvl . '%') ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </div>
             </div>
 
             <div class="form-group mt-2">

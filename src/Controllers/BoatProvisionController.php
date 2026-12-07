@@ -136,6 +136,7 @@ class BoatProvisionController extends BoatResourceController {
                 'quantity' => $delta,
                 'unit' => $provision->unit,
                 'is_opened' => 0,
+                'remaining_pct' => 100,
                 'added_date' => date('Y-m-d'),
                 'notes' => $provision->notes,
             ]);
@@ -222,6 +223,38 @@ class BoatProvisionController extends BoatResourceController {
         ]);
     }
 
+    public function apiSetLevel(): void {
+        $userId = $this->requireApiUser();
+        $data = $this->readRequestData();
+
+        $provisionId = (int)($data['provision_id'] ?? 0);
+        if ($provisionId <= 0 || !isset($data['remaining_pct']) || !is_numeric($data['remaining_pct'])) {
+            $this->jsonResponse(['ok' => false, 'error' => 'Invalid request'], 400);
+        }
+
+        $rawPct = (int)$data['remaining_pct'];
+        if (!in_array($rawPct, BoatProvision::REMAINING_LEVELS, true)) {
+            $this->jsonResponse(['ok' => false, 'error' => 'Invalid level'], 400);
+        }
+
+        $provision = BoatProvision::findById($provisionId);
+        if (!$provision) {
+            $this->jsonResponse(['ok' => false, 'error' => 'Not found'], 404);
+        }
+
+        $boat = $this->requireBoatAccess($provision->boat_id, $userId, true);
+        $result = $provision->setRemainingPct($rawPct);
+        $state = $this->buildBoatState($boat->id);
+
+        $this->jsonResponse([
+            'ok' => true,
+            'split' => $result['split'],
+            'provision' => $result['provision']->toArray(),
+            'items' => $state['items'],
+            'summary' => $state['summary'],
+        ]);
+    }
+
     public function apiRestore(): void {
         $userId = $this->requireApiUser();
         $data = $this->readRequestData();
@@ -237,6 +270,7 @@ class BoatProvisionController extends BoatResourceController {
             'quantity' => max(1, (int)($data['quantity'] ?? 1)),
             'unit' => $data['unit'] ?? null,
             'is_opened' => !empty($data['is_opened']) ? 1 : 0,
+            'remaining_pct' => $data['remaining_pct'] ?? null,
             'added_date' => $data['added_date'] ?? null,
             'expiry_date' => $data['expiry_date'] ?? null,
             'notes' => $data['notes'] ?? null,

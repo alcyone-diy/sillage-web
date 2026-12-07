@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS boat_provisions (
     quantity INTEGER NOT NULL DEFAULT 1,
     unit VARCHAR(64),
     is_opened BOOLEAN NOT NULL DEFAULT 0,
+    remaining_pct INTEGER NOT NULL DEFAULT 100,
     added_date DATE DEFAULT NULL,
     expiry_date DATE,
     notes TEXT,

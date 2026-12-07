@@ -703,6 +703,67 @@ test('BoatProvision CRUD, barcode FIFO, auto-delete at zero, alerts & OFF catego
     $unopened = $split['opened']->toggleOpened();
     assertSame(false, $unopened['split'], 'Toggling single lot should not split');
     assertSame(false, $unopened['opened']->isOpened(), 'Lot should be back to unopened');
+    assertSame(100, $unopened['opened']->getRemainingPct(), 'Unopened lot should be back to 100%');
+
+    // Fill-level (remaining_pct: 100/75/50/25) sanitization, splitting, FIFO priority & grouping
+    assertSame(100, \App\Models\BoatProvision::sanitizeRemainingPct(100), '100% stays 100%');
+    assertSame(75, \App\Models\BoatProvision::sanitizeRemainingPct(75), '75% stays 75%');
+    assertSame(50, \App\Models\BoatProvision::sanitizeRemainingPct(50), '50% stays 50%');
+    assertSame(25, \App\Models\BoatProvision::sanitizeRemainingPct(25), '25% stays 25%');
+    assertSame(25, \App\Models\BoatProvision::sanitizeRemainingPct(10), 'Low value snaps to 25%');
+    assertSame(50, \App\Models\BoatProvision::sanitizeRemainingPct(null, true), 'Opened fallback defaults to 50%');
+    assertSame(100, \App\Models\BoatProvision::sanitizeRemainingPct(null, false), 'Sealed fallback defaults to 100%');
+
+    $packLot = \App\Models\BoatProvision::create($boat->id, [
+        'name' => 'Pom\'Potes 12x90g',
+        'barcode' => '3021762412464',
+        'category' => 'snacks',
+        'quantity' => 3,
+    ]);
+    assertSame(100, $packLot->getRemainingPct(), 'New provision defaults to 100%');
+    assertSame(100, $packLot->toArray()['remaining_pct'], 'toArray exposes remaining_pct');
+
+    // Setting 75% on a sealed multi-unit lot splits 1 unit out at 75%
+    $split75 = $packLot->setRemainingPct(75);
+    assertSame(true, $split75['split'], 'Setting <100% on sealed lot with qty > 1 should split');
+    assertSame(75, $split75['provision']->getRemainingPct(), 'Split unit should be at 75%');
+    assertSame(true, $split75['provision']->isOpened(), 'Split unit at 75% should be marked opened');
+    assertSame(2, $split75['remaining']->quantity, 'Remaining sealed lot should have qty 2');
+    assertSame(100, $split75['remaining']->getRemainingPct(), 'Remaining lot should stay at 100%');
+
+    // Split a second unit directly at 25% and verify FIFO orders 25% before 75% before 100%
+    $split25 = $split75['remaining']->setRemainingPct(25);
+    assertSame(true, $split25['split'], 'Second split should detach another unit');
+    assertSame(25, $split25['provision']->getRemainingPct(), 'Second split unit should be at 25%');
+
+    $fifoPacks = \App\Models\BoatProvision::findByBoatAndBarcode($boat->id, '3021762412464');
+    assertSame(3, count($fifoPacks), 'Should have 3 lots (25%, 75%, 100%)');
+    assertSame(25, $fifoPacks[0]->getRemainingPct(), 'FIFO must prioritize 25% first');
+    assertSame(75, $fifoPacks[1]->getRemainingPct(), 'FIFO must place 75% second');
+    assertSame(100, $fifoPacks[2]->getRemainingPct(), 'FIFO must place 100% last');
+
+    // groupByProduct reports min_opened_pct = 25 and opened_count = 2
+    $packGroups = \App\Models\BoatProvision::groupByProduct($fifoPacks);
+    assertSame(1, count($packGroups), 'All 3 lots belong to one group');
+    assertSame(2, $packGroups[0]['opened_count'], 'Group should report 2 opened lots');
+    assertSame(25, $packGroups[0]['min_opened_pct'], 'Group should report lowest opened level (25%)');
+
+    // Updating a single opened lot in-place to 50% and back to 100%
+    $upd50 = $split25['provision']->setRemainingPct(50);
+    assertSame(false, $upd50['split'], 'Updating single lot should not split');
+    assertSame(50, \App\Models\BoatProvision::findById($split25['provision']->id)->getRemainingPct(), 'DB should store 50%');
+    $upd100 = $split25['provision']->setRemainingPct(100);
+    assertSame(false, $upd100['provision']->isOpened(), 'Setting 100% should clear is_opened');
+    assertSame(100, \App\Models\BoatProvision::findById($split25['provision']->id)->getRemainingPct(), 'DB should store 100%');
+
+    // Legacy create with is_opened=1 and no remaining_pct defaults remaining_pct to 50%
+    $legacyOpened = \App\Models\BoatProvision::create($boat->id, [
+        'name' => 'Huile d\'olive',
+        'category' => 'condiments',
+        'is_opened' => 1,
+    ]);
+    assertSame(true, $legacyOpened->isOpened(), 'Legacy opened item should be opened');
+    assertSame(50, $legacyOpened->getRemainingPct(), 'Legacy opened item should default to 50%');
 
     // createUnits creates individual rows that can each receive a distinct expiry date
     $sauces = \App\Models\BoatProvision::createUnits($boat->id, [

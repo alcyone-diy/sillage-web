@@ -360,6 +360,29 @@
         return a.primary.name.localeCompare(b.primary.name, undefined, { sensitivity: 'base' });
     }
 
+    const REMAINING_LEVELS = [100, 75, 50, 25];
+
+    function getLotRemainingPct(lot) {
+        const raw = Number(lot?.remaining_pct);
+        if (REMAINING_LEVELS.includes(raw)) return raw;
+        return lot?.is_opened ? 50 : 100;
+    }
+
+    function getLevelTierClass(pct) {
+        if (pct <= 25) return 'is-low';
+        if (pct <= 50) return 'is-mid';
+        return 'is-high';
+    }
+
+    function formatLevelFeedback(name, pct) {
+        if (pct >= 100) {
+            return (i18n.levelSealed || '{name} (100%)').replace('{name}', name);
+        }
+        return (i18n.levelUpdated || '{name} → {pct}%')
+            .replace('{name}', name)
+            .replace('{pct}', String(pct));
+    }
+
     function groupItems(items) {
         const map = new Map();
         for (const item of (items || [])) {
@@ -371,6 +394,7 @@
                     lots: [],
                     total_quantity: 0,
                     opened_count: 0,
+                    min_opened_pct: null,
                     earliest_expiry: null,
                     worst_expiry_alert: null,
                 });
@@ -379,7 +403,13 @@
             g.lots.push(item);
             const qty = Math.max(1, Number(item.quantity || 1));
             g.total_quantity += qty;
-            if (item.is_opened) g.opened_count += qty;
+            const pct = getLotRemainingPct(item);
+            if (item.is_opened || pct < 100) {
+                g.opened_count += qty;
+                if (g.min_opened_pct === null || pct < g.min_opened_pct) {
+                    g.min_opened_pct = pct;
+                }
+            }
             if (item.expiry_date) {
                 if (!g.earliest_expiry || item.expiry_date < g.earliest_expiry) {
                     g.earliest_expiry = item.expiry_date;
@@ -400,10 +430,12 @@
 
         let openedTag = '';
         if (group.opened_count > 0) {
-            const openedLabel = totalQty > 1
-                ? `${group.opened_count} ${escapeHtml(i18n.openedLower || i18n.opened)}`
-                : escapeHtml(i18n.opened);
-            openedTag = `<span class="prov-opened-tag" title="${escapeHtml(i18n.opened || 'Opened')}">📂 ${openedLabel}</span>`;
+            const pctNum = group.min_opened_pct ?? 50;
+            const tierClass = getLevelTierClass(pctNum);
+            const openedLabel = group.opened_count === 1
+                ? `${pctNum}%`
+                : `${group.opened_count} ${escapeHtml(i18n.openedLower || i18n.opened)} · ${pctNum}%`;
+            openedTag = `<span class="prov-opened-tag ${tierClass}" title="${escapeHtml(i18n.opened || 'Opened')} (${pctNum}%)">📂 ${openedLabel}</span>`;
         }
 
         let dlcCell = '<span class="prov-dlc-empty">&mdash;</span>';
@@ -440,8 +472,11 @@
 
         const rowsHtml = lots.map(lot => {
             const qtyHtml = lot.quantity > 1 ? `<span class="provision-lot-qty">&times;${lot.quantity}</span>` : '';
-            const openClass = lot.is_opened ? 'btn-opened-active' : '';
-            const openText = lot.is_opened ? i18n.opened : i18n.openBtn;
+            const lotPct = getLotRemainingPct(lot);
+            const levelBtns = REMAINING_LEVELS.map(lvl => {
+                const isActive = lotPct === lvl;
+                return `<button type="button" class="lot-level-btn ${isActive ? 'is-active level-' + lvl : ''}" data-action="set-level" data-provision-id="${lot.id}" data-level="${lvl}" aria-pressed="${isActive ? 'true' : 'false'}">${lvl}%</button>`;
+            }).join('');
             return `
                 <div class="provision-lot-row" data-provision-id="${lot.id}">
                     <div class="provision-lot-meta">
@@ -453,9 +488,9 @@
                             <span class="lot-expiry-label">DLC</span>
                             <input type="date" class="lot-expiry-input" data-action="set-expiry" data-provision-id="${lot.id}" value="${escapeHtml(lot.expiry_date || '')}">
                         </label>
-                        <button type="button" class="btn btn-outline btn-xs ${openClass}" data-action="toggle-open" data-provision-id="${lot.id}">
-                            📂 ${escapeHtml(openText)}
-                        </button>
+                        <div class="lot-level-picker" role="group" aria-label="${escapeHtml(i18n.levelLabel || 'Remaining level')}">
+                            ${levelBtns}
+                        </div>
                         <button type="button" class="lot-mini-btn lot-remove-btn" data-action="adjust" data-provision-id="${lot.id}" data-delta="-1" title="${escapeHtml(i18n.remove || 'Remove')}">&times;</button>
                     </div>
                 </div>
@@ -690,6 +725,23 @@
                         const msg = formatRemovedLotMessage(data.snapshot, data.product_total ?? 0);
                         showToast(msg, data.snapshot);
                     }
+                } else if (action === 'set-level') {
+                    if (btn.classList.contains('is-active')) {
+                        return;
+                    }
+                    const level = parseInt(btn.getAttribute('data-level'), 10);
+                    if (!REMAINING_LEVELS.includes(level)) {
+                        return;
+                    }
+                    const data = await postJson('api/boat/provisions/set_level', {
+                        provision_id: id,
+                        remaining_pct: level,
+                    });
+                    if (!data.ok) {
+                        showToast(data.error || i18n.networkError || 'Error');
+                        return;
+                    }
+                    syncBoatState(data);
                 } else if (action === 'toggle-open') {
                     const data = await postJson('api/boat/provisions/toggle_open', { provision_id: id });
                     if (!data.ok) {
@@ -746,6 +798,7 @@
                 quantity: 1,
                 unit: snap.unit,
                 is_opened: snap.is_opened ? 1 : 0,
+                remaining_pct: getLotRemainingPct(snap),
                 added_date: snap.added_date,
                 expiry_date: snap.expiry_date,
                 notes: snap.notes,
@@ -1899,7 +1952,9 @@
     function formatRemovedLotMessage(snapshot, remainingTotal) {
         const name = snapshot?.name || '';
         const details = [];
-        if (snapshot?.is_opened) details.push(i18n.openedLower || i18n.opened || 'opened');
+        if (snapshot?.is_opened) {
+            details.push(`${getLotRemainingPct(snapshot)}%`);
+        }
         if (snapshot?.expiry_date) details.push(`DLC ${formatDisplayYmd(snapshot.expiry_date)}`);
         const label = details.length > 0 ? `${name} (${details.join(' · ')})` : name;
 
@@ -1913,8 +1968,9 @@
 
     function buildRemoveLotBadgesHtml(lot) {
         let html = '';
-        if (lot.is_opened) {
-            html += `<span class="badge badge-prov-opened">📂 ${escapeHtml(i18n.opened || 'Opened')}</span>`;
+        const pct = getLotRemainingPct(lot);
+        if (lot.is_opened || pct < 100) {
+            html += `<span class="badge badge-prov-opened ${getLevelTierClass(pct)}">📂 ${pct}%</span>`;
         } else {
             html += `<span class="badge badge-prov-sealed">📦 ${escapeHtml(i18n.sealedBadge || 'Sealed')}</span>`;
         }
@@ -1928,6 +1984,17 @@
             html += `<span class="equipment-meta-item text-muted">${escapeHtml(i18n.dlcNone || 'No expiry')}</span>`;
         }
         return html;
+    }
+
+    function buildRemoveLevelButtonsHtml(lot, compact = false) {
+        const curPct = getLotRemainingPct(lot);
+        const levels = [75, 50, 25];
+        const cls = compact ? 'remove-level-group is-compact' : 'remove-level-group';
+        const btns = levels.map(lvl => {
+            const isCurrent = curPct === lvl;
+            return `<button type="button" class="remove-level-btn level-${lvl} ${isCurrent ? 'is-current' : ''}" data-modal-action="set-level" data-provision-id="${lot.id}" data-level="${lvl}" ${isCurrent ? 'disabled' : ''}>${lvl}%</button>`;
+        }).join('');
+        return `<div class="${cls}" role="group" aria-label="${escapeHtml(i18n.levelLabel || 'Remaining level')}">${btns}</div>`;
     }
 
     function openRemoveDialog(lots, options = {}) {
@@ -1962,15 +2029,9 @@
             const addedHtml = lot.added_date
                 ? `<div class="text-muted text-sm">🗓️ ${escapeHtml(i18n.addedOn || '')} ${escapeHtml(formatDisplayYmd(lot.added_date))}</div>`
                 : '';
-            const actionsHtml = lot.is_opened
-                ? `
-                    <button type="button" class="btn btn-outline scanner-action-btn" data-modal-action="cancel">${escapeHtml(i18n.cancel || 'Cancel')}</button>
-                    <button type="button" class="btn btn-danger-soft scanner-action-btn" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(i18n.removeFinishBtn || 'Remove')}</button>
-                  `
-                : `
-                    <button type="button" class="btn btn-outline scanner-action-btn" data-modal-action="open" data-provision-id="${lot.id}">📂 ${escapeHtml(i18n.openBtn || 'Open')}</button>
-                    <button type="button" class="btn btn-danger-soft scanner-action-btn" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(i18n.removeConfirmBtn || 'Remove')}</button>
-                  `;
+            const removeBtnLabel = lot.is_opened
+                ? (i18n.removeFinishBtn || 'Finish / Remove')
+                : (i18n.removeConfirmBtn || 'Remove');
 
             removeModalContent.innerHTML = `
                 <div class="remove-lot-card is-single ${lot.is_opened ? 'is-recommended' : ''}">
@@ -1978,10 +2039,13 @@
                         <div class="remove-lot-badges">${buildRemoveLotBadgesHtml(lot)}</div>
                         ${addedHtml}
                     </div>
-                    <div class="remove-lot-actions">${actionsHtml}</div>
+                    <div class="remove-lot-actions is-level-stack">
+                        ${buildRemoveLevelButtonsHtml(lot, false)}
+                        <button type="button" class="btn btn-danger-soft scanner-action-btn" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(removeBtnLabel)}</button>
+                    </div>
                 </div>
             `;
-            if (removeModalFooter) removeModalFooter.hidden = Boolean(lot.is_opened);
+            if (removeModalFooter) removeModalFooter.hidden = false;
         } else {
             removeModalContent.innerHTML = lots.map((lot, idx) => {
                 const isRec = idx === 0 && (lot.is_opened || lot.expiry_alert === 'expired' || lot.expiry_alert === 'soon');
@@ -1989,19 +2053,19 @@
                 const addedText = lot.added_date
                     ? `<div class="text-muted text-sm">🗓️ ${escapeHtml(formatDisplayYmd(lot.added_date))}${qtyText}</div>`
                     : (lot.quantity > 1 ? `<div class="text-muted text-sm"><strong>&times;${lot.quantity}</strong></div>` : '');
-                const actionsHtml = lot.is_opened
-                    ? `<button type="button" class="btn btn-danger-soft btn-xs" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(i18n.removeFinishBtn || 'Finish')}</button>`
-                    : `
-                        <button type="button" class="btn btn-outline btn-xs" data-modal-action="open" data-provision-id="${lot.id}">📂 ${escapeHtml(i18n.openBtn || 'Open')}</button>
-                        <button type="button" class="btn btn-danger-soft btn-xs" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(i18n.removeOneBtn || 'Remove')}</button>
-                      `;
+                const removeBtnLabel = lot.is_opened
+                    ? (i18n.removeFinishBtn || 'Finish')
+                    : (i18n.removeOneBtn || 'Remove');
                 return `
                     <div class="remove-lot-card ${isRec ? 'is-recommended' : ''}">
                         <div class="remove-lot-info">
                             <div class="remove-lot-badges">${buildRemoveLotBadgesHtml(lot)}</div>
                             ${addedText}
                         </div>
-                        <div class="remove-lot-actions">${actionsHtml}</div>
+                        <div class="remove-lot-actions is-multi-levels">
+                            ${buildRemoveLevelButtonsHtml(lot, true)}
+                            <button type="button" class="btn btn-danger-soft btn-xs" data-modal-action="remove" data-provision-id="${lot.id}">🗑️ ${escapeHtml(removeBtnLabel)}</button>
+                        </div>
                     </div>
                 `;
             }).join('');
@@ -2064,6 +2128,26 @@
                     showScannerFeedback(msg, 'info');
                 }
                 showToast(msg, data.snapshot);
+            } else if (action === 'set-level') {
+                const level = parseInt(btn.getAttribute('data-level'), 10);
+                if (!REMAINING_LEVELS.includes(level)) return;
+                const data = await postJson('api/boat/provisions/set_level', {
+                    provision_id: id,
+                    remaining_pct: level,
+                });
+                if (!data.ok) {
+                    showToast(data.error || i18n.networkError || 'Error');
+                    return;
+                }
+                playBeep(true);
+                syncBoatState(data);
+                closeRemoveDialog();
+                const msg = formatLevelFeedback(data.provision?.name || '', level);
+                if (wasFromScanner || (scannerPanel && !scannerPanel.hidden)) {
+                    showScannerFeedback(msg, 'info');
+                } else {
+                    showToast(msg);
+                }
             } else if (action === 'open') {
                 const data = await postJson('api/boat/provisions/toggle_open', {
                     provision_id: id,
