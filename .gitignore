@@ -27,6 +27,6 @@ vendor/
 oauth2/
 cgi-bin/
 
-# Local deployment script (contains server SSH target)
-deploy.py
+# Local remote management script (contains server SSH target)
+remote.py
 __pycache__/
