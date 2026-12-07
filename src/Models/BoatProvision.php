@@ -8,11 +8,14 @@ class BoatProvision {
     public const CATEGORIES = [
         'canned',
         'dry',
-        'drinks',
         'fresh',
+        'frozen',
+        'bakery',
         'breakfast',
         'snacks',
         'condiments',
+        'drinks',
+        'alcohol',
         'hygiene',
         'other',
     ];
@@ -52,11 +55,14 @@ class BoatProvision {
         return match ($category) {
             'canned' => '🥫',
             'dry' => '🍝',
-            'drinks' => '💧',
             'fresh' => '🥗',
+            'frozen' => '❄️',
+            'bakery' => '🥖',
             'breakfast' => '☕',
             'snacks' => '🥨',
             'condiments' => '🧂',
+            'drinks' => '💧',
+            'alcohol' => '🍷',
             'hygiene' => '🧴',
             default => '📦',
         };

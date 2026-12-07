@@ -137,12 +137,15 @@ class OpenFoodFactsService {
 
         $rules = [
             'hygiene' => ['hygiene', 'soap', 'soaps', 'shampoo', 'shampoos', 'toothpaste', 'toothpastes', 'detergent', 'detergents', 'cleaning', 'toilet', 'dentifrice', 'dentifrices', 'savon', 'savons', 'shampoing', 'shampoings', 'lessive', 'vaisselle', 'nettoyant', 'sunscreen', 'solaire'],
+            'frozen' => ['frozen', 'surgele', 'surgeles', 'congele', 'congeles', 'glace', 'glaces', 'sorbet', 'sorbets'],
+            'alcohol' => ['alcoholic', 'alcohol', 'alcool', 'alcools', 'beer', 'beers', 'biere', 'bieres', 'wine', 'wines', 'vin', 'vins', 'champagne', 'cider', 'cidre', 'spirit', 'spirits', 'spiritueux', 'rum', 'rhum', 'whisky', 'whiskey', 'vodka', 'gin', 'liqueur', 'liqueurs'],
             'condiments' => ['condiment', 'condiments', 'sauce', 'sauces', 'pesto', 'ketchup', 'mayonnaise', 'spice', 'spices', 'vinegar', 'vinegars', 'mustard', 'mustards', 'olive', 'huile', 'huiles', 'epice', 'epices', 'vinaigre', 'moutarde'],
             'canned' => ['canned', 'conserve', 'conserves', 'tinned', 'jarred', 'bocal', 'bocaux'],
             'snacks' => ['snack', 'snacks', 'biscuit', 'biscuits', 'cookie', 'cookies', 'chocolate', 'chocolates', 'chips', 'crackers', 'nuts', 'aperitif', 'chocolat', 'chocolats', 'gateau', 'gateaux'],
+            'bakery' => ['bread', 'breads', 'pain', 'pains', 'baguette', 'baguettes', 'bakery', 'boulangerie', 'viennoiserie', 'viennoiseries', 'croissant', 'croissants', 'brioche', 'brioches', 'toast', 'toasts', 'rusk', 'rusks', 'biscotte', 'biscottes'],
             'breakfast' => ['breakfast', 'cereal', 'cereals', 'coffee', 'coffees', 'tea', 'teas', 'jam', 'jams', 'honey', 'honeys', 'cafe', 'the', 'thes', 'confiture', 'confitures', 'miel'],
-            'dry' => ['pasta', 'pastas', 'rice', 'rices', 'noodle', 'noodles', 'flour', 'flours', 'lentil', 'lentils', 'couscous', 'semolina', 'pates', 'riz', 'farine', 'farines', 'bread', 'breads', 'pain', 'pains'],
-            'drinks' => ['beverage', 'beverages', 'water', 'waters', 'juice', 'juices', 'soda', 'sodas', 'beer', 'beers', 'wine', 'wines', 'boisson', 'boissons', 'eau', 'eaux', 'milk', 'milks', 'lait', 'laits'],
+            'dry' => ['pasta', 'pastas', 'rice', 'rices', 'noodle', 'noodles', 'flour', 'flours', 'lentil', 'lentils', 'couscous', 'semolina', 'pates', 'riz', 'farine', 'farines'],
+            'drinks' => ['beverage', 'beverages', 'water', 'waters', 'juice', 'juices', 'soda', 'sodas', 'boisson', 'boissons', 'eau', 'eaux', 'milk', 'milks', 'lait', 'laits'],
             'fresh' => ['fresh', 'dairy', 'dairies', 'cheese', 'cheeses', 'yogurt', 'yogurts', 'meat', 'meats', 'fish', 'fishes', 'fruit', 'fruits', 'vegetable', 'vegetables', 'fromage', 'fromages', 'yaourt', 'yaourts', 'viande', 'viandes', 'frais'],
         ];
 
