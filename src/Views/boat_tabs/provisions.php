@@ -3,11 +3,6 @@ $provisionsList = $provisionsList ?? [];
 $provisionsSummary = $provisionsSummary ?? ['total_items' => 0, 'total_units' => 0, 'alerts_count' => 0];
 $provisionGroups = \App\Models\BoatProvision::groupByProduct($provisionsList);
 
-$presentCategories = [];
-foreach ($provisionsList as $provItem) {
-    $presentCategories[$provItem->category] = true;
-}
-
 $categoryLabels = [];
 $categoryIcons = [];
 foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
@@ -298,109 +293,193 @@ $wheelBaseYear = (int)date('Y');
         </div>
     </div>
 
-    <div class="boat-filter-bar mb-3" id="provisionsCategoryFilter" <?= count($presentCategories) > 1 ? '' : 'hidden' ?>>
-        <button type="button" class="boat-filter-pill active" data-category="all"><?= __('equipment_all_categories') ?></button>
-        <?php foreach (\App\Models\BoatProvision::CATEGORIES as $cat): ?>
-            <?php if (isset($presentCategories[$cat])): ?>
-                <button type="button" class="boat-filter-pill" data-category="<?= htmlspecialchars($cat) ?>">
-                    <?= htmlspecialchars(__('prov_cat_' . $cat)) ?>
-                </button>
-            <?php endif; ?>
-        <?php endforeach; ?>
+    <!-- Search & Quick Filters Toolbar -->
+    <div class="provisions-toolbar mb-3" id="provisionsToolbar" style="<?= empty($provisionGroups) ? 'display: none;' : '' ?>">
+        <div class="provisions-search-wrap">
+            <span class="provisions-search-icon" aria-hidden="true">🔍</span>
+            <input type="search" id="provisionsSearchInput" class="form-control glass-input provisions-search-input" autocomplete="off" placeholder="<?= htmlspecialchars(__('provision_search_placeholder')) ?>" aria-label="<?= htmlspecialchars(__('provision_search_placeholder')) ?>">
+            <button type="button" id="provisionsSearchClear" class="provisions-search-clear" aria-label="<?= htmlspecialchars(__('provision_search_clear')) ?>" hidden>&times;</button>
+        </div>
+        <div class="provisions-quick-filters" id="provisionsQuickFilters" role="group">
+            <button type="button" class="boat-filter-pill active" data-filter="all"><?= __('provision_filter_all') ?></button>
+            <button type="button" class="boat-filter-pill" data-filter="alerts">⚠️ <?= __('provision_filter_alerts') ?></button>
+            <button type="button" class="boat-filter-pill" data-filter="opened">📂 <?= __('provision_filter_opened') ?></button>
+        </div>
     </div>
 
-    <div class="provisions-grid" id="provisionsGrid" style="<?= empty($provisionGroups) ? 'display: none;' : '' ?>">
-        <?php foreach ($provisionGroups as $group): ?>
-            <?php
-                $primary = $group['primary'];
-                $lots = $group['lots'];
-                $totalQty = (int)$group['total_quantity'];
-                $openedCount = (int)$group['opened_count'];
-                $earliestExpiry = $group['earliest_expiry'];
-                $worstAlert = $group['worst_expiry_alert'];
-            ?>
-            <article class="glass-card provision-card"
-                     data-category="<?= htmlspecialchars($primary->category) ?>"
-                     data-group-key="<?= htmlspecialchars($group['key']) ?>">
-                <div class="provision-card-top">
-                    <div class="equipment-card-title-group">
-                        <span class="equipment-cat-icon" aria-hidden="true"><?= $primary->getCategoryIcon() ?></span>
-                        <div>
-                            <h3 class="equipment-card-title"><?= htmlspecialchars($primary->name) ?></h3>
-                            <div class="text-muted text-sm">
-                                <?= htmlspecialchars(__('prov_cat_' . $primary->category)) ?>
-                                <?php if ($primary->brand): ?>
-                                    &bull; <?= htmlspecialchars($primary->brand) ?>
-                                <?php endif; ?>
-                                <?php if ($primary->unit): ?>
-                                    &bull; <?= htmlspecialchars($primary->unit) ?>
-                                <?php endif; ?>
+    <!-- Spreadsheet-Style Provisions Table Grouped by Category -->
+    <?php
+        $groupsByCategory = [];
+        foreach (\App\Models\BoatProvision::CATEGORIES as $cat) {
+            $groupsByCategory[$cat] = [];
+        }
+        foreach ($provisionGroups as $group) {
+            $cat = $group['primary']->category;
+            if (!isset($groupsByCategory[$cat])) {
+                $groupsByCategory[$cat] = [];
+            }
+            $groupsByCategory[$cat][] = $group;
+        }
+        foreach ($groupsByCategory as $cat => &$catList) {
+            usort($catList, static function (array $a, array $b): int {
+                $aExp = $a['earliest_expiry'];
+                $bExp = $b['earliest_expiry'];
+                if ($aExp !== null && $bExp !== null && $aExp !== $bExp) {
+                    return strcmp($aExp, $bExp);
+                }
+                if ($aExp !== null && $bExp === null) return -1;
+                if ($aExp === null && $bExp !== null) return 1;
+                return strcasecmp($a['primary']->name, $b['primary']->name);
+            });
+        }
+        unset($catList);
+    ?>
+    <div class="glass-card provisions-sheet" id="provisionsSheet" style="<?= empty($provisionGroups) ? 'display: none;' : '' ?>">
+        <table class="provisions-table">
+            <thead>
+                <tr>
+                    <th scope="col" class="prov-col-item">
+                        <button type="button" class="prov-sort-btn" data-sort="name">
+                            <span><?= __('provision_col_item') ?></span>
+                            <span class="prov-sort-indicator" aria-hidden="true"></span>
+                        </button>
+                    </th>
+                    <th scope="col" class="prov-col-dlc">
+                        <button type="button" class="prov-sort-btn active" data-sort="dlc" data-dir="asc">
+                            <span><?= __('provision_col_dlc') ?></span>
+                            <span class="prov-sort-indicator" aria-hidden="true">▲</span>
+                        </button>
+                    </th>
+                    <th scope="col" class="prov-col-qty">
+                        <button type="button" class="prov-sort-btn" data-sort="qty">
+                            <span><?= __('provision_col_qty') ?></span>
+                            <span class="prov-sort-indicator" aria-hidden="true"></span>
+                        </button>
+                    </th>
+                </tr>
+            </thead>
+            <tbody id="provisionsGrid">
+                <?php foreach ($groupsByCategory as $cat => $catGroups): ?>
+                    <?php if (empty($catGroups)) continue; ?>
+                    <?php
+                        $catTotalUnits = 0;
+                        foreach ($catGroups as $g) {
+                            $catTotalUnits += (int)$g['total_quantity'];
+                        }
+                    ?>
+                    <tr class="prov-cat-row" data-category="<?= htmlspecialchars($cat) ?>">
+                        <td colspan="3">
+                            <div class="prov-cat-header">
+                                <span class="prov-cat-title">
+                                    <span aria-hidden="true"><?= $categoryIcons[$cat] ?? '📦' ?></span>
+                                    <span><?= htmlspecialchars($categoryLabels[$cat] ?? $cat) ?></span>
+                                </span>
+                                <span class="prov-cat-count"><?= $catTotalUnits ?></span>
                             </div>
-                        </div>
-                    </div>
+                        </td>
+                    </tr>
+                    <?php foreach ($catGroups as $group): ?>
+                        <?php
+                            $primary = $group['primary'];
+                            $lots = $group['lots'];
+                            $totalQty = (int)$group['total_quantity'];
+                            $openedCount = (int)$group['opened_count'];
+                            $earliestExpiry = $group['earliest_expiry'];
+                            $worstAlert = $group['worst_expiry_alert'];
 
-                    <div class="provision-stepper" aria-label="<?= __('provision_quantity') ?>">
-                        <button type="button" class="stepper-btn stepper-minus" data-action="prompt-remove" data-group-key="<?= htmlspecialchars($group['key']) ?>" title="-1">&minus;</button>
-                        <span class="stepper-value"><?= $totalQty ?></span>
-                        <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="<?= (int)$primary->id ?>" data-delta="1" title="+1">+</button>
-                    </div>
-                </div>
-
-                <div class="provision-card-bottom">
-                    <div class="equipment-badges">
-                        <?php if ($openedCount > 0): ?>
-                            <span class="badge badge-prov-opened">📂 <?= $totalQty > 1 ? ($openedCount . ' ' . __('provision_opened_lower')) : __('provision_opened') ?></span>
-                        <?php endif; ?>
-                        <?php if ($worstAlert === 'expired'): ?>
-                            <span class="badge badge-eq-danger">⚠️ <?= __('eq_alert_expired') ?> (<?= htmlspecialchars($earliestExpiry) ?>)</span>
-                        <?php elseif ($worstAlert === 'soon'): ?>
-                            <span class="badge badge-eq-warn">⏳ <?= __('eq_alert_expiring_soon') ?> (<?= htmlspecialchars($earliestExpiry) ?>)</span>
-                        <?php elseif ($earliestExpiry): ?>
-                            <span class="equipment-meta-item">📆 <?= htmlspecialchars($earliestExpiry) ?></span>
-                        <?php endif; ?>
-                        <?php if (count($lots) === 1): ?>
-                            <span class="equipment-meta-item">🗓️ <?= __('provision_added_on') ?> <?= htmlspecialchars($primary->getAddedDate()) ?></span>
-                        <?php endif; ?>
-                    </div>
-                    <button type="button" class="btn btn-outline btn-xs" data-action="toggle-details" data-group-key="<?= htmlspecialchars($group['key']) ?>">
-                        ▾ <?= __('provision_details_btn') ?>
-                    </button>
-                </div>
-
-                <div class="provision-details" data-details-for="<?= htmlspecialchars($group['key']) ?>" hidden>
-                    <div class="provision-lots">
-                        <?php foreach ($lots as $lot): ?>
-                            <div class="provision-lot-row" data-provision-id="<?= (int)$lot->id ?>">
-                                <div class="provision-lot-meta">
-                                    <span class="text-muted text-sm">🗓️ <?= htmlspecialchars($lot->getAddedDate()) ?></span>
-                                    <?php if ($lot->quantity > 1): ?>
-                                        <span class="provision-lot-qty">&times;<?= (int)$lot->quantity ?></span>
+                            $groupNotes = [];
+                            foreach ($lots as $lot) {
+                                if (!empty($lot->notes) && !in_array($lot->notes, $groupNotes, true)) {
+                                    $groupNotes[] = $lot->notes;
+                                }
+                            }
+                        ?>
+                        <tr class="prov-row"
+                            data-action="toggle-details"
+                            data-category="<?= htmlspecialchars($primary->category) ?>"
+                            data-group-key="<?= htmlspecialchars($group['key']) ?>"
+                            tabindex="0"
+                            aria-expanded="false">
+                            <td class="prov-cell-item">
+                                <div class="prov-item-main">
+                                    <span class="prov-chevron" aria-hidden="true">▸</span>
+                                    <span class="prov-item-name"><?= htmlspecialchars($primary->name) ?></span>
+                                    <?php if ($openedCount > 0): ?>
+                                        <span class="prov-opened-tag" title="<?= htmlspecialchars(__('provision_opened')) ?>">📂 <?= $totalQty > 1 ? ($openedCount . ' ' . __('provision_opened_lower')) : __('provision_opened') ?></span>
                                     <?php endif; ?>
                                 </div>
-                                <div class="provision-lot-controls">
-                                    <label class="lot-expiry-field" title="<?= __('provision_expiry_date') ?>">
-                                        <span class="lot-expiry-label">DLC</span>
-                                        <input type="date" class="lot-expiry-input" data-action="set-expiry" data-provision-id="<?= (int)$lot->id ?>" value="<?= htmlspecialchars($lot->expiry_date ?? '') ?>">
-                                    </label>
-                                    <button type="button" class="btn btn-outline btn-xs <?= $lot->isOpened() ? 'btn-opened-active' : '' ?>" data-action="toggle-open" data-provision-id="<?= (int)$lot->id ?>">
-                                        📂 <?= $lot->isOpened() ? __('provision_opened') : __('provision_open_btn') ?>
-                                    </button>
-                                    <button type="button" class="lot-mini-btn lot-remove-btn" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="-1" title="<?= __('remove') ?>">&times;</button>
+                            </td>
+                            <td class="prov-cell-dlc">
+                                <?php if ($worstAlert === 'expired'): ?>
+                                    <span class="prov-dlc-pill prov-dlc-expired" title="<?= htmlspecialchars(__('eq_alert_expired')) ?>">⚠️ <?= htmlspecialchars($earliestExpiry) ?></span>
+                                <?php elseif ($worstAlert === 'soon'): ?>
+                                    <span class="prov-dlc-pill prov-dlc-soon" title="<?= htmlspecialchars(__('eq_alert_expiring_soon')) ?>">⏳ <?= htmlspecialchars($earliestExpiry) ?></span>
+                                <?php elseif ($earliestExpiry): ?>
+                                    <span class="prov-dlc-text boat-spec-mono"><?= htmlspecialchars($earliestExpiry) ?></span>
+                                <?php else: ?>
+                                    <span class="prov-dlc-empty">&mdash;</span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="prov-cell-qty">
+                                <span class="prov-qty-badge"><?= $totalQty ?></span>
+                            </td>
+                        </tr>
+                        <tr class="prov-detail-row" data-details-for="<?= htmlspecialchars($group['key']) ?>" hidden>
+                            <td colspan="3" class="prov-detail-cell">
+                                <div class="prov-detail-panel">
+                                    <div class="prov-detail-info">
+                                        <div class="prov-detail-meta">
+                                            <span class="prov-meta-chip"><?= $primary->getCategoryIcon() ?> <?= htmlspecialchars($categoryLabels[$primary->category] ?? $primary->category) ?></span>
+                                            <?php if ($primary->brand): ?>
+                                                <span class="prov-meta-chip">🏷️ <?= htmlspecialchars($primary->brand) ?></span>
+                                            <?php endif; ?>
+                                            <?php if ($primary->unit): ?>
+                                                <span class="prov-meta-chip">⚖️ <?= htmlspecialchars($primary->unit) ?></span>
+                                            <?php endif; ?>
+                                            <?php if ($primary->barcode): ?>
+                                                <span class="prov-meta-chip boat-spec-mono">║▌ <?= htmlspecialchars($primary->barcode) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="prov-detail-actions">
+                                            <button type="button" class="btn btn-outline btn-xs" data-action="adjust" data-provision-id="<?= (int)$primary->id ?>" data-delta="1"><?= __('provision_add_one_btn') ?></button>
+                                            <a href="?route=boat_provision_edit&id=<?= (int)$primary->id ?>" class="btn btn-outline btn-xs">✎ <?= __('edit') ?></a>
+                                        </div>
+                                    </div>
+                                    <?php if (!empty($groupNotes)): ?>
+                                        <div class="prov-detail-notes text-muted text-sm">📝 <?= nl2br(htmlspecialchars(implode(' · ', $groupNotes))) ?></div>
+                                    <?php endif; ?>
+                                    <div class="provision-lots">
+                                        <?php foreach ($lots as $lot): ?>
+                                            <div class="provision-lot-row" data-provision-id="<?= (int)$lot->id ?>">
+                                                <div class="provision-lot-meta">
+                                                    <span class="text-muted text-sm">🗓️ <?= htmlspecialchars($lot->getAddedDate()) ?></span>
+                                                    <?php if ($lot->quantity > 1): ?>
+                                                        <span class="provision-lot-qty">&times;<?= (int)$lot->quantity ?></span>
+                                                    <?php endif; ?>
+                                                </div>
+                                                <div class="provision-lot-controls">
+                                                    <label class="lot-expiry-field" title="<?= __('provision_expiry_date') ?>">
+                                                        <span class="lot-expiry-label">DLC</span>
+                                                        <input type="date" class="lot-expiry-input" data-action="set-expiry" data-provision-id="<?= (int)$lot->id ?>" value="<?= htmlspecialchars($lot->expiry_date ?? '') ?>">
+                                                    </label>
+                                                    <button type="button" class="btn btn-outline btn-xs <?= $lot->isOpened() ? 'btn-opened-active' : '' ?>" data-action="toggle-open" data-provision-id="<?= (int)$lot->id ?>">
+                                                        📂 <?= $lot->isOpened() ? __('provision_opened') : __('provision_open_btn') ?>
+                                                    </button>
+                                                    <button type="button" class="lot-mini-btn lot-remove-btn" data-action="adjust" data-provision-id="<?= (int)$lot->id ?>" data-delta="-1" title="<?= __('remove') ?>">&times;</button>
+                                                </div>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
                                 </div>
-                            </div>
-                        <?php endforeach; ?>
-                    </div>
-                    <div class="provision-details-footer">
-                        <?php if ($primary->barcode): ?>
-                            <span class="text-muted text-sm boat-spec-mono">║▌ <?= htmlspecialchars($primary->barcode) ?></span>
-                        <?php else: ?>
-                            <span></span>
-                        <?php endif; ?>
-                        <a href="?route=boat_provision_edit&id=<?= (int)$primary->id ?>" class="btn btn-outline btn-xs">✎ <?= __('edit') ?></a>
-                    </div>
-                </div>
-            </article>
-        <?php endforeach; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        <div id="provisionsSearchEmpty" class="provisions-search-empty text-muted text-sm" hidden>
+            <?= __('provision_search_empty') ?>
+        </div>
     </div>
 </section>
 
@@ -495,6 +574,7 @@ $provisionsJsConfig = [
         'sealedBadge' => __('provision_remove_sealed_badge'),
         'inStock' => __('provision_remove_in_stock'),
         'markedOpened' => __('provision_marked_opened'),
+        'addOneBtn' => __('provision_add_one_btn'),
     ],
 ];
 ?>

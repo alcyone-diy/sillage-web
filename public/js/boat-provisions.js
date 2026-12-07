@@ -15,8 +15,13 @@
     const boatId = parseInt(section.getAttribute('data-boat-id'), 10);
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const grid = document.getElementById('provisionsGrid');
+    const sheetEl = document.getElementById('provisionsSheet');
+    const toolbarEl = document.getElementById('provisionsToolbar');
+    const searchInput = document.getElementById('provisionsSearchInput');
+    const searchClearBtn = document.getElementById('provisionsSearchClear');
+    const searchEmptyEl = document.getElementById('provisionsSearchEmpty');
+    const quickFiltersEl = document.getElementById('provisionsQuickFilters');
     const emptyState = document.getElementById('provisionsEmptyState');
-    const filterBar = document.getElementById('provisionsCategoryFilter');
     const totalUnitsEl = document.getElementById('provisionsTotalUnits');
     const scannerTotalUnitsEl = document.getElementById('scannerTotalUnits');
 
@@ -89,7 +94,10 @@
     const i18n = config.i18n || {};
 
     let currentItems = Array.isArray(config.initialItems) ? config.initialItems.slice() : [];
-    let activeCategory = 'all';
+    let activeQuickFilter = 'all'; // 'all' | 'alerts' | 'opened'
+    let searchQuery = '';
+    let sortField = 'dlc'; // 'name' | 'dlc' | 'qty'
+    let sortDir = 'asc'; // 'asc' | 'desc'
     const expandedGroups = new Set();
 
     let scanMode = 'add';
@@ -309,40 +317,47 @@
         }
         const hasItems = Number(summary.total_items ?? 0) > 0;
         if (emptyState) emptyState.style.display = hasItems ? 'none' : '';
-        if (grid) grid.style.display = hasItems ? '' : 'none';
+        if (sheetEl) sheetEl.style.display = hasItems ? '' : 'none';
+        if (toolbarEl) toolbarEl.style.display = hasItems ? '' : 'none';
     }
 
-    function updateCategoryFilterBar(items) {
-        if (!filterBar) return;
-        const present = new Set();
-        for (const it of (items || [])) {
-            if (it.category) present.add(it.category);
+    function groupMatchesFilters(group) {
+        if (activeQuickFilter === 'alerts' && !group.worst_expiry_alert) {
+            return false;
         }
-        if (present.size <= 1) {
-            filterBar.hidden = true;
-            activeCategory = 'all';
-            return;
+        if (activeQuickFilter === 'opened' && group.opened_count <= 0) {
+            return false;
         }
-        if (activeCategory !== 'all' && !present.has(activeCategory)) {
-            activeCategory = 'all';
+        const q = normalizeSearch(searchQuery);
+        if (!q) return true;
+
+        const p = group.primary;
+        const catLabel = categoryLabels[p.category] || p.category || '';
+        const notesText = group.lots.map(l => l.notes || '').join(' ');
+        const haystack = normalizeSearch([p.name, p.brand, p.unit, p.barcode, catLabel, notesText].filter(Boolean).join(' '));
+        return haystack.includes(q);
+    }
+
+    function compareGroups(a, b) {
+        const dir = sortDir === 'desc' ? -1 : 1;
+        if (sortField === 'name') {
+            return a.primary.name.localeCompare(b.primary.name, undefined, { sensitivity: 'base' }) * dir;
         }
-        const order = categoriesOrder.length > 0 ? categoriesOrder : Array.from(present);
-        let html = `<button type="button" class="boat-filter-pill ${activeCategory === 'all' ? 'active' : ''}" data-category="all">${escapeHtml(i18n.allCategories || 'All')}</button>`;
-        for (const cat of order) {
-            if (present.has(cat)) {
-                const isActive = activeCategory === cat ? 'active' : '';
-                html += `<button type="button" class="boat-filter-pill ${isActive}" data-category="${escapeHtml(cat)}">${escapeHtml(categoryLabels[cat] || cat)}</button>`;
+        if (sortField === 'qty') {
+            if (a.total_quantity !== b.total_quantity) {
+                return (a.total_quantity - b.total_quantity) * dir;
             }
+            return a.primary.name.localeCompare(b.primary.name, undefined, { sensitivity: 'base' });
         }
-        filterBar.innerHTML = html;
-        filterBar.hidden = false;
-    }
-
-    function applyCategoryFilter() {
-        if (!grid) return;
-        grid.querySelectorAll('.provision-card').forEach(card => {
-            card.style.display = (activeCategory === 'all' || card.getAttribute('data-category') === activeCategory) ? '' : 'none';
-        });
+        // Default: sort by earliest expiry date (items without expiry always last in asc, first in desc? Better: always put no-expiry at bottom)
+        const aExp = a.earliest_expiry;
+        const bExp = b.earliest_expiry;
+        if (aExp && bExp && aExp !== bExp) {
+            return (aExp < bExp ? -1 : 1) * dir;
+        }
+        if (aExp && !bExp) return -1;
+        if (!aExp && bExp) return 1;
+        return a.primary.name.localeCompare(b.primary.name, undefined, { sensitivity: 'base' });
     }
 
     function groupItems(items) {
@@ -377,33 +392,51 @@
         return Array.from(map.values());
     }
 
-    function buildGroupCardHtml(group) {
+    function buildGroupRowsHtml(group) {
         const p = group.primary;
         const lots = group.lots;
         const totalQty = group.total_quantity;
         const isExpanded = expandedGroups.has(group.key);
 
-        const metaParts = [escapeHtml(categoryLabels[p.category] || p.category)];
-        if (p.brand) metaParts.push(escapeHtml(p.brand));
-        if (p.unit) metaParts.push(escapeHtml(p.unit));
-
-        let badges = '';
+        let openedTag = '';
         if (group.opened_count > 0) {
             const openedLabel = totalQty > 1
                 ? `${group.opened_count} ${escapeHtml(i18n.openedLower || i18n.opened)}`
                 : escapeHtml(i18n.opened);
-            badges += `<span class="badge badge-prov-opened">📂 ${openedLabel}</span>`;
+            openedTag = `<span class="prov-opened-tag" title="${escapeHtml(i18n.opened || 'Opened')}">📂 ${openedLabel}</span>`;
         }
+
+        let dlcCell = '<span class="prov-dlc-empty">&mdash;</span>';
         if (group.worst_expiry_alert === 'expired') {
-            badges += `<span class="badge badge-eq-danger">⚠️ ${escapeHtml(i18n.expired)} (${escapeHtml(group.earliest_expiry)})</span>`;
+            dlcCell = `<span class="prov-dlc-pill prov-dlc-expired" title="${escapeHtml(i18n.expired || 'Expired')}">⚠️ ${escapeHtml(group.earliest_expiry)}</span>`;
         } else if (group.worst_expiry_alert === 'soon') {
-            badges += `<span class="badge badge-eq-warn">⏳ ${escapeHtml(i18n.soon)} (${escapeHtml(group.earliest_expiry)})</span>`;
+            dlcCell = `<span class="prov-dlc-pill prov-dlc-soon" title="${escapeHtml(i18n.soon || 'Soon')}">⏳ ${escapeHtml(group.earliest_expiry)}</span>`;
         } else if (group.earliest_expiry) {
-            badges += `<span class="equipment-meta-item">📆 ${escapeHtml(group.earliest_expiry)}</span>`;
+            dlcCell = `<span class="prov-dlc-text boat-spec-mono">${escapeHtml(group.earliest_expiry)}</span>`;
         }
-        if (lots.length === 1 && p.added_date) {
-            badges += `<span class="equipment-meta-item">🗓️ ${escapeHtml(i18n.addedOn)} ${escapeHtml(p.added_date)}</span>`;
+
+        const metaChips = [
+            `<span class="prov-meta-chip">${p.category_icon || categoryIcons[p.category] || '📦'} ${escapeHtml(categoryLabels[p.category] || p.category)}</span>`,
+        ];
+        if (p.brand) {
+            metaChips.push(`<span class="prov-meta-chip">🏷️ ${escapeHtml(p.brand)}</span>`);
         }
+        if (p.unit) {
+            metaChips.push(`<span class="prov-meta-chip">⚖️ ${escapeHtml(p.unit)}</span>`);
+        }
+        if (p.barcode) {
+            metaChips.push(`<span class="prov-meta-chip boat-spec-mono">║▌ ${escapeHtml(p.barcode)}</span>`);
+        }
+
+        const notesList = [];
+        for (const lot of lots) {
+            if (lot.notes && !notesList.includes(lot.notes)) {
+                notesList.push(lot.notes);
+            }
+        }
+        const notesHtml = notesList.length > 0
+            ? `<div class="prov-detail-notes text-muted text-sm">📝 ${escapeHtml(notesList.join(' · ')).replace(/\n/g, '<br>')}</div>`
+            : '';
 
         const rowsHtml = lots.map(lot => {
             const qtyHtml = lot.quantity > 1 ? `<span class="provision-lot-qty">&times;${lot.quantity}</span>` : '';
@@ -429,51 +462,102 @@
             `;
         }).join('');
 
-        const barcodeFooter = p.barcode
-            ? `<span class="text-muted text-sm boat-spec-mono">║▌ ${escapeHtml(p.barcode)}</span>`
-            : '<span></span>';
-
         return `
-            <article class="glass-card provision-card"
-                     data-category="${escapeHtml(p.category)}"
-                     data-group-key="${escapeHtml(group.key)}">
-                <div class="provision-card-top">
-                    <div class="equipment-card-title-group">
-                        <span class="equipment-cat-icon" aria-hidden="true">${p.category_icon || categoryIcons[p.category] || '📦'}</span>
-                        <div>
-                            <h3 class="equipment-card-title">${escapeHtml(p.name)}</h3>
-                            <div class="text-muted text-sm">${metaParts.join(' &bull; ')}</div>
+            <tr class="prov-row ${isExpanded ? 'is-expanded' : ''}"
+                data-action="toggle-details"
+                data-category="${escapeHtml(p.category)}"
+                data-group-key="${escapeHtml(group.key)}"
+                tabindex="0"
+                aria-expanded="${isExpanded ? 'true' : 'false'}">
+                <td class="prov-cell-item">
+                    <div class="prov-item-main">
+                        <span class="prov-chevron" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
+                        <span class="prov-item-name">${escapeHtml(p.name)}</span>
+                        ${openedTag}
+                    </div>
+                </td>
+                <td class="prov-cell-dlc">${dlcCell}</td>
+                <td class="prov-cell-qty">
+                    <span class="prov-qty-badge">${totalQty}</span>
+                </td>
+            </tr>
+            <tr class="prov-detail-row" data-details-for="${escapeHtml(group.key)}" ${isExpanded ? '' : 'hidden'}>
+                <td colspan="3" class="prov-detail-cell">
+                    <div class="prov-detail-panel">
+                        <div class="prov-detail-info">
+                            <div class="prov-detail-meta">${metaChips.join('')}</div>
+                            <div class="prov-detail-actions">
+                                <button type="button" class="btn btn-outline btn-xs" data-action="adjust" data-provision-id="${p.id}" data-delta="1">${escapeHtml(i18n.addOneBtn || '+1')}</button>
+                                <a href="?route=boat_provision_edit&id=${p.id}" class="btn btn-outline btn-xs">✎ ${escapeHtml(i18n.edit)}</a>
+                            </div>
                         </div>
+                        ${notesHtml}
+                        <div class="provision-lots">${rowsHtml}</div>
                     </div>
-                    <div class="provision-stepper">
-                        <button type="button" class="stepper-btn stepper-minus" data-action="prompt-remove" data-group-key="${escapeHtml(group.key)}" title="-1">&minus;</button>
-                        <span class="stepper-value">${totalQty}</span>
-                        <button type="button" class="stepper-btn stepper-plus" data-action="adjust" data-provision-id="${p.id}" data-delta="1" title="+1">+</button>
-                    </div>
-                </div>
-                <div class="provision-card-bottom">
-                    <div class="equipment-badges">${badges}</div>
-                    <button type="button" class="btn btn-outline btn-xs" data-action="toggle-details" data-group-key="${escapeHtml(group.key)}">
-                        ${isExpanded ? '▴' : '▾'} ${escapeHtml(i18n.detailsBtn || 'Details')}
-                    </button>
-                </div>
-                <div class="provision-details" data-details-for="${escapeHtml(group.key)}" ${isExpanded ? '' : 'hidden'}>
-                    <div class="provision-lots">${rowsHtml}</div>
-                    <div class="provision-details-footer">
-                        ${barcodeFooter}
-                        <a href="?route=boat_provision_edit&id=${p.id}" class="btn btn-outline btn-xs">✎ ${escapeHtml(i18n.edit)}</a>
-                    </div>
-                </div>
-            </article>
+                </td>
+            </tr>
         `;
     }
 
     function renderProvisionGroups(items) {
         if (!grid || !Array.isArray(items)) return;
-        const groups = groupItems(items);
-        grid.innerHTML = groups.map(buildGroupCardHtml).join('');
-        updateCategoryFilterBar(items);
-        applyCategoryFilter();
+        const allGroups = groupItems(items);
+        const filteredGroups = allGroups.filter(groupMatchesFilters);
+
+        const byCategory = new Map();
+        const catOrder = categoriesOrder.length > 0 ? categoriesOrder : [];
+        for (const cat of catOrder) {
+            byCategory.set(cat, []);
+        }
+        for (const g of filteredGroups) {
+            const cat = g.primary.category || 'other';
+            if (!byCategory.has(cat)) {
+                byCategory.set(cat, []);
+            }
+            byCategory.get(cat).push(g);
+        }
+
+        const htmlParts = [];
+        for (const [cat, catGroups] of byCategory.entries()) {
+            if (catGroups.length === 0) continue;
+            catGroups.sort(compareGroups);
+            const catUnits = catGroups.reduce((sum, g) => sum + g.total_quantity, 0);
+            htmlParts.push(`
+                <tr class="prov-cat-row" data-category="${escapeHtml(cat)}">
+                    <td colspan="3">
+                        <div class="prov-cat-header">
+                            <span class="prov-cat-title">
+                                <span aria-hidden="true">${categoryIcons[cat] || '📦'}</span>
+                                <span>${escapeHtml(categoryLabels[cat] || cat)}</span>
+                            </span>
+                            <span class="prov-cat-count">${catUnits}</span>
+                        </div>
+                    </td>
+                </tr>
+            `);
+            for (const g of catGroups) {
+                htmlParts.push(buildGroupRowsHtml(g));
+            }
+        }
+
+        grid.innerHTML = htmlParts.join('');
+        if (searchEmptyEl) {
+            searchEmptyEl.hidden = !(allGroups.length > 0 && filteredGroups.length === 0);
+        }
+    }
+
+    function syncSortHeadersUI() {
+        if (!sheetEl) return;
+        sheetEl.querySelectorAll('.prov-sort-btn').forEach(btn => {
+            const field = btn.getAttribute('data-sort');
+            const isActive = field === sortField;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('data-dir', isActive ? sortDir : '');
+            const ind = btn.querySelector('.prov-sort-indicator');
+            if (ind) {
+                ind.textContent = isActive ? (sortDir === 'asc' ? '▲' : '▼') : '';
+            }
+        });
     }
 
     function syncBoatState(data) {
@@ -505,49 +589,90 @@
         return resp.json();
     }
 
-    // Category filter click
-    if (filterBar && grid) {
-        filterBar.addEventListener('click', function (e) {
-            const btn = e.target.closest('button[data-category]');
+    // Live search input
+    if (searchInput) {
+        searchInput.addEventListener('input', function () {
+            searchQuery = searchInput.value || '';
+            if (searchClearBtn) searchClearBtn.hidden = searchQuery.trim() === '';
+            renderProvisionGroups(currentItems);
+        });
+    }
+    searchClearBtn?.addEventListener('click', function () {
+        if (!searchInput) return;
+        searchInput.value = '';
+        searchQuery = '';
+        searchClearBtn.hidden = true;
+        renderProvisionGroups(currentItems);
+        searchInput.focus();
+    });
+
+    // Quick filter pills (All / Expiry alerts / Opened)
+    if (quickFiltersEl) {
+        quickFiltersEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('button[data-filter]');
             if (!btn) return;
-            activeCategory = btn.getAttribute('data-category') || 'all';
-            filterBar.querySelectorAll('button[data-category]').forEach(b => b.classList.toggle('active', b === btn));
-            applyCategoryFilter();
+            activeQuickFilter = btn.getAttribute('data-filter') || 'all';
+            quickFiltersEl.querySelectorAll('button[data-filter]').forEach(b => b.classList.toggle('active', b === btn));
+            renderProvisionGroups(currentItems);
         });
     }
 
-    // Card actions: toggle-details, +/- adjust & toggle-open
+    // Column sorting in spreadsheet header
+    if (sheetEl) {
+        sheetEl.addEventListener('click', function (e) {
+            const sortBtn = e.target.closest('.prov-sort-btn[data-sort]');
+            if (!sortBtn) return;
+            const field = sortBtn.getAttribute('data-sort') || 'dlc';
+            if (sortField === field) {
+                sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortField = field;
+                sortDir = field === 'qty' ? 'desc' : 'asc';
+            }
+            syncSortHeadersUI();
+            renderProvisionGroups(currentItems);
+        });
+    }
+
+    function toggleRowDetails(row) {
+        if (!row || !grid) return;
+        const key = row.getAttribute('data-group-key');
+        if (!key) return;
+        const detailRow = row.nextElementSibling;
+        if (!detailRow || !detailRow.classList.contains('prov-detail-row')) return;
+        const willOpen = detailRow.hidden;
+        detailRow.hidden = !willOpen;
+        row.classList.toggle('is-expanded', willOpen);
+        row.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+        const chevron = row.querySelector('.prov-chevron');
+        if (chevron) chevron.textContent = willOpen ? '▾' : '▸';
+        if (willOpen) {
+            expandedGroups.add(key);
+        } else {
+            expandedGroups.delete(key);
+        }
+    }
+
+    // Table row expand/collapse & detail actions (+1, remove unit, toggle-open)
     if (grid) {
+        grid.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            const row = e.target.closest('tr.prov-row');
+            if (!row || e.target !== row) return;
+            e.preventDefault();
+            toggleRowDetails(row);
+        });
+
         grid.addEventListener('click', async function (e) {
             const btn = e.target.closest('button[data-action]');
-            if (!btn) return;
+            if (!btn) {
+                const row = e.target.closest('tr.prov-row[data-action="toggle-details"]');
+                if (row) {
+                    toggleRowDetails(row);
+                }
+                return;
+            }
             const action = btn.getAttribute('data-action');
-
-            if (action === 'toggle-details') {
-                const key = btn.getAttribute('data-group-key');
-                const card = btn.closest('.provision-card');
-                const detailsEl = card ? card.querySelector('.provision-details') : null;
-                if (!key || !detailsEl) return;
-                const willOpen = detailsEl.hidden;
-                detailsEl.hidden = !willOpen;
-                if (willOpen) {
-                    expandedGroups.add(key);
-                } else {
-                    expandedGroups.delete(key);
-                }
-                btn.textContent = (willOpen ? '▴ ' : '▾ ') + (i18n.detailsBtn || 'Details');
-                return;
-            }
-
-            if (action === 'prompt-remove') {
-                const key = btn.getAttribute('data-group-key');
-                const group = groupItems(currentItems).find(g => g.key === key);
-                if (group && group.lots.length > 0) {
-                    openRemoveDialog(group.lots, { fromScanner: false });
-                }
-                return;
-            }
-
             const id = parseInt(btn.getAttribute('data-provision-id'), 10);
             if (!id) return;
 
