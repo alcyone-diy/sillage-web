@@ -110,8 +110,32 @@ class Auth {
             exit;
         }
 
-        header('Location: ?route=login');
+        header('Location: ' . self::buildLoginRedirectUrl());
         exit;
+    }
+
+    /**
+     * Builds the login URL preserving the current GET route as a safe ?redirect= target.
+     */
+    public static function buildLoginRedirectUrl(?string $requestMethod = null, ?string $queryString = null): string {
+        $method = strtoupper((string)($requestMethod ?? ($_SERVER['REQUEST_METHOD'] ?? 'GET')));
+        if ($method !== 'GET') {
+            return '?route=login';
+        }
+        $qs = trim((string)($queryString ?? ($_SERVER['QUERY_STRING'] ?? '')));
+        if ($qs === '') {
+            return '?route=login';
+        }
+        parse_str($qs, $params);
+        $route = is_string($params['route'] ?? null) ? trim($params['route']) : '';
+        if ($route === '' || in_array($route, ['login', 'logout', 'home'], true) || str_starts_with($route, 'auth/')) {
+            return '?route=login';
+        }
+        $target = self::sanitizeLocalRedirect('?' . $qs, '');
+        if ($target === '') {
+            return '?route=login';
+        }
+        return '?route=login&redirect=' . rawurlencode($target);
     }
 
     public static function requireAdmin(bool $json = false): int {

@@ -177,6 +177,14 @@ test('Auth URL & redirect sanitizers block unsafe inputs', function (): void {
     assertSame('?route=dashboard', \App\Core\Auth::sanitizeLocalRedirect("/about\x00evil"), 'Control-char redirect not blocked');
     assertSame('?route=trip&id=4', \App\Core\Auth::sanitizeLocalRedirect('?route=trip&id=4'), 'Local query redirect rejected');
     assertSame('/about', \App\Core\Auth::sanitizeLocalRedirect('/about'), 'Local path redirect rejected');
+    assertSame(
+        '?route=login&redirect=' . rawurlencode('?route=boat&id=1&tab=provisions'),
+        \App\Core\Auth::buildLoginRedirectUrl('GET', 'route=boat&id=1&tab=provisions'),
+        'GET boat provisions URL should be preserved across login redirect'
+    );
+    assertSame('?route=login', \App\Core\Auth::buildLoginRedirectUrl('POST', 'route=boat_provision_delete'), 'POST requests must not be preserved as post-login redirect');
+    assertSame('?route=login', \App\Core\Auth::buildLoginRedirectUrl('GET', 'route=login'), 'Login route must not loop in redirect');
+    assertSame('?route=login', \App\Core\Auth::buildLoginRedirectUrl('GET', ''), 'Empty query string falls back to plain login');
 
     assertSame(null, \App\Core\Auth::sanitizeExternalUrl('javascript:alert(1)'), 'javascript: URL not blocked');
     assertSame(null, \App\Core\Auth::sanitizeExternalUrl('ftp://example.com'), 'Non-http URL not blocked');
