@@ -99,6 +99,7 @@
     let sortField = 'dlc'; // 'name' | 'dlc' | 'qty'
     let sortDir = 'asc'; // 'asc' | 'desc'
     const expandedGroups = new Set();
+    const frozenLotOrders = new Map();
 
     let scanMode = 'add';
     let currentView = 'camera'; // 'camera' | 'dlc' | 'no_barcode'
@@ -424,9 +425,19 @@
 
     function buildGroupRowsHtml(group) {
         const p = group.primary;
-        const lots = group.lots;
         const totalQty = group.total_quantity;
         const isExpanded = expandedGroups.has(group.key);
+        let lots = group.lots;
+        if (isExpanded && frozenLotOrders.has(group.key)) {
+            const order = frozenLotOrders.get(group.key);
+            const rank = new Map(order.map((id, idx) => [id, idx]));
+            lots = group.lots.slice().sort((a, b) => {
+                const ra = rank.has(a.id) ? rank.get(a.id) : Number.MAX_SAFE_INTEGER;
+                const rb = rank.has(b.id) ? rank.get(b.id) : Number.MAX_SAFE_INTEGER;
+                return ra - rb;
+            });
+            frozenLotOrders.set(group.key, lots.map(l => l.id));
+        }
 
         let openedTag = '';
         if (group.opened_count > 0) {
@@ -680,8 +691,14 @@
         row.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
         if (willOpen) {
             expandedGroups.add(key);
+            const lotIds = Array.from(detailRow.querySelectorAll('.provision-lot-row[data-provision-id]'))
+                .map(el => parseInt(el.getAttribute('data-provision-id'), 10))
+                .filter(Boolean);
+            frozenLotOrders.set(key, lotIds);
         } else {
             expandedGroups.delete(key);
+            frozenLotOrders.delete(key);
+            renderProvisionGroups(currentItems);
         }
     }
 
