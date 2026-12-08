@@ -708,7 +708,11 @@
             const id = parseInt(btn.getAttribute('data-provision-id'), 10);
             if (!id) return;
 
-            btn.disabled = true;
+            const pickerGroup = action === 'set-level' ? btn.closest('.lot-level-picker') : null;
+            const buttonsToLock = pickerGroup
+                ? Array.from(pickerGroup.querySelectorAll('button'))
+                : [btn];
+            buttonsToLock.forEach(b => { b.disabled = true; });
             try {
                 if (action === 'adjust') {
                     const delta = parseInt(btn.getAttribute('data-delta'), 10);
@@ -750,7 +754,7 @@
             } catch (_) {
                 showToast(i18n.networkError || 'Error');
             } finally {
-                btn.disabled = false;
+                buttonsToLock.forEach(b => { b.disabled = false; });
             }
         });
 
