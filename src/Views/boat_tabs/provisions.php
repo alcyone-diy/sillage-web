@@ -403,7 +403,6 @@ $wheelBaseYear = (int)date('Y');
                             aria-expanded="false">
                             <td class="prov-cell-item">
                                 <div class="prov-item-main">
-                                    <span class="prov-chevron" aria-hidden="true">▸</span>
                                     <span class="prov-item-name"><?= htmlspecialchars($primary->name) ?></span>
                                     <?php if ($openedCount > 0): ?>
                                         <?php

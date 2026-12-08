@@ -2330,8 +2330,14 @@ ul.app-checklist li::before {
 }
 
 .prov-row.is-expanded {
-  background: rgba(2, 132, 199, 0.06);
-  border-bottom-color: rgba(2, 132, 199, 0.14);
+  background: rgba(15, 23, 42, 0.055);
+  border-top: 2px solid rgba(15, 23, 42, 0.22);
+  border-bottom: none;
+}
+
+.prov-row.is-expanded td {
+  border-bottom: none;
+  padding-bottom: 0.35rem;
 }
 
 .prov-row td {
@@ -2345,18 +2351,6 @@ ul.app-checklist li::before {
   gap: 0.45rem;
   flex-wrap: wrap;
   min-width: 0;
-}
-
-.prov-chevron {
-  display: inline-block;
-  width: 0.8rem;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.prov-row.is-expanded .prov-chevron {
-  color: var(--accent-primary, #0284c7);
 }
 
 .prov-item-name {
@@ -2456,12 +2450,13 @@ ul.app-checklist li::before {
 
 .prov-detail-cell {
   padding: 0 !important;
-  background: rgba(15, 23, 42, 0.022);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.1);
+  background: rgba(15, 23, 42, 0.055);
+  border-top: none;
+  border-bottom: 2px solid rgba(15, 23, 42, 0.22);
 }
 
 .prov-detail-panel {
-  padding: 0.75rem 1rem 0.85rem 1.85rem;
+  padding: 0.25rem 0.9rem 0.85rem;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
@@ -2552,7 +2547,9 @@ ul.app-checklist li::before {
   flex-wrap: wrap;
   padding: 0.45rem 0.6rem;
   border-radius: 10px;
-  background: rgba(15, 23, 42, 0.03);
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .provision-lot-qty {
@@ -4070,7 +4067,7 @@ body.scanner-open {
   }
 
   .prov-detail-panel {
-    padding: 0.65rem 0.6rem 0.75rem;
+    padding: 0.2rem 0.6rem 0.75rem;
   }
 
   .prov-detail-info {

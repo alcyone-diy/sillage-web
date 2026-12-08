@@ -506,7 +506,6 @@
                 aria-expanded="${isExpanded ? 'true' : 'false'}">
                 <td class="prov-cell-item">
                     <div class="prov-item-main">
-                        <span class="prov-chevron" aria-hidden="true">${isExpanded ? '▾' : '▸'}</span>
                         <span class="prov-item-name">${escapeHtml(p.name)}</span>
                         ${openedTag}
                     </div>
@@ -679,8 +678,6 @@
         detailRow.hidden = !willOpen;
         row.classList.toggle('is-expanded', willOpen);
         row.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-        const chevron = row.querySelector('.prov-chevron');
-        if (chevron) chevron.textContent = willOpen ? '▾' : '▸';
         if (willOpen) {
             expandedGroups.add(key);
         } else {
