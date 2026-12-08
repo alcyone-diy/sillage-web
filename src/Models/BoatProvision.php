@@ -524,6 +524,142 @@ class BoatProvision {
         $stmt->execute(['id' => $this->id]);
     }
 
+    /**
+     * Returns all provision lots belonging to the same product group on this boat.
+     *
+     * @return BoatProvision[]
+     */
+    public function findGroupMembers(): array {
+        if (!empty($this->barcode)) {
+            $members = self::findByBoatAndBarcode($this->boat_id, $this->barcode);
+            return !empty($members) ? $members : [$this];
+        }
+
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('
+            SELECT *
+            FROM boat_provisions
+            WHERE boat_id = :boat_id AND (barcode IS NULL OR barcode = \'\')
+            ORDER BY
+                is_opened DESC,
+                remaining_pct ASC,
+                CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END ASC,
+                expiry_date ASC,
+                COALESCE(added_date, substr(created_at, 1, 10)) ASC,
+                id ASC
+        ');
+        $stmt->execute(['boat_id' => $this->boat_id]);
+        $candidates = $stmt->fetchAll(PDO::FETCH_CLASS, self::class);
+
+        $targetKey = $this->getGroupKey();
+        $members = [];
+        foreach ($candidates as $item) {
+            if ($item->getGroupKey() === $targetKey) {
+                $members[] = $item;
+            }
+        }
+        return !empty($members) ? $members : [$this];
+    }
+
+    /**
+     * Updates shared product-level fields (name, brand, barcode, category, unit, notes)
+     * across all lots in the same product group, preserving each lot's individual
+     * quantity, added_date, expiry_date, is_opened, and remaining_pct.
+     *
+     * @return int Number of updated rows (0 if validation failed).
+     */
+    public function updateGroupProductInfo(array $data): int {
+        $name = Boat::sanitizeString($data['name'] ?? null);
+        if ($name === null) {
+            return 0;
+        }
+
+        $category = Boat::sanitizeString($data['category'] ?? null);
+        if ($category === null || !in_array($category, self::CATEGORIES, true)) {
+            $category = 'other';
+        }
+
+        $shared = [
+            'name' => $name,
+            'brand' => Boat::sanitizeString($data['brand'] ?? null),
+            'barcode' => self::sanitizeBarcode($data['barcode'] ?? null),
+            'category' => $category,
+            'unit' => Boat::sanitizeString($data['unit'] ?? null),
+            'notes' => Boat::sanitizeString($data['notes'] ?? null),
+        ];
+
+        $members = $this->findGroupMembers();
+        $ids = array_values(array_unique(array_map(static fn(BoatProvision $m): int => (int)$m->id, $members)));
+        if (empty($ids)) {
+            $ids = [$this->id];
+        }
+
+        $pdo = Database::getConnection();
+        $started = !$pdo->inTransaction();
+        if ($started) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+            $sql = "
+                UPDATE boat_provisions SET
+                    name = ?,
+                    brand = ?,
+                    barcode = ?,
+                    category = ?,
+                    unit = ?,
+                    notes = ?,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE boat_id = ? AND id IN ({$placeholders})
+            ";
+            $params = array_merge([
+                $shared['name'],
+                $shared['brand'],
+                $shared['barcode'],
+                $shared['category'],
+                $shared['unit'],
+                $shared['notes'],
+                $this->boat_id,
+            ], $ids);
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $updated = $stmt->rowCount();
+
+            if ($started) {
+                $pdo->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($started && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+
+        foreach ($shared as $field => $value) {
+            $this->$field = $value;
+        }
+
+        return max($updated, count($ids));
+    }
+
+    /**
+     * Deletes all lots belonging to this product group on this boat.
+     */
+    public function deleteGroup(): int {
+        $members = $this->findGroupMembers();
+        $ids = array_values(array_unique(array_map(static fn(BoatProvision $m): int => (int)$m->id, $members)));
+        if (empty($ids)) {
+            $ids = [$this->id];
+        }
+
+        $pdo = Database::getConnection();
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+        $stmt = $pdo->prepare("DELETE FROM boat_provisions WHERE boat_id = ? AND id IN ({$placeholders})");
+        $stmt->execute(array_merge([$this->boat_id], $ids));
+        return $stmt->rowCount();
+    }
+
     private static function utf8Lower(string $value): string {
         $trimmed = trim($value);
         if (function_exists('mb_strtolower')) {

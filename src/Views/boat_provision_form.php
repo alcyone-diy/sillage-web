@@ -1,6 +1,8 @@
 <?php
 $provision = $provision ?? null;
 $isEdit = $provision !== null;
+$isGroupEdit = $isEdit && !empty($isGroupEdit);
+$groupTotalUnits = (int)($groupTotalUnits ?? ($isEdit ? max(1, (int)$provision->quantity) : 1));
 $pageTitle = ($isEdit ? __('edit_provision') : __('add_provision_title')) . ' - ' . $boat->name . ' - ' . __('site_title');
 
 $val = function (string $field, string $default = '') use ($isEdit, $provision): string {
@@ -38,6 +40,14 @@ ob_start();
             <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
         <?php endif; ?>
 
+        <?php if ($isGroupEdit): ?>
+            <div class="glass-card mb-4" style="border-color: rgba(2, 132, 199, 0.3); background: rgba(2, 132, 199, 0.06); padding: 0.85rem 1rem;">
+                <p class="text-sm" style="margin: 0; color: var(--text-primary);">
+                    ℹ️ <?= htmlspecialchars(str_replace('{count}', (string)$groupTotalUnits, __('provision_group_edit_banner'))) ?>
+                </p>
+            </div>
+        <?php endif; ?>
+
         <div class="form-section glass-card mb-4">
             <h3 class="form-section-title"><?= __('provision_section_product') ?></h3>
 
@@ -57,7 +67,7 @@ ob_start();
                     <select id="category" name="category" class="form-control glass-input">
                         <?php foreach (\App\Models\BoatProvision::CATEGORIES as $cat): ?>
                             <option value="<?= htmlspecialchars($cat) ?>" <?= $currentCategory === $cat ? 'selected' : '' ?>>
-                                <?= htmlspecialchars(__('prov_cat_' . $cat)) ?>
+                                <?= htmlspecialchars(\App\Models\BoatProvision::categoryIcon($cat) . ' ' . __('prov_cat_' . $cat)) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -75,52 +85,57 @@ ob_start();
         </div>
 
         <div class="form-section glass-card mb-4">
-            <h3 class="form-section-title"><?= __('provision_section_stock') ?></h3>
+            <h3 class="form-section-title"><?= $isEdit ? __('provision_section_format_notes') : __('provision_section_stock') ?></h3>
 
-            <div class="form-grid-2">
-                <div class="form-group">
-                    <label for="quantity"><?= __('provision_quantity') ?></label>
-                    <input type="number" id="quantity" name="quantity" min="1" max="<?= $isEdit ? 9999 : 200 ?>" step="1" class="form-control glass-input" value="<?= $val('quantity', '1') ?>">
-                </div>
-
+            <?php if ($isEdit): ?>
                 <div class="form-group">
                     <label for="unit"><?= __('provision_unit') ?></label>
                     <input type="text" id="unit" name="unit" class="form-control glass-input" placeholder="<?= __('provision_unit_placeholder') ?>" value="<?= $val('unit') ?>">
                 </div>
+            <?php else: ?>
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label for="quantity"><?= __('provision_quantity') ?></label>
+                        <input type="number" id="quantity" name="quantity" min="1" max="200" step="1" class="form-control glass-input" value="<?= $val('quantity', '1') ?>">
+                    </div>
 
-                <div class="form-group">
-                    <label for="added_date"><?= __('provision_added_date') ?></label>
-                    <input type="date" id="added_date" name="added_date" class="form-control glass-input" value="<?= $val('added_date', $isEdit ? $provision->getAddedDate() : date('Y-m-d')) ?>">
+                    <div class="form-group">
+                        <label for="unit"><?= __('provision_unit') ?></label>
+                        <input type="text" id="unit" name="unit" class="form-control glass-input" placeholder="<?= __('provision_unit_placeholder') ?>" value="<?= $val('unit') ?>">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="added_date"><?= __('provision_added_date') ?></label>
+                        <input type="date" id="added_date" name="added_date" class="form-control glass-input" value="<?= $val('added_date', date('Y-m-d')) ?>">
+                    </div>
+
+                    <div class="form-group">
+                        <label for="expiry_date"><?= __('provision_expiry_date') ?></label>
+                        <input type="date" id="expiry_date" name="expiry_date" class="form-control glass-input" value="<?= $val('expiry_date') ?>">
+                    </div>
                 </div>
 
-                <div class="form-group">
-                    <label for="expiry_date"><?= __('provision_expiry_date') ?></label>
-                    <input type="date" id="expiry_date" name="expiry_date" class="form-control glass-input" value="<?= $val('expiry_date') ?>">
+                <?php
+                    if (isset($_POST['remaining_pct']) && is_numeric($_POST['remaining_pct'])) {
+                        $currentLevel = \App\Models\BoatProvision::sanitizeRemainingPct($_POST['remaining_pct']);
+                    } elseif (isset($_POST['name'])) {
+                        $currentLevel = !empty($_POST['is_opened']) ? 50 : 100;
+                    } else {
+                        $currentLevel = 100;
+                    }
+                ?>
+                <div class="form-group mt-2">
+                    <label style="display: block; margin-bottom: 0.4rem;"><?= __('provision_level_label') ?></label>
+                    <div class="provision-level-radios" role="radiogroup" aria-label="<?= htmlspecialchars(__('provision_level_label')) ?>">
+                        <?php foreach (\App\Models\BoatProvision::REMAINING_LEVELS as $lvl): ?>
+                            <label class="provision-level-radio">
+                                <input type="radio" name="remaining_pct" value="<?= $lvl ?>" <?= $currentLevel === $lvl ? 'checked' : '' ?>>
+                                <span class="provision-level-radio-pill level-<?= $lvl ?>"><?= $lvl === 100 ? __('provision_level_sealed_option') : ($lvl . '%') ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
                 </div>
-            </div>
-
-            <?php
-                if (isset($_POST['remaining_pct']) && is_numeric($_POST['remaining_pct'])) {
-                    $currentLevel = \App\Models\BoatProvision::sanitizeRemainingPct($_POST['remaining_pct']);
-                } elseif (isset($_POST['name'])) {
-                    $currentLevel = !empty($_POST['is_opened']) ? 50 : 100;
-                } elseif ($isEdit) {
-                    $currentLevel = $provision->getRemainingPct();
-                } else {
-                    $currentLevel = 100;
-                }
-            ?>
-            <div class="form-group mt-2">
-                <label style="display: block; margin-bottom: 0.4rem;"><?= __('provision_level_label') ?></label>
-                <div class="provision-level-radios" role="radiogroup" aria-label="<?= htmlspecialchars(__('provision_level_label')) ?>">
-                    <?php foreach (\App\Models\BoatProvision::REMAINING_LEVELS as $lvl): ?>
-                        <label class="provision-level-radio">
-                            <input type="radio" name="remaining_pct" value="<?= $lvl ?>" <?= $currentLevel === $lvl ? 'checked' : '' ?>>
-                            <span class="provision-level-radio-pill level-<?= $lvl ?>"><?= $lvl === 100 ? __('provision_level_sealed_option') : ($lvl . '%') ?></span>
-                        </label>
-                    <?php endforeach; ?>
-                </div>
-            </div>
+            <?php endif; ?>
 
             <div class="form-group mt-2">
                 <label for="notes"><?= __('provision_notes') ?></label>
@@ -135,16 +150,30 @@ ob_start();
     </form>
 
     <?php if ($isEdit): ?>
+        <?php
+            $deleteTitle = $isGroupEdit
+                ? str_replace('{count}', (string)$groupTotalUnits, __('delete_provision_group'))
+                : __('delete_provision');
+            $deleteWarning = $isGroupEdit
+                ? str_replace('{count}', (string)$groupTotalUnits, __('delete_provision_group_warning'))
+                : __('delete_provision_warning');
+            $deleteConfirm = $isGroupEdit
+                ? str_replace('{count}', (string)$groupTotalUnits, __('confirm_delete_provision_group'))
+                : __('confirm_delete_provision');
+        ?>
         <div class="glass-card mt-4" style="border-color: rgba(239, 68, 68, 0.25);">
             <div class="d-flex justify-content-between align-items-center" style="gap: 1rem; flex-wrap: wrap;">
                 <div>
-                    <h3 style="color: var(--error); margin-bottom: 0.25rem;"><?= __('delete_provision') ?></h3>
-                    <p class="text-muted text-sm" style="margin: 0;"><?= __('delete_provision_warning') ?></p>
+                    <h3 style="color: var(--error); margin-bottom: 0.25rem;"><?= htmlspecialchars($deleteTitle) ?></h3>
+                    <p class="text-muted text-sm" style="margin: 0;"><?= htmlspecialchars($deleteWarning) ?></p>
                 </div>
-                <form action="?route=boat_provision_delete" method="POST" style="margin: 0;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_provision')) ?>');">
+                <form action="?route=boat_provision_delete" method="POST" style="margin: 0;" onsubmit="return confirm('<?= addslashes($deleteConfirm) ?>');">
                     <?= \App\Core\Csrf::field() ?>
                     <input type="hidden" name="provision_id" value="<?= (int)$provision->id ?>">
-                    <button type="submit" class="btn btn-outline btn-sm" style="color: var(--error); border-color: rgba(239,68,68,0.4);"><?= __('delete_provision') ?></button>
+                    <?php if ($isGroupEdit): ?>
+                        <input type="hidden" name="delete_scope" value="group">
+                    <?php endif; ?>
+                    <button type="submit" class="btn btn-outline btn-sm" style="color: var(--error); border-color: rgba(239,68,68,0.4);"><?= htmlspecialchars($deleteTitle) ?></button>
                 </form>
             </div>
         </div>

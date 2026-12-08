@@ -63,6 +63,13 @@ class BoatProvisionController extends BoatResourceController {
         }
 
         $boat = $this->requireBoatAccess($provision->boat_id, $userId);
+        $groupMembers = $provision->findGroupMembers();
+        $groupTotalUnits = 0;
+        foreach ($groupMembers as $m) {
+            $groupTotalUnits += max(1, (int)$m->quantity);
+        }
+        $isGroupEdit = $groupTotalUnits > 1;
+
         require SRC_PATH . '/Views/boat_provision_form.php';
     }
 
@@ -78,8 +85,14 @@ class BoatProvisionController extends BoatResourceController {
         }
 
         $boat = $this->requireBoatAccess($provision->boat_id, $userId);
+        $groupMembers = $provision->findGroupMembers();
+        $groupTotalUnits = 0;
+        foreach ($groupMembers as $m) {
+            $groupTotalUnits += max(1, (int)$m->quantity);
+        }
+        $isGroupEdit = $groupTotalUnits > 1;
 
-        if (!$provision->updateFromArray($_POST)) {
+        if ($provision->updateGroupProductInfo($_POST) <= 0) {
             $error = __('provision_name_required');
             require SRC_PATH . '/Views/boat_provision_form.php';
             return;
@@ -102,7 +115,11 @@ class BoatProvisionController extends BoatResourceController {
         }
 
         $boat = $this->requireBoatAccess($provision->boat_id, $userId);
-        $provision->delete();
+        if (($_POST['delete_scope'] ?? '') === 'group') {
+            $provision->deleteGroup();
+        } else {
+            $provision->delete();
+        }
 
         $_SESSION['flash_success'] = __('provision_deleted_success');
         header('Location: ?route=boat&id=' . $boat->id . '&tab=provisions');

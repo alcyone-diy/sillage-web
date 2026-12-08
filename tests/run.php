@@ -765,6 +765,41 @@ test('BoatProvision CRUD, barcode FIFO, auto-delete at zero, alerts & OFF catego
     assertSame(true, $legacyOpened->isOpened(), 'Legacy opened item should be opened');
     assertSame(50, $legacyOpened->getRemainingPct(), 'Legacy opened item should default to 50%');
 
+    // Group-level edit updates shared product fields across all lots while preserving per-lot DLC & remaining_pct
+    $groupLots = \App\Models\BoatProvision::createUnits($boat->id, [
+        'name' => 'Coca Zero',
+        'brand' => 'Coca',
+        'barcode' => '5000112549829',
+        'category' => 'other',
+        'quantity' => 2,
+    ]);
+    $groupLots[0]->setExpiryDate('2027-01-10');
+    $groupLots[0]->setRemainingPct(75);
+    $groupLots[1]->setExpiryDate('2027-06-20');
+    assertSame(2, count($groupLots[0]->findGroupMembers()), 'findGroupMembers should find both barcoded lots');
+    $updatedRows = $groupLots[0]->updateGroupProductInfo([
+        'name' => 'Pack 12 Coca-Cola Zéro',
+        'brand' => 'Coca-Cola',
+        'barcode' => '5000112549829',
+        'category' => 'drinks',
+        'unit' => '12 x 33 cl',
+        'notes' => 'Coffre bâbord',
+    ]);
+    assertSame(2, $updatedRows, 'updateGroupProductInfo should update both lots');
+    $reloaded0 = \App\Models\BoatProvision::findById($groupLots[0]->id);
+    $reloaded1 = \App\Models\BoatProvision::findById($groupLots[1]->id);
+    assertSame('Pack 12 Coca-Cola Zéro', $reloaded0->name, 'Lot 0 name updated');
+    assertSame('Pack 12 Coca-Cola Zéro', $reloaded1->name, 'Lot 1 name updated');
+    assertSame('drinks', $reloaded1->category, 'Lot 1 category updated');
+    assertSame('12 x 33 cl', $reloaded1->unit, 'Lot 1 unit updated');
+    assertSame('2027-01-10', $reloaded0->expiry_date, 'Lot 0 expiry preserved');
+    assertSame(75, $reloaded0->getRemainingPct(), 'Lot 0 remaining_pct preserved');
+    assertSame('2027-06-20', $reloaded1->expiry_date, 'Lot 1 expiry preserved');
+    assertSame(100, $reloaded1->getRemainingPct(), 'Lot 1 remaining_pct preserved');
+    $deletedGroup = $reloaded0->deleteGroup();
+    assertSame(2, $deletedGroup, 'deleteGroup should delete all lots in the group');
+    assertSame([], \App\Models\BoatProvision::findByBoatAndBarcode($boat->id, '5000112549829'), 'Group barcode should be empty after deleteGroup');
+
     // createUnits creates individual rows that can each receive a distinct expiry date
     $sauces = \App\Models\BoatProvision::createUnits($boat->id, [
         'name' => 'Sauce Panzani',
