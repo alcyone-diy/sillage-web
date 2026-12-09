@@ -5,9 +5,11 @@
 require_once __DIR__ . '/../src/config.php';
 
 // Start session AFTER autoloader so that objects in session are unserialized correctly
+// X-Forwarded-Proto is deliberately ignored: any client can forge it, and o2switch's PowerBoost
+// front end already sets HTTPS=on / SERVER_PORT=443 itself (checked on production, 2026-12-09).
+// Only trust it again behind a proxy you control (e.g. Cloudflare), and only from that proxy's IPs.
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-    || (($_SERVER['SERVER_PORT'] ?? null) == 443)
-    || (strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    || (($_SERVER['SERVER_PORT'] ?? null) == 443);
 
 // Baseline HTTP security headers (camera=(self) required for provisions barcode scanner)
 header('X-Content-Type-Options: nosniff');

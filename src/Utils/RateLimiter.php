@@ -134,8 +134,10 @@ class RateLimiter {
     /**
      * Normalizes the client IP into a rate-limit key. IPv6 clients are grouped by /64,
      * since one subscriber typically controls a whole /64 and could otherwise rotate
-     * addresses to dodge per-IP limits. REMOTE_ADDR is trusted because the site is not
-     * behind a reverse proxy; revisit this if one (e.g. Cloudflare) is added.
+     * addresses to dodge per-IP limits. REMOTE_ADDR is trusted because o2switch's PowerBoost
+     * front end already puts the real client IP there (checked on production 2026-12-09:
+     * REMOTE_ADDR matched the visitor's IP and X-Real-IP). Revisit this if another proxy
+     * (e.g. Cloudflare) is added, or every visitor would share the proxy's IP and limits.
      */
     public static function clientIpKey(?string $ip = null): string {
         $ip = $ip ?? (is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '');
