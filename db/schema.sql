@@ -179,7 +179,7 @@ CREATE INDEX IF NOT EXISTS idx_gpx_tracks_file_hash ON gpx_tracks(file_hash);
 CREATE INDEX IF NOT EXISTS idx_gpx_tracks_track_uuid ON gpx_tracks(track_uuid);
 
 -- Generic rate limiting (see App\Utils\RateLimiter): bucket = HMAC-SHA256 of "<action>|<key>" keyed with
--- RATE_LIMIT_SECRET, expires_at = Unix timestamp after which the row is purged (hit time + action window)
+-- the generated data/rate_limit_secret (or RATE_LIMIT_SECRET), expires_at = Unix timestamp after which the row is purged (hit time + action window)
 CREATE TABLE IF NOT EXISTS rate_limits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     bucket CHAR(64) NOT NULL,

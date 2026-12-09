@@ -1290,6 +1290,55 @@ test('RateLimiter enforces sliding windows, purges expired rows at once, groups 
     assertSame('ip:unknown', $R::clientIpKey('not-an-ip'), 'Garbage input falls back to a fixed key');
 });
 
+test('RateLimiter generates its key file once, atomically, and fails closed when it cannot', function () {
+    $R = \App\Utils\RateLimiter::class;
+    $dir = DATA_PATH . '/rls_test_' . bin2hex(random_bytes(4));
+    mkdir($dir, 0700, true);
+    $path = $dir . '/' . \App\Utils\RateLimiter::SECRET_FILE;
+
+    // First use creates a 64-hex key, readable by the owner only
+    $first = $R::loadOrCreateSecretFile($path);
+    assertTrue((bool)preg_match('/^[0-9a-f]{64}$/', $first), 'Generated key is 64 hex characters');
+    assertSame(0600, fileperms($path) & 0777, 'Key file is owner-only (0600)');
+    assertSame([\App\Utils\RateLimiter::SECRET_FILE], array_values(array_diff(scandir($dir), ['.', '..'])), 'No temporary file is left behind');
+
+    // Later uses read the same key instead of generating a new one
+    assertSame($first, $R::loadOrCreateSecretFile($path), 'Existing key is reused');
+
+    // A concurrent creator that won the race keeps its key (link() never overwrites)
+    $other = $dir . '/race';
+    file_put_contents($other, str_repeat('b', 64));
+    assertSame(str_repeat('b', 64), $R::loadOrCreateSecretFile($other), 'An existing key file is never replaced');
+
+    // Corrupt key: refuse rather than hash with a weak key, and leave the file for inspection
+    file_put_contents($path, 'short');
+    $threw = false;
+    try {
+        $R::loadOrCreateSecretFile($path);
+    } catch (\RuntimeException $e) {
+        $threw = true;
+    }
+    assertTrue($threw, 'Corrupt key file must throw');
+    assertSame('short', file_get_contents($path), 'Corrupt key file is not silently overwritten');
+
+    // Missing directory: no fallback to the system temp dir, where the key would not persist
+    $threw = false;
+    try {
+        $R::loadOrCreateSecretFile($dir . '/missing/' . \App\Utils\RateLimiter::SECRET_FILE);
+    } catch (\RuntimeException $e) {
+        $threw = true;
+    }
+    assertTrue($threw, 'Unwritable or missing data directory must throw');
+
+    array_map('unlink', glob($dir . '/*'));
+    rmdir($dir);
+
+    // In this test run RATE_LIMIT_SECRET is defined and valid, so it takes precedence over any file
+    $R::resetSecretCache();
+    assertSame(hash_hmac('sha256', 'login_ip|k', RATE_LIMIT_SECRET), $R::bucket('login_ip', 'k'), 'Configured RATE_LIMIT_SECRET wins over the generated file');
+    assertTrue(!is_file(DATA_PATH . '/' . \App\Utils\RateLimiter::SECRET_FILE), 'No key file is generated when the secret is configured');
+});
+
 test('Exception messages are logged server-side, never sent to clients', function () {
     // Source-level guard: these exception messages can expose library internals or the database path
     $passkeySrc = (string)file_get_contents(SRC_PATH . '/Controllers/PasskeyController.php');

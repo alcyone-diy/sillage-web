@@ -83,7 +83,7 @@ From the design phase, the application is intended to be multi-user and finely m
 
 ### `rate_limits` Table (Brute-force & abuse protection, see `Utils\RateLimiter`)
 *   `id` (PK, INT)
-*   `bucket` (CHAR(64)) - HMAC-SHA256 of `<action>|<key>` keyed with `RATE_LIMIT_SECRET` (IPs and emails are never stored in clear, and cannot be brute-forced back without the secret).
+*   `bucket` (CHAR(64)) - HMAC-SHA256 of `<action>|<key>` keyed with a secret generated automatically in `data/rate_limit_secret` (or `RATE_LIMIT_SECRET` from `src/config.local.php` if defined). IPs and emails are never stored in clear, and cannot be brute-forced back without the secret.
 *   `expires_at` (INT) - Unix timestamp = hit time + the action's window (15 min or 1 h); expired rows are deleted on every rate-limit check.
 
 ### `user_passkeys` Table (WebAuthn / Passkeys)

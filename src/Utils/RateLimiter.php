@@ -8,8 +8,9 @@ namespace App\Utils;
  * exceeded when a bucket holds `max` unexpired rows. Expired rows are deleted on every
  * check, so client data (hashed IPs, emails) is kept only as long as it is needed.
  *
- * Buckets are HMAC-SHA256 of "<action>|<key>" keyed with RATE_LIMIT_SECRET: a plain hash
- * would not protect IPv4 addresses, whose ~4 billion values are trivially brute-forced.
+ * Buckets are HMAC-SHA256 of "<action>|<key>" keyed with a secret (see secret(): generated
+ * automatically in data/, or RATE_LIMIT_SECRET if configured): a plain hash would not protect
+ * IPv4 addresses, whose ~4 billion values are trivially brute-forced.
  *
  * Check-then-hit is not atomic: two concurrent requests may both pass the check.
  * That small overshoot is acceptable for brute-force and abuse throttling.
@@ -33,18 +34,82 @@ class RateLimiter {
         return is_string($secret) && strlen($secret) >= self::MIN_SECRET_LENGTH;
     }
 
+    /** File name, inside DATA_PATH, of the automatically generated HMAC key. */
+    public const SECRET_FILE = 'rate_limit_secret';
+
+    private static ?string $cachedSecret = null;
+
     /**
-     * Fails closed: without a proper secret the hashes would be reversible, so refuse to run
-     * rather than silently storing weakly protected IPs. install.sh generates the secret.
+     * Returns the HMAC key. A valid RATE_LIMIT_SECRET from src/config.local.php wins (existing
+     * installs keep their key); otherwise the key is generated once and kept in data/, so a
+     * deployment can no longer break logins by forgetting to configure it (as on 2026-12-09).
      */
     private static function secret(): string {
-        $secret = defined('RATE_LIMIT_SECRET') ? RATE_LIMIT_SECRET : null;
+        if (self::$cachedSecret !== null) {
+            return self::$cachedSecret;
+        }
+        if (defined('RATE_LIMIT_SECRET')) {
+            if (self::isValidSecret(RATE_LIMIT_SECRET)) {
+                return self::$cachedSecret = RATE_LIMIT_SECRET;
+            }
+            // A bad override must not take the site down: log it and use the generated key instead
+            error_log('RateLimiter: RATE_LIMIT_SECRET in src/config.local.php is shorter than '
+                . self::MIN_SECRET_LENGTH . ' characters and is ignored; using the generated key in data/.');
+        }
+        return self::$cachedSecret = self::loadOrCreateSecretFile(DATA_PATH . '/' . self::SECRET_FILE);
+    }
+
+    /**
+     * Reads the key file, creating it with a fresh random key if it does not exist yet.
+     *
+     * Creation is atomic even under concurrent first requests: the key is fully written to a
+     * temporary file, then hard-linked to its final name. link() fails if another request won
+     * the race, in which case its (complete) key is read instead, so all requests share one key.
+     *
+     * Still fails closed when the key cannot be stored (unwritable data/, which would also break
+     * GPX uploads) or the file is corrupt: never fall back to unkeyed, reversible hashes.
+     */
+    public static function loadOrCreateSecretFile(string $path): string {
+        if (!is_file($path)) {
+            $dir = dirname($path);
+            // Checked first because tempnam() would otherwise fall back to the system temp dir
+            // (with a notice), where the key would not survive.
+            $tmp = (is_dir($dir) && is_writable($dir)) ? @tempnam($dir, 'rls_') : false;
+            // Belt and braces against that fallback. Real paths are compared because tempnam()
+            // resolves symlinks (e.g. /var -> /private/var on macOS).
+            if ($tmp === false || realpath(dirname($tmp)) !== realpath($dir)) {
+                if ($tmp !== false) {
+                    @unlink($tmp);
+                }
+                error_log("RateLimiter: cannot create the rate-limit key in {$dir} (directory missing or not writable)");
+                throw new \RuntimeException('Rate-limit key cannot be created');
+            }
+            $written = file_put_contents($tmp, bin2hex(random_bytes(32)));
+            @chmod($tmp, 0600);
+            if ($written !== 64) {
+                @unlink($tmp);
+                throw new \RuntimeException('Rate-limit key cannot be written');
+            }
+            // Fails harmlessly if a concurrent request created the file first
+            if (!@link($tmp, $path) && !is_file($path)) {
+                // Filesystem without hard links: rename() still lands a complete file atomically
+                @rename($tmp, $path);
+            }
+            @unlink($tmp);
+        }
+
+        $secret = @file_get_contents($path);
+        $secret = is_string($secret) ? trim($secret) : '';
         if (!self::isValidSecret($secret)) {
-            error_log('RateLimiter: RATE_LIMIT_SECRET must be defined in src/config.local.php (at least '
-                . self::MIN_SECRET_LENGTH . ' characters, e.g. openssl rand -hex 32)');
-            throw new \RuntimeException('RATE_LIMIT_SECRET is not configured');
+            error_log("RateLimiter: the rate-limit key in {$path} is unreadable or corrupt; delete the file to regenerate it");
+            throw new \RuntimeException('Rate-limit key is invalid');
         }
         return $secret;
+    }
+
+    /** Test hook: forget the key resolved earlier in this process. */
+    public static function resetSecretCache(): void {
+        self::$cachedSecret = null;
     }
 
     public static function bucket(string $action, string $key): string {
