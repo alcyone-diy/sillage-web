@@ -4,6 +4,13 @@
 // Load configuration (including composer autoloader)
 require_once __DIR__ . '/../src/config.php';
 
+// Installed first so that any later failure gives a clean 500 instead of a PHP error page.
+// Loaded explicitly because the App autoloader is only registered further down.
+// SITE_DOMAIN is 'localhost' only for local development (see config.php): elsewhere,
+// PHP warnings/errors are logged but never displayed, whatever the hosting's display_errors.
+require_once SRC_PATH . '/Core/ErrorHandler.php';
+\App\Core\ErrorHandler::register(SITE_DOMAIN === 'localhost');
+
 // Start session AFTER autoloader so that objects in session are unserialized correctly
 // X-Forwarded-Proto is deliberately ignored: any client can forge it, and o2switch's PowerBoost
 // front end already sets HTTPS=on / SERVER_PORT=443 itself (checked on production, 2026-12-09).

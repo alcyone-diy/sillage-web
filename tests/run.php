@@ -1306,6 +1306,43 @@ test('Exception messages are logged server-side, never sent to clients', functio
     }
 });
 
+test('Global error handler answers a clean 500 (JSON on API routes) and is installed first', function () {
+    $H = \App\Core\ErrorHandler::class;
+
+    // API detection matches the router / CSRF middleware rules
+    assertSame(true, $H::isJsonRequest('api/passkey/login/verify'), 'api/ route is JSON');
+    assertSame(true, $H::isJsonRequest('/api/'), 'Bare api route is JSON');
+    assertSame(true, $H::isJsonRequest('delete_track', 'application/json'), 'Accept: application/json is JSON');
+    assertSame(true, $H::isJsonRequest('regenerate_token', '', 'application/json; charset=utf-8'), 'JSON request body is JSON');
+    assertSame(false, $H::isJsonRequest('dashboard', 'text/html'), 'Regular page is HTML');
+    assertSame(false, $H::isJsonRequest('apix'), 'Route merely starting with "api" is not an API route');
+
+    // JSON response parses, carries the keys the front-end reads, and is a 500
+    $json = $H::buildResponse(true);
+    assertSame(500, $json['status'], 'JSON error is a 500');
+    assertTrue(str_starts_with($json['content_type'], 'application/json'), 'JSON error has a JSON content type');
+    $decoded = json_decode($json['body'], true);
+    assertTrue(is_array($decoded) && $decoded['success'] === false && $decoded['error'] !== '', 'JSON error body is valid JSON with an error message');
+
+    $html = $H::buildResponse(false);
+    assertSame(500, $html['status'], 'HTML error is a 500');
+    assertTrue(str_starts_with($html['content_type'], 'text/html'), 'HTML error has an HTML content type');
+
+    // Neither response may carry exception details or the PHP error page markup
+    foreach ([$json['body'], $html['body']] as $body) {
+        assertTrue(!str_contains($body, 'Fatal error') && !str_contains($body, '.php') && !str_contains($body, 'Stack trace'), 'Error response leaks no PHP details');
+    }
+
+    // Registered right after config.php, before anything that can throw (session, database, routing)
+    $indexSrc = (string)file_get_contents(PUBLIC_PATH . '/index.php');
+    $registerPos = strpos($indexSrc, 'ErrorHandler::register(');
+    assertTrue($registerPos !== false, 'index.php must register the error handler');
+    foreach (['session_start()', 'Database::initIfNeeded()', '->dispatch('] as $later) {
+        $pos = strpos($indexSrc, $later);
+        assertTrue($pos !== false && $registerPos < $pos, "Error handler must be registered before {$later}");
+    }
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');
