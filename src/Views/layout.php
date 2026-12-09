@@ -159,7 +159,7 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous"></script>
     <?php endif; ?>
-    <script>
+    <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
         window.CSRF_TOKEN = <?= json_encode(\App\Core\Csrf::token()) ?>;
         window.APP_LANG = {
             filesReadyToUpload: <?= json_encode(__('files_ready_to_upload')) ?>,
@@ -172,7 +172,7 @@
         };
     </script>
     <script src="js/app.js?v=<?= @filemtime(PUBLIC_PATH . '/js/app.js') ?: 1 ?>"></script>
-    <script>
+    <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
         document.addEventListener('DOMContentLoaded', () => {
             const toasts = document.querySelectorAll('.toast');
             toasts.forEach(toast => {

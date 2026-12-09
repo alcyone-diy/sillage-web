@@ -22,7 +22,7 @@ ob_start();
                 <div id="turnstile-container" class="cf-turnstile" data-sitekey="<?= htmlspecialchars(TURNSTILE_SITE_KEY) ?>" data-callback="onTurnstileSuccess" data-theme="light"></div>
                 <a href="#" id="contact-link" class="btn btn-primary" style="display: none; align-items: center; gap: 0.5rem;"></a>
                 
-                <script>
+                <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
                     function onTurnstileSuccess(token) {
                         var formData = new FormData();
                         formData.append('cf-turnstile-response', token);

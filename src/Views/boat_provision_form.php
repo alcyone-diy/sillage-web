@@ -167,7 +167,7 @@ ob_start();
                     <h3 style="color: var(--error); margin-bottom: 0.25rem;"><?= htmlspecialchars($deleteTitle) ?></h3>
                     <p class="text-muted text-sm" style="margin: 0;"><?= htmlspecialchars($deleteWarning) ?></p>
                 </div>
-                <form action="?route=boat_provision_delete" method="POST" style="margin: 0;" onsubmit="return confirm('<?= addslashes($deleteConfirm) ?>');">
+                <form action="?route=boat_provision_delete" method="POST" style="margin: 0;" data-confirm="<?= htmlspecialchars($deleteConfirm, ENT_QUOTES, 'UTF-8') ?>">
                     <?= \App\Core\Csrf::field() ?>
                     <input type="hidden" name="provision_id" value="<?= (int)$provision->id ?>">
                     <?php if ($isGroupEdit): ?>
@@ -180,7 +180,7 @@ ob_start();
     <?php endif; ?>
 </div>
 
-<script>
+<script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
 document.addEventListener('DOMContentLoaded', function() {
     const btn = document.getElementById('btnLookupBarcode');
     const barcodeInput = document.getElementById('barcode');
@@ -191,7 +191,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const code = barcodeInput.value.trim();
         if (!code) return;
         btn.disabled = true;
-        statusEl.textContent = '<?= addslashes(__('provision_lookup_loading')) ?>';
+        statusEl.textContent = <?= json_encode(__('provision_lookup_loading')) ?>;
         try {
             const resp = await fetch('?route=api/boat/provisions/lookup&barcode=' + encodeURIComponent(code));
             const data = await resp.json();
@@ -204,15 +204,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (data.lookup.brand) brandEl.value = data.lookup.brand;
                 if (data.lookup.unit) unitEl.value = data.lookup.unit;
                 if (data.lookup.category && catEl) catEl.value = data.lookup.category;
-                statusEl.textContent = '<?= addslashes(__('provision_lookup_found')) ?>';
+                statusEl.textContent = <?= json_encode(__('provision_lookup_found')) ?>;
             } else if (resp.status === 429 && data.error) {
                 // Hourly lookup quota reached: say so instead of a misleading "not found"
                 statusEl.textContent = data.error;
             } else {
-                statusEl.textContent = '<?= addslashes(__('provision_lookup_not_found')) ?>';
+                statusEl.textContent = <?= json_encode(__('provision_lookup_not_found')) ?>;
             }
         } catch (err) {
-            statusEl.textContent = '<?= addslashes(__('provision_lookup_error')) ?>';
+            statusEl.textContent = <?= json_encode(__('provision_lookup_error')) ?>;
         } finally {
             btn.disabled = false;
         }

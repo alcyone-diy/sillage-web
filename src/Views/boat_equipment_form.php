@@ -157,7 +157,7 @@ ob_start();
     </form>
 
     <?php if ($isEdit): ?>
-        <form action="?route=boat_equipment_delete" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_equipment')) ?>');">
+        <form action="?route=boat_equipment_delete" method="POST" style="margin-top: 1rem; text-align: center;" data-confirm="<?= htmlspecialchars(__('confirm_delete_equipment'), ENT_QUOTES, 'UTF-8') ?>">
             <?= \App\Core\Csrf::field() ?>
             <input type="hidden" name="equipment_id" value="<?= (int)$equipment->id ?>">
             <button type="submit" class="btn" style="background: transparent; color: #dc3545; text-decoration: underline; border: none; padding: 0; cursor: pointer;"><?= __('delete_equipment') ?></button>

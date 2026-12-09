@@ -84,7 +84,7 @@ ob_start();
     </table>
 </div>
 
-<script>
+<script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
 document.getElementById('btn-recalculate').addEventListener('click', function() {
     if (!confirm("Voulez-vous recalculer toutes les traces GPX avec le nouvel intervalle de <?= round(STATS_CALC_INTERVAL / 60, 1) ?> minutes ?\n\nCela réanalysera les fichiers GPX d'origine, mettra à jour les distances et vitesses en base et régénérera les données des cartes.")) {
         return;

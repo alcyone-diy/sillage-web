@@ -172,7 +172,7 @@ ob_start();
     </form>
 
     <?php if ($isEdit && !empty($canDeleteBoat)): ?>
-        <form action="?route=delete_boat" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_boat')) ?>');">
+        <form action="?route=delete_boat" method="POST" style="margin-top: 1rem; text-align: center;" data-confirm="<?= htmlspecialchars(__('confirm_delete_boat'), ENT_QUOTES, 'UTF-8') ?>">
             <?= \App\Core\Csrf::field() ?>
             <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
             <button type="submit" class="btn" style="background: transparent; color: #dc3545; text-decoration: underline; border: none; padding: 0; cursor: pointer;"><?= __('delete_boat') ?></button>

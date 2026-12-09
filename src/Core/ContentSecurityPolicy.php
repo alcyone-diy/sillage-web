@@ -2,22 +2,39 @@
 namespace App\Core;
 
 /**
- * Content-Security-Policy, step 1: an allowlist of the origins the pages really load from.
+ * Content-Security-Policy: an allowlist of the origins the pages really load from, and no
+ * inline script unless the site itself wrote it.
  *
- * Still allows inline scripts and styles ('unsafe-inline'): the views contain inline <script>
- * blocks, onclick/onsubmit handlers and many style="" attributes. Step 2 is to move that code
- * to files and drop 'unsafe-inline' for scripts, which is what fully blocks injected scripts.
- * Even now, the policy stops pages from loading scripts from or sending data to unknown
- * origins, and blocks plugins, <base> hijacking and foreign form targets.
+ * Inline <script> blocks written by the views carry a per-request nonce (see nonce()): the
+ * browser runs those and refuses any injected script, which has no way to guess the nonce.
+ * Inline event handlers (onclick="...") cannot carry a nonce and are therefore not allowed:
+ * attach listeners from a nonce'd block or a .js file instead (forms needing a confirmation
+ * use data-confirm, handled in public/js/app.js).
+ *
+ * Inline styles are still allowed ('unsafe-inline' in style-src): the views use many style=""
+ * attributes. They cannot run code, so the remaining risk is limited to page defacement.
  *
  * When adding a CDN, map tile server or widget, add its origin here or the browser will
  * silently block it (check the browser console for "Content-Security-Policy" errors).
  */
 class ContentSecurityPolicy {
+    private static ?string $nonce = null;
+
+    /**
+     * Per-request nonce for inline <script> blocks: <script nonce="<?= ContentSecurityPolicy::nonce() ?>">.
+     * Generated once per request so the header and every block of the page share it. Pages must
+     * never be cached and served to someone else with a stale nonce: they are not (the session
+     * sends Cache-Control: no-store).
+     */
+    public static function nonce(): string {
+        return self::$nonce ??= base64_encode(random_bytes(18));
+    }
+
     /**
      * @param string[] $oauthRedirectUris allowed OAuth redirect URIs (see Auth::allowedOAuthRedirectUris())
+     * @param string $nonce nonce allowing the page's own inline <script> blocks (see nonce())
      */
-    public static function build(array $oauthRedirectUris): string {
+    public static function build(array $oauthRedirectUris, string $nonce): string {
         // CDN sources are pinned to the exact package versions used (paths act as prefixes),
         // since unpkg/jsdelivr would otherwise serve any npm package to an injected <script>.
         $leaflet = 'https://unpkg.com/leaflet@1.9.4/';
@@ -27,7 +44,10 @@ class ContentSecurityPolicy {
 
         $directives = [
             'default-src' => ["'self'"],
-            'script-src' => ["'self'", "'unsafe-inline'", $leaflet, $qrScanner, $chartJs, $turnstile],
+            // No 'unsafe-inline': only nonce'd blocks and files from these origins run
+            'script-src' => ["'self'", "'nonce-" . $nonce . "'", $leaflet, $qrScanner, $chartJs, $turnstile],
+            // Inline event handlers (onclick=...) and javascript: URLs are refused outright
+            'script-src-attr' => ["'none'"],
             'style-src' => ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', $leaflet],
             'font-src' => ["'self'", 'https://fonts.gstatic.com'],
             // data: for icons embedded by the libraries, OSM tiles for the trip maps

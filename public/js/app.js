@@ -270,3 +270,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
+
+// Forms that need a confirmation declare it with data-confirm="message" instead of an inline
+// onsubmit="return confirm(...)": the Content-Security-Policy refuses inline event handlers.
+// Uses the native dialog, as the former inline handlers did.
+document.addEventListener('submit', (e) => {
+    const form = e.target;
+    if (form instanceof HTMLFormElement && form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
+        e.preventDefault();
+    }
+});

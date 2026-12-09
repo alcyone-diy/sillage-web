@@ -117,7 +117,7 @@ foreach ($equipmentList as $eqItem) {
         </div>
 
         <?php if (count($presentCategories) > 1): ?>
-            <script>
+            <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
             document.addEventListener('DOMContentLoaded', function() {
                 const filterBar = document.getElementById('equipmentCategoryFilter');
                 const grid = document.getElementById('equipmentGrid');

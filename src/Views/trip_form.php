@@ -4,6 +4,25 @@ $pageTitle = $isEdit ? __('edit_trip') . ' - ' . __('site_title') : __('log_a_tr
 ob_start();
 ?>
 <style>
+/* Hover effect in CSS rather than onmouseover/onmouseout: the CSP refuses inline event handlers */
+button.remove-link {
+    background: transparent;
+    border: none;
+    color: #dc3545;
+    cursor: pointer;
+    padding: 0.5rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s, opacity 0.2s;
+    opacity: 0.7;
+    flex-shrink: 0;
+}
+button.remove-link:hover {
+    background: rgba(220, 53, 69, 0.1);
+    opacity: 1;
+}
 .link-entry {
     transition: all 0.2s ease;
     border-radius: 8px;
@@ -221,7 +240,7 @@ ob_start();
                                 <div style="width: 1px; background: rgba(0,0,0,0.1); margin: 0.5rem 0;"></div>
                                 <input type="url" name="links_url[]" class="form-control flex-grow-1 link-field-inner" placeholder="<?= __('link_url') ?>" value="<?= htmlspecialchars($link->url) ?>" required style="border: none; border-radius: 0; background: transparent; box-shadow: none;">
                             </div>
-                            <button type="button" class="btn-icon remove-link" style="background: transparent; border: none; color: #dc3545; cursor: pointer; padding: 0.5rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: background 0.2s; opacity: 0.7; flex-shrink: 0;" onmouseover="this.style.background='rgba(220,53,69,0.1)'; this.style.opacity='1'" onmouseout="this.style.background='transparent'; this.style.opacity='0.7'" title="<?= __('remove_link') ?>">
+                            <button type="button" class="btn-icon remove-link" title="<?= __('remove_link') ?>">
                                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
                             </button>
                         </div>
@@ -302,13 +321,13 @@ ob_start();
     </form>
     
     <?php if ($isEdit && !empty($canDeleteTrip)): ?>
-    <form action="?route=delete_trip" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_delete_trip')) ?>');">
+    <form action="?route=delete_trip" method="POST" style="margin-top: 1rem; text-align: center;" data-confirm="<?= htmlspecialchars(__('confirm_delete_trip'), ENT_QUOTES, 'UTF-8') ?>">
         <?= \App\Core\Csrf::field() ?>
         <input type="hidden" name="trip_id" value="<?= $trip->id ?>">
         <button type="submit" class="btn" style="background: transparent; color: #dc3545; text-decoration: underline; border: none; padding: 0; cursor: pointer;"><?= __('delete_trip') ?></button>
     </form>
     <?php elseif ($isEdit && !empty($canLeaveTrip)): ?>
-    <form action="?route=leave_trip" method="POST" style="margin-top: 1rem; text-align: center;" onsubmit="return confirm('<?= addslashes(__('confirm_leave_trip')) ?>');">
+    <form action="?route=leave_trip" method="POST" style="margin-top: 1rem; text-align: center;" data-confirm="<?= htmlspecialchars(__('confirm_leave_trip'), ENT_QUOTES, 'UTF-8') ?>">
         <?= \App\Core\Csrf::field() ?>
         <input type="hidden" name="trip_id" value="<?= $trip->id ?>">
         <button type="submit" class="btn" style="background: transparent; color: #dc3545; text-decoration: underline; border: none; padding: 0; cursor: pointer;"><?= __('leave_trip') ?></button>
@@ -317,9 +336,10 @@ ob_start();
 </div>
 
 <?php
-$linkUrlPlaceholder = addslashes(__('link_url'));
-$linkLabelPlaceholder = addslashes(__('link_label'));
-$removeLinkPlaceholder = addslashes(__('remove_link'));
+// Interpolated into HTML attributes of the JS templates below: HTML-escape them (translations hold no backtick)
+$linkUrlPlaceholder = htmlspecialchars(__('link_url'), ENT_QUOTES, 'UTF-8');
+$linkLabelPlaceholder = htmlspecialchars(__('link_label'), ENT_QUOTES, 'UTF-8');
+$removeLinkPlaceholder = htmlspecialchars(__('remove_link'), ENT_QUOTES, 'UTF-8');
 $crewEmailPlaceholderJs = json_encode(__('trip_crew_email_placeholder'), JSON_UNESCAPED_UNICODE);
 $crewGuestPlaceholderJs = json_encode(__('trip_crew_guest_placeholder'), JSON_UNESCAPED_UNICODE);
 $crewBadgeSillageJs = json_encode(__('trip_crew_badge_sillage'), JSON_UNESCAPED_UNICODE);
@@ -327,8 +347,10 @@ $crewBadgeGuestJs = json_encode(__('trip_crew_badge_guest'), JSON_UNESCAPED_UNIC
 $crewRoleLabelJs = json_encode(__('crew_member'), JSON_UNESCAPED_UNICODE);
 $skipperRoleLabelJs = json_encode(__('is_skipper'), JSON_UNESCAPED_UNICODE);
 $removeLabelJs = json_encode(__('remove'), JSON_UNESCAPED_UNICODE);
+// Nonce read into a variable because heredocs cannot call static methods
+$cspNonce = \App\Core\ContentSecurityPolicy::nonce();
 $extraJs = <<<JS
-<script>
+<script nonce="{$cspNonce}">
 document.addEventListener('DOMContentLoaded', function() {
     const crewContainer = document.getElementById('crewContainer');
     const addSillageCrewBtn = document.getElementById('addSillageCrewBtn');
@@ -462,7 +484,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     <div style="width: 1px; background: rgba(0,0,0,0.1); margin: 0.5rem 0;"></div>
                     <input type="url" name="links_url[]" class="form-control flex-grow-1 link-field-inner" placeholder="{$linkUrlPlaceholder}" required style="border: none; border-radius: 0; background: transparent; box-shadow: none;">
                 </div>
-                <button type="button" class="btn-icon remove-link" style="background: transparent; border: none; color: #dc3545; cursor: pointer; padding: 0.5rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: background 0.2s; opacity: 0.7; flex-shrink: 0;" onmouseover="this.style.background='rgba(220,53,69,0.1)'; this.style.opacity='1'" onmouseout="this.style.background='transparent'; this.style.opacity='0.7'" title="{$removeLinkPlaceholder}">
+                <button type="button" class="btn-icon remove-link" title="{$removeLinkPlaceholder}">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="pointer-events: none;"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
                 </button>
             `;

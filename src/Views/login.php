@@ -24,7 +24,7 @@ ob_start();
     </div>
 
 <?php ob_start(); ?>
-<script>
+<script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
 // WebAuthn Helpers
 function recursiveBase64StrToArrayBuffer(obj) {
     let prefix = '=?BINARY?B?';

@@ -51,9 +51,13 @@ spl_autoload_register(function ($class) {
     }
 });
 
-// Content-Security-Policy (step 1, origin allowlist): sent here rather than with the other
-// security headers above because it needs the autoloader. See App\Core\ContentSecurityPolicy.
-header('Content-Security-Policy: ' . \App\Core\ContentSecurityPolicy::build(\App\Core\Auth::allowedOAuthRedirectUris()));
+// Content-Security-Policy (origin allowlist + nonce for the views' inline scripts): sent here
+// rather than with the other security headers above because it needs the autoloader.
+// See App\Core\ContentSecurityPolicy.
+header('Content-Security-Policy: ' . \App\Core\ContentSecurityPolicy::build(
+    \App\Core\Auth::allowedOAuthRedirectUris(),
+    \App\Core\ContentSecurityPolicy::nonce()
+));
 
 // Initialize database
 \App\Utils\Database::initIfNeeded();

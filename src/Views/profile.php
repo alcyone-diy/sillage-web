@@ -93,7 +93,7 @@ ob_start();
                 <?= htmlspecialchars($_SESSION['new_api_token_name']) ?>: <br>
                 <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.5rem;">
                     <code id="new-api-token" style="flex: 1; display: block; padding: 0.5rem; background: rgba(0,0,0,0.2); border-radius: 4px; margin: 0;"><?= htmlspecialchars($_SESSION['new_api_token']) ?></code>
-                    <button type="button" class="btn btn-primary btn-sm" style="margin: 0; white-space: nowrap;" onclick="copyNewApiToken(this)"><?= __('copy') ?></button>
+                    <button type="button" class="btn btn-primary btn-sm" style="margin: 0; white-space: nowrap;" id="copyNewApiTokenBtn"><?= __('copy') ?></button>
                 </div>
                 <p class="text-sm mt-2 mb-0 text-warning"><?= __('api_token_warning') ?></p>
             </div>
@@ -139,7 +139,7 @@ ob_start();
     </div>
 </div>
 <?php ob_start(); ?>
-<script>
+<script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
 function recursiveBase64StrToArrayBuffer(obj) {
     let prefix = '=?BINARY?B?';
     let suffix = '?=';
@@ -175,6 +175,9 @@ function arrayBufferToBase64(buffer) {
     }
     return window.btoa(binary);
 }
+
+// Bound here rather than with onclick="": the CSP refuses inline event handlers
+document.getElementById('copyNewApiTokenBtn')?.addEventListener('click', function () { copyNewApiToken(this); });
 
 function copyNewApiToken(btn) {
     const el = document.getElementById('new-api-token');

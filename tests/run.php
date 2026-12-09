@@ -1399,11 +1399,38 @@ test('Global error handler answers a clean 500 (JSON on API routes) and is insta
 
 test('Content-Security-Policy allowlists every external origin the pages use, and nothing broader', function () {
     $C = \App\Core\ContentSecurityPolicy::class;
-    $policy = $C::build(['sillage://auth/callback']);
+    $nonce = $C::nonce();
+    $policy = $C::build(['sillage://auth/callback'], $nonce);
     $directives = [];
     foreach (explode(';', $policy) as $part) {
         $tokens = preg_split('/\s+/', trim($part));
         $directives[array_shift($tokens)] = $tokens;
+    }
+
+    // Inline scripts: only the page's own nonce'd blocks, never inline handlers
+    assertTrue((bool)preg_match('/^[A-Za-z0-9+\/]{24}$/', $nonce), 'Nonce is 18 random bytes in base64');
+    assertSame($nonce, $C::nonce(), 'Nonce is stable within a request (header and views share it)');
+    assertTrue(!in_array("'unsafe-inline'", $directives['script-src'], true), 'script-src does not allow arbitrary inline scripts');
+    assertTrue(in_array("'nonce-{$nonce}'", $directives['script-src'], true), 'script-src allows the request nonce');
+    assertSame(["'none'"], $directives['script-src-attr'] ?? null, 'Inline event handlers are refused');
+
+    // Every inline <script> block of the views carries the nonce, and no view uses inline handlers
+    // (the CSP would silently break those in the browser)
+    foreach (array_merge(glob(SRC_PATH . '/Views/*.php'), glob(SRC_PATH . '/Views/*/*.php')) as $file) {
+        $view = (string)file_get_contents($file);
+        preg_match_all('/<script\b(?![^>]*\bsrc=)[^>]*>/i', $view, $tags);
+        foreach ($tags[0] as $tag) {
+            // JSON data blocks are never executed, so the CSP does not apply to them
+            if (preg_match('/\btype\s*=\s*["\']application\/(ld\+)?json["\']/i', $tag)) {
+                continue;
+            }
+            assertTrue(str_contains($tag, 'nonce='), basename($file) . " has an inline script without nonce: {$tag}");
+        }
+        assertTrue(!preg_match('/<[a-z][^>]*\son[a-z]+\s*=/i', $view), basename($file) . ' must not use inline event handlers (onclick=...)');
+        assertTrue(!preg_match('/href\s*=\s*["\']\s*javascript:/i', $view), basename($file) . ' must not use javascript: links');
+    }
+    foreach (glob(PUBLIC_PATH . '/js/*.js') as $file) {
+        assertTrue(!preg_match('/<[a-z][^>]*\son[a-z]+\s*=/i', (string)file_get_contents($file)), basename($file) . ' must not generate inline event handlers');
     }
 
     // Hardening directives

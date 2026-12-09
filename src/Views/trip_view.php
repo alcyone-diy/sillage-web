@@ -112,8 +112,8 @@ ob_start();
             </div>
             <?php if ($trip->visibility === 'unlisted'): ?>
                 <div class="share-link-box">
-                    <button class="btn btn-outline btn-sm" id="copyBtn" data-token="<?= htmlspecialchars($trip->unlisted_token) ?>" onclick="copyShareUrl()"><?= __('copy_link') ?></button>
-                    <button class="btn btn-outline btn-sm" onclick="regenerateToken(<?= $trip->id ?>)" title="<?= htmlspecialchars(__('generate_new_link')) ?>"><?= __('regenerate') ?></button>
+                    <button class="btn btn-outline btn-sm" id="copyBtn" data-token="<?= htmlspecialchars($trip->unlisted_token) ?>"><?= __('copy_link') ?></button>
+                    <button class="btn btn-outline btn-sm" id="regenerateLinkBtn" data-trip-id="<?= (int)$trip->id ?>" title="<?= htmlspecialchars(__('generate_new_link')) ?>"><?= __('regenerate') ?></button>
                 </div>
             <?php endif; ?>
         </div>
@@ -128,7 +128,7 @@ ob_start();
     </div>
 <?php else: ?>
     <!-- Pass tracks data to JS securely -->
-    <script>
+    <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
         window.TRIP_DATA = <?= json_encode($tracksData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         window.TRIP_LANG = {
             distance: "<?= __('distance') ?>",
@@ -204,7 +204,13 @@ ob_start();
 $content = ob_get_clean();
 ob_start();
 ?>
-<script>
+<script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
+// Bound here rather than with onclick="": the CSP refuses inline event handlers
+document.getElementById('copyBtn')?.addEventListener('click', copyShareUrl);
+document.getElementById('regenerateLinkBtn')?.addEventListener('click', function () {
+    regenerateToken(parseInt(this.dataset.tripId, 10));
+});
+
 function copyShareUrl() {
     var btn = document.getElementById("copyBtn");
     if (!btn) return;

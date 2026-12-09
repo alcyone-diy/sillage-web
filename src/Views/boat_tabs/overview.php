@@ -205,7 +205,7 @@ if ((int)($provisionsSummary['alerts_count'] ?? 0) > 0) {
         </form>
 
         <?php if ($isSharedBoat): ?>
-            <form action="?route=boat_leave" method="POST" class="mt-3" style="text-align: right;" onsubmit="return confirm('<?= addslashes(__('confirm_leave_boat')) ?>');">
+            <form action="?route=boat_leave" method="POST" class="mt-3" style="text-align: right;" data-confirm="<?= htmlspecialchars(__('confirm_leave_boat'), ENT_QUOTES, 'UTF-8') ?>">
                 <?= \App\Core\Csrf::field() ?>
                 <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
                 <button type="submit" class="btn btn-outline btn-sm" style="color: var(--error); border-color: rgba(239,68,68,0.3);"><?= __('leave_coownership') ?></button>
