@@ -222,6 +222,26 @@ button.remove-link:hover {
                 <?php endforeach; ?>
             </div>
 
+            <?php if (!empty($pendingCrewInvitations)): ?>
+                <div class="crew-pending mt-2 mb-2">
+                    <span class="text-muted text-sm"><?= __('trip_crew_pending_title') ?></span>
+                    <ul class="coowners-list mt-1">
+                        <?php foreach ($pendingCrewInvitations as $invitation): ?>
+                            <li class="coowner-row coowner-row-pending">
+                                <div>
+                                    <strong><?= htmlspecialchars((string)$invitation->invitee_username) ?></strong>
+                                    <span class="text-muted text-sm">· <?= $invitation->role === 'skipper' ? __('is_skipper') : __('crew_member') ?></span>
+                                </div>
+                                <div class="d-flex align-items-center" style="gap: 0.5rem;">
+                                    <span class="badge badge-pending">⏳ <?= __('invitation_pending_badge') ?></span>
+                                    <button type="submit" form="cancelInvitation<?= (int)$invitation->id ?>" class="btn btn-outline btn-sm"><?= __('invitation_cancel') ?></button>
+                                </div>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+            <?php endif; ?>
+
             <div class="crew-add-actions mt-2">
                 <button type="button" id="addSillageCrewBtn" class="btn btn-outline" style="font-size: 0.9rem; padding: 0.5rem 1rem;"><?= __('trip_crew_add_sillage_btn') ?></button>
                 <button type="button" id="addGuestCrewBtn" class="btn btn-outline" style="font-size: 0.9rem; padding: 0.5rem 1rem;"><?= __('trip_crew_add_guest_btn') ?></button>
@@ -319,6 +339,13 @@ button.remove-link:hover {
             <button type="submit" class="btn btn-primary" style="margin: 0;"><?= $isEdit ? __('save_changes') : __('save_trip') ?></button>
         </div>
     </form>
+
+    <?php foreach (($pendingCrewInvitations ?? []) as $invitation): ?>
+    <form id="cancelInvitation<?= (int)$invitation->id ?>" action="?route=invitation_cancel" method="POST" hidden>
+        <?= \App\Core\Csrf::field() ?>
+        <input type="hidden" name="invitation_id" value="<?= (int)$invitation->id ?>">
+    </form>
+    <?php endforeach; ?>
     
     <?php if ($isEdit && !empty($canDeleteTrip)): ?>
     <form action="?route=delete_trip" method="POST" style="margin-top: 1rem; text-align: center;" data-confirm="<?= htmlspecialchars(__('confirm_delete_trip'), ENT_QUOTES, 'UTF-8') ?>">

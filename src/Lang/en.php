@@ -373,6 +373,10 @@ return [
     'invitation_boat_accepted' => 'You are now co-owner of %s.',
     'invitation_declined' => 'Invitation declined.',
     'invitation_cancelled' => 'Invitation cancelled.',
+    'invitation_trip_from' => '%s invites you to join the crew of this trip.',
+    'invitation_trip_accepted' => 'You are now part of the crew of "%s".',
+    'trip_crew_invited' => 'Invitation sent to: %s. They will join the crew once they accept.',
+    'trip_crew_pending_title' => 'Pending invitations:',
     'boat_unlinked_trips_singular' => 'existing trip matches this boat name',
     'boat_unlinked_trips_plural' => 'existing trips match this boat name',
     'boat_unlinked_trips_desc' => 'You can link them to this boat profile in one click.',
@@ -606,7 +610,7 @@ return [
 
     // Trip Crew & Skippers
     'trip_crew_section_title' => 'Crew & Skippers',
-    'trip_crew_section_desc' => 'Add Sillage members (the trip will appear in their logbook) or guests without an account.',
+    'trip_crew_section_desc' => 'Invite Sillage members (the trip will appear in their logbook once they accept) or add guests without an account.',
     'trip_crew_quick_add' => 'Quick add:',
     'trip_crew_name_placeholder' => 'First or full name...',
     'trip_crew_email_placeholder' => 'Sillage account email...',

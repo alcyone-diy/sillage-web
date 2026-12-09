@@ -124,9 +124,12 @@ class TripCrew {
      * so typing a first name can never accidentally link an unrelated Sillage account.
      * Entries with type='sillage' link either an authorized user_id (already on trip or
      * boat co-owner of actingUserId) or look up a Sillage account strictly by email.
+     * A Sillage account that is not already a member is never added here: it receives an
+     * invitation (App\Models\Invitation) and only joins the crew once it accepts, so nobody
+     * gets a trip in their logbook, or their name shown on a public trip, without consent.
      *
      * @param array<int, array{type?: string, identifier?: string, user_id?: int|null, role?: string}> $entries
-     * @return array{not_found: string[]}
+     * @return array{not_found: string[], invited: string[]} invited = usernames now pending (new or already invited)
      */
     public static function syncForTrip(int $tripId, int $actingUserId, string $actingUserRole, array $entries): array {
         $pdo = Database::getConnection();
@@ -177,6 +180,10 @@ class TripCrew {
 
             $seenUserIds = [$actingUserId => true];
             $seenNames = [];
+            // Snapshot taken before the loop unsets entries: who was already a member decides
+            // between keeping the membership and sending an invitation
+            $linkedBefore = $existingLinked;
+            $toInvite = [];
 
             foreach ($entries as $entry) {
                 $type = (($entry['type'] ?? 'guest') === 'sillage') ? 'sillage' : 'guest';
@@ -205,6 +212,11 @@ class TripCrew {
                         continue;
                     }
                     $seenUserIds[$matchedUser->id] = true;
+                    if (!isset($linkedBefore[$matchedUser->id])) {
+                        // Not a member yet: invite after the crew rows are rebuilt (see below)
+                        $toInvite[$matchedUser->id] = ['username' => $matchedUser->username, 'role' => $role];
+                        continue;
+                    }
                     unset($existingLinked[$matchedUser->id]);
                     $insStmt->execute([
                         'trip_id' => $tripId,
@@ -243,6 +255,17 @@ class TripCrew {
                 ]);
             }
 
+            // Invitations are created only now: inviteToTrip() checks current membership, which
+            // is only accurate again once the rows deleted above have been re-inserted
+            $invited = [];
+            $trip = !empty($toInvite) ? Trip::findById($tripId) : null;
+            foreach ($toInvite as $uid => $info) {
+                $result = $trip ? Invitation::inviteToTrip($trip, $uid, $actingUserId, $info['role']) : null;
+                if ($result === Invitation::RESULT_CREATED || $result === Invitation::RESULT_ALREADY_INVITED) {
+                    $invited[] = $info['username'];
+                }
+            }
+
             if ($started) {
                 $pdo->commit();
             }
@@ -253,7 +276,10 @@ class TripCrew {
             throw $e;
         }
 
-        return ['not_found' => array_values(array_unique($notFound))];
+        return [
+            'not_found' => array_values(array_unique($notFound)),
+            'invited' => array_values(array_unique($invited)),
+        ];
     }
 
     /**

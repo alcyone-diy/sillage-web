@@ -373,6 +373,10 @@ return [
     'invitation_boat_accepted' => 'Vous êtes maintenant copropriétaire de %s.',
     'invitation_declined' => 'Invitation refusée.',
     'invitation_cancelled' => 'Invitation annulée.',
+    'invitation_trip_from' => '%s vous invite à rejoindre l\'équipage de cette navigation.',
+    'invitation_trip_accepted' => 'Vous faites maintenant partie de l\'équipage de « %s ».',
+    'trip_crew_invited' => 'Invitation envoyée à : %s. L\'équipage sera mis à jour dès leur acceptation.',
+    'trip_crew_pending_title' => 'Invitations en attente :',
     'boat_unlinked_trips_singular' => 'navigation existante porte ce nom',
     'boat_unlinked_trips_plural' => 'navigations existantes portent ce nom',
     'boat_unlinked_trips_desc' => 'Vous pouvez la/les rattacher à cette fiche bateau en un clic.',
@@ -606,7 +610,7 @@ return [
 
     // Trip Crew & Skippers
     'trip_crew_section_title' => 'Équipage & Chefs de bord',
-    'trip_crew_section_desc' => 'Ajoutez des membres Sillage (la sortie s\'ajoutera à leur carnet de bord) ou des invités sans compte.',
+    'trip_crew_section_desc' => 'Invitez des membres Sillage (la sortie s\'ajoutera à leur carnet de bord une fois l\'invitation acceptée) ou ajoutez des invités sans compte.',
     'trip_crew_quick_add' => 'Ajout rapide :',
     'trip_crew_name_placeholder' => 'Prénom ou nom...',
     'trip_crew_email_placeholder' => 'Email du compte Sillage...',

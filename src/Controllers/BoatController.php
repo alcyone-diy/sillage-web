@@ -2,6 +2,7 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\Flash;
 use App\Models\Boat;
 use App\Models\BoatEquipment;
 use App\Models\BoatProvision;
@@ -12,19 +13,12 @@ use App\Utils\RateLimiter;
 
 class BoatController {
 
-    private function popFlashMessages(): array {
-        $success = $_SESSION['flash_success'] ?? null;
-        $error = $_SESSION['flash_error'] ?? null;
-        unset($_SESSION['flash_success'], $_SESSION['flash_error']);
-        return [$success, $error];
-    }
-
     public function showBoats(): void {
         $userId = Auth::requireUser();
         $boats = Boat::findAllByUser($userId);
         // Trip invitations are listed on the dashboard instead
         $boatInvitations = array_values(array_filter(Invitation::findPendingForUser($userId), fn(Invitation $i) => $i->isForBoat()));
-        [$success, $error] = $this->popFlashMessages();
+        [$success, $error] = Flash::pop();
 
         require SRC_PATH . '/Views/boats.php';
     }
@@ -87,7 +81,7 @@ class BoatController {
             }
         }
 
-        [$success, $error] = $this->popFlashMessages();
+        [$success, $error] = Flash::pop();
 
         require SRC_PATH . '/Views/boat_view.php';
     }

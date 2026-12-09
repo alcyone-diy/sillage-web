@@ -4,6 +4,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Models\Boat;
 use App\Models\Invitation;
+use App\Models\Trip;
 
 /**
  * Accept / decline / cancel actions on boat and trip invitations (POST only, CSRF-protected
@@ -27,7 +28,7 @@ class InvitationController {
         if ($invitation === null || !Invitation::accept($invitation->id, $userId)) {
             // Also covers an invitation cancelled or already answered in another tab
             $_SESSION['flash_error'] = __('invitation_not_found');
-            $this->redirect('?route=boats');
+            $this->redirect(($invitation !== null && !$invitation->isForBoat()) ? '?route=dashboard' : '?route=boats');
         }
 
         if ($invitation->isForBoat()) {
@@ -35,7 +36,8 @@ class InvitationController {
             $_SESSION['flash_success'] = sprintf(__('invitation_boat_accepted'), $boat?->name ?? '');
             $this->redirect('?route=boat&id=' . (int)$invitation->boat_id);
         }
-        // Trip invitations are only created from step 3 on; until then this branch is unreachable
+        $trip = Trip::findById($invitation->trip_id);
+        $_SESSION['flash_success'] = sprintf(__('invitation_trip_accepted'), $trip?->title ?? '');
         $this->redirect('?route=trip&id=' . (int)$invitation->trip_id);
     }
 

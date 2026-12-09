@@ -9,6 +9,40 @@ ob_start();
     <a href="?route=create_trip" class="btn btn-primary"><?= __('log_new_trip') ?></a>
 </div>
 
+<?php if (!empty($tripInvitations)): ?>
+    <section class="invitations-section mb-4" aria-label="<?= htmlspecialchars(__('invitations_title')) ?>">
+        <h3 class="boat-section-heading"><?= __('invitations_title') ?></h3>
+        <ul class="coowners-list">
+            <?php foreach ($tripInvitations as $invitation): ?>
+                <li class="coowner-row invitation-row">
+                    <div>
+                        <strong>🧭 <?= htmlspecialchars((string)$invitation->trip_title) ?></strong>
+                        <?php if (!empty($invitation->trip_start_date)): ?>
+                            <span class="text-muted text-sm">· <?= htmlspecialchars((string)$invitation->trip_start_date) ?><?= (!empty($invitation->trip_end_date) && $invitation->trip_end_date !== $invitation->trip_start_date) ? ' → ' . htmlspecialchars((string)$invitation->trip_end_date) : '' ?></span>
+                        <?php endif; ?>
+                        <div class="text-muted text-sm">
+                            <?= htmlspecialchars(sprintf(__('invitation_trip_from'), $invitation->inviter_username ?? __('invitation_unknown_inviter'))) ?>
+                            <span class="badge <?= $invitation->role === 'skipper' ? 'badge-skipper' : 'badge-crew' ?>"><?= $invitation->role === 'skipper' ? '🧑‍✈️ ' . __('is_skipper') : '👥 ' . __('crew_member') ?></span>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center" style="gap: 0.5rem;">
+                        <form action="?route=invitation_accept" method="POST" style="margin: 0;">
+                            <?= \App\Core\Csrf::field() ?>
+                            <input type="hidden" name="invitation_id" value="<?= (int)$invitation->id ?>">
+                            <button type="submit" class="btn btn-primary btn-sm"><?= __('invitation_accept') ?></button>
+                        </form>
+                        <form action="?route=invitation_decline" method="POST" style="margin: 0;">
+                            <?= \App\Core\Csrf::field() ?>
+                            <input type="hidden" name="invitation_id" value="<?= (int)$invitation->id ?>">
+                            <button type="submit" class="btn btn-outline btn-sm"><?= __('invitation_decline') ?></button>
+                        </form>
+                    </div>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+<?php endif; ?>
+
 <?php if (empty($trips) && empty($selectedBoat)): ?>
     <div class="empty-state glass-card">
         <div class="empty-icon">🌊</div>

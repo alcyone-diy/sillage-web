@@ -2,7 +2,9 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\Flash;
 use App\Models\Boat;
+use App\Models\Invitation;
 use App\Models\Trip;
 use App\Models\TripCrew;
 use App\Models\TripStep;
@@ -32,6 +34,9 @@ class TripController {
 
         $trips = Trip::findAllByUser($userId, $selectedBoatId);
         $stats = Trip::getUserStats($userId, $selectedBoatId);
+        // Boat invitations are listed on "My boats" instead
+        $tripInvitations = array_values(array_filter(Invitation::findPendingForUser($userId), fn(Invitation $i) => !$i->isForBoat()));
+        [$success, $error] = Flash::pop();
         require SRC_PATH . '/Views/dashboard.php';
     }
 
@@ -131,6 +136,12 @@ class TripController {
                     'emails' => $crewResult['not_found'],
                 ];
             }
+            if (!empty($crewResult['invited'])) {
+                $_SESSION['trip_crew_invited'] = [
+                    'trip_id' => $trip->id,
+                    'names' => $crewResult['invited'],
+                ];
+            }
 
             // Handle GPX upload
             if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
@@ -165,6 +176,8 @@ class TripController {
         $canDeleteTrip = $trip->canDelete($userId);
         $canLeaveTrip = $trip->canLeave($userId);
         $suggestedCoowners = TripCrew::getSuggestedCoownersForUser($userId);
+        $pendingCrewInvitations = Invitation::findPendingForTrip($trip->id);
+        [$success, $error] = Flash::pop();
         
         $userBoats = Boat::findAllByUser($userId);
         $previousBoatNames = Trip::getPreviousBoatNames($userId);
@@ -229,6 +242,12 @@ class TripController {
             $_SESSION['trip_crew_not_found'] = [
                 'trip_id' => $trip->id,
                 'emails' => $crewResult['not_found'],
+            ];
+        }
+        if (!empty($crewResult['invited'])) {
+            $_SESSION['trip_crew_invited'] = [
+                'trip_id' => $trip->id,
+                'names' => $crewResult['invited'],
             ];
         }
 
@@ -411,6 +430,20 @@ class TripController {
             $crewNotFoundEmails = $_SESSION['trip_crew_not_found']['emails'];
             unset($_SESSION['trip_crew_not_found']);
         }
+
+        $crewInvitedNames = [];
+        if (
+            $hasTripAccess
+            && !empty($_SESSION['trip_crew_invited'])
+            && is_array($_SESSION['trip_crew_invited'])
+            && (int)($_SESSION['trip_crew_invited']['trip_id'] ?? 0) === (int)$trip->id
+            && !empty($_SESSION['trip_crew_invited']['names'])
+        ) {
+            $crewInvitedNames = $_SESSION['trip_crew_invited']['names'];
+            unset($_SESSION['trip_crew_invited']);
+        }
+        // Accepting a trip invitation redirects here with a confirmation
+        [$success, $error] = Flash::pop();
 
         require SRC_PATH . '/Views/trip_view.php';
     }

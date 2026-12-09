@@ -6,6 +6,12 @@ $viewerIsSkipper = $viewerIsSkipper ?? $trip->isSkipper();
 ob_start();
 ?>
 
+<?php if (!empty($crewInvitedNames)): ?>
+    <div class="alert glass-success alert-permanent mb-3">
+        <?= htmlspecialchars(sprintf(__('trip_crew_invited'), implode(', ', $crewInvitedNames))) ?>
+    </div>
+<?php endif; ?>
+
 <?php if (!empty($crewNotFoundEmails)): ?>
     <div class="alert alert-danger alert-permanent mb-3">
         <?= __('trip_crew_email_not_found') ?> <strong><?= htmlspecialchars(implode(', ', $crewNotFoundEmails)) ?></strong>

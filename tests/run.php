@@ -915,6 +915,22 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
     assertSame(['missing@example.test'], $syncRes['not_found'], 'Unknown Sillage email should be reported in not_found');
     assertSame(false, $trip->hasAccess($sophieId), 'Guest named sophie and forged stranger user_id must NEVER grant access to stranger Sillage account');
 
+    // élise is not added directly: she is invited, and joins the crew only once she accepts
+    assertSame(['élise'], $syncRes['invited'], 'Co-owner élise is invited, not added');
+    assertSame(false, $trip->hasAccess($eliseId), 'Invited élise has no access before accepting');
+    assertSame(2, count(\App\Models\TripCrew::findByTripId($trip->id)), 'Crew holds only Éric + guest sophie until élise accepts');
+    $eliseInvite = \App\Models\Invitation::findPendingForUser($eliseId);
+    assertSame(1, count($eliseInvite), 'élise has exactly one pending trip invitation');
+    assertSame('skipper', $eliseInvite[0]->role, 'Invitation keeps the proposed skipper role');
+    // Re-saving the form while élise is still pending does not duplicate the invitation
+    $resync = \App\Models\TripCrew::syncForTrip($trip->id, $ericId, 'crew', [
+        ['type' => 'sillage', 'user_id' => $eliseId, 'role' => 'skipper'],
+        ['type' => 'guest', 'identifier' => 'sophie', 'role' => 'crew'],
+    ]);
+    assertSame(['élise'], $resync['invited'], 'A still-pending invitee is reported as invited again');
+    assertSame(1, \App\Models\Invitation::countPendingForUser($eliseId), 'No duplicate invitation on re-save');
+    assertSame(true, \App\Models\Invitation::accept($eliseInvite[0]->id, $eliseId), 'élise accepts the invitation');
+
     $crew = \App\Models\TripCrew::findByTripId($trip->id);
     assertSame(3, count($crew), 'Should store 3 crew entries (élise + Éric + guest sophie)');
     assertSame($eliseId, $crew[0]->user_id, 'Skipper élise should be first');
@@ -930,7 +946,11 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
         ['type' => 'guest', 'identifier' => 'Marie', 'role' => 'crew'],
     ]);
     assertSame([], $syncByEmail['not_found'], 'Valid email should match cleanly');
-    assertSame(true, $trip->hasAccess($sophieId), 'Explicit Sillage email should link user account');
+    assertSame(['sophie'], $syncByEmail['invited'], 'Explicit Sillage email invites that account');
+    assertSame(false, $trip->hasAccess($sophieId), 'Invited by email: no access before accepting');
+    assertSame(true, $trip->hasAccess($eliseId), 'Re-saving keeps the accepted member élise');
+    \App\Models\Invitation::accept(\App\Models\Invitation::findPendingForUser($sophieId)[0]->id, $sophieId);
+    assertSame(true, $trip->hasAccess($sophieId), 'Explicit Sillage email links the account once accepted');
     // Have sophie leave so remaining assertions test Eric + élise
     assertSame(true, $trip->leaveTrip($sophieId), 'Sophie can leave trip');
     assertSame(false, $trip->hasAccess($sophieId), 'Sophie no longer has access after leaving');
@@ -1601,6 +1621,47 @@ test('Boat co-owners are invited (never added directly) and invitations render s
 
     $empty = $render('boats.php', ['boats' => [], 'boatInvitations' => []]);
     assertTrue(!str_contains($empty, 'invitation_accept'), 'No invitation section without invitations');
+});
+
+test('Trip crew invitations are listed safely on the dashboard and in the trip form', function () {
+    $sfx = bin2hex(random_bytes(3));
+    $owner = \App\Models\User::create("TripOwner_{$sfx}", "tripowner_{$sfx}@example.test", 'StrongPass123!');
+    $invitee = \App\Models\User::create("TripGuest_{$sfx}", "tripguest_{$sfx}@example.test", 'StrongPass123!');
+    $trip = \App\Models\Trip::create($owner->id, "<i>Raid</i> {$sfx}", '2026-07-01', '2026-07-03', null, null, 'public', true, null);
+    $res = \App\Models\TripCrew::syncForTrip($trip->id, $owner->id, 'skipper', [
+        ['type' => 'sillage', 'identifier' => "tripguest_{$sfx}@example.test", 'role' => 'crew'],
+    ]);
+    assertSame(["TripGuest_{$sfx}"], $res['invited'], 'Crew form invites the Sillage account');
+    assertSame(false, $trip->hasAccess($invitee->id), 'No access before accepting');
+
+    $render = function (string $viewFile, array $vars): string {
+        extract($vars, EXTR_SKIP);
+        ob_start();
+        require SRC_PATH . '/Views/' . $viewFile;
+        return (string)ob_get_clean();
+    };
+
+    // Invitee dashboard: trip title escaped, inviter shown, accept / decline forms with the id
+    $tripInvitations = \App\Models\Invitation::findPendingForUser($invitee->id);
+    $dash = $render('dashboard.php', ['trips' => [], 'stats' => [], 'userBoats' => [], 'selectedBoat' => null, 'tripInvitations' => $tripInvitations]);
+    assertTrue(!str_contains($dash, '<i>Raid</i>') && str_contains($dash, '&lt;i&gt;Raid&lt;/i&gt;'), 'Trip title is HTML-escaped on the dashboard');
+    assertTrue(str_contains($dash, "TripOwner_{$sfx}"), 'Inviter is shown on the dashboard');
+    assertTrue(str_contains($dash, 'action="?route=invitation_accept"') && str_contains($dash, 'name="invitation_id" value="' . $tripInvitations[0]->id . '"'), 'Dashboard renders the accept form');
+
+    // Crew form: pending invitee with a cancel button bound (form=) to a form outside the main
+    // <form>, since HTML forms cannot be nested
+    $pending = \App\Models\Invitation::findPendingForTrip($trip->id);
+    $form = $render('trip_form.php', ['trip' => $trip, 'userBoats' => [], 'previousBoatNames' => [], 'existingCrew' => [], 'pendingCrewInvitations' => $pending]);
+    $formId = 'cancelInvitation' . $pending[0]->id;
+    assertTrue(str_contains($form, "TripGuest_{$sfx}") && str_contains($form, 'badge-pending'), 'Pending invitee is listed in the crew form');
+    assertTrue(str_contains($form, 'form="' . $formId . '"'), 'Cancel button targets its own form');
+    // Locate the trip form itself (the layout has other forms, e.g. logout, before it)
+    $mainFormStart = strpos($form, 'action="?route=edit_trip"');
+    $mainFormEnd = $mainFormStart === false ? false : strpos($form, '</form>', $mainFormStart);
+    $cancelFormPos = strpos($form, 'id="' . $formId . '"');
+    assertTrue($mainFormEnd !== false, 'Main edit_trip form is rendered');
+    assertTrue($cancelFormPos !== false && $cancelFormPos > $mainFormEnd, 'Cancel form is rendered outside (after) the main trip form');
+    assertTrue(strpos($form, 'form="' . $formId . '"') < $mainFormEnd, 'Cancel button itself sits inside the main form');
 });
 
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
