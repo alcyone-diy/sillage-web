@@ -27,6 +27,8 @@ class Auth {
         if ($uLen < self::MIN_USERNAME_LENGTH || $uLen > self::MAX_USERNAME_LENGTH) {
             return 'username_invalid_length';
         }
+        // Same rule as validateUsername(): '@' is reserved for emails so a username can never
+        // be mistaken for someone else's email (see User::findByUsernameOrEmail)
         if (str_contains($username, '@')) {
             return 'username_invalid_chars';
         }
@@ -83,6 +85,10 @@ class Auth {
         ]);
     }
 
+    /**
+     * Reads the user ID straight from the session without a database check: this is only
+     * safe because public/index.php runs validateSession() before any route is dispatched.
+     */
     public static function currentUserId(): ?int {
         return isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
     }
@@ -92,6 +98,7 @@ class Auth {
      * rotates the session ID and binds the session to the account's session_version.
      */
     public static function startSession(User $user): void {
+        // No active session under the CLI test runner: regenerating would emit a warning
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
@@ -126,6 +133,7 @@ class Auth {
         if (is_string($lang)) {
             $_SESSION['lang'] = $lang;
         }
+        // New ID so the old (possibly stolen) session cookie cannot be reused; skipped under CLI
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }

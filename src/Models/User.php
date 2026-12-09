@@ -125,6 +125,7 @@ class User {
             return false;
         }
 
+        // Re-read rather than assuming +1: a concurrent revocation may have bumped it too
         $stmt = $pdo->prepare('SELECT session_version FROM users WHERE id = :id');
         $stmt->execute(['id' => $this->id]);
         $this->session_version = (int)$stmt->fetchColumn();

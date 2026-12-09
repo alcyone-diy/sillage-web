@@ -54,10 +54,11 @@ class ProfileController {
             if ($newPassword !== '') {
                 // Sign out every other session and revoke API tokens, then keep the current session alive
                 if (!$user->revokeAllSessions()) {
+                    // The new password is already saved; only the revocation failed and can be retried
                     $this->renderProfile(__('update_failed'));
                     return;
                 }
-                $user->username = $newUsername;
+                // Rebind this session to the new session_version, otherwise validateSession() would sign it out too
                 Auth::startSession($user);
                 $this->renderProfile(null, __('password_changed_sessions_revoked'));
                 return;
