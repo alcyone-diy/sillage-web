@@ -27,6 +27,9 @@ class Auth {
         if ($uLen < self::MIN_USERNAME_LENGTH || $uLen > self::MAX_USERNAME_LENGTH) {
             return 'username_invalid_length';
         }
+        if (str_contains($username, '@')) {
+            return 'username_invalid_chars';
+        }
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             return 'invalid_email';
         }
@@ -44,6 +47,10 @@ class Auth {
         $uLen = self::utf8Length($username);
         if ($uLen < self::MIN_USERNAME_LENGTH || $uLen > self::MAX_USERNAME_LENGTH) {
             return 'username_invalid_length';
+        }
+        // '@' is reserved for emails so a username can never be mistaken for someone else's email
+        if (str_contains($username, '@')) {
+            return 'username_invalid_chars';
         }
         return null;
     }

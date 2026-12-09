@@ -33,6 +33,7 @@ return [
     'invalid_credentials' => 'Invalid username or password.',
     'fields_required' => 'All fields are required.',
     'username_invalid_length' => 'Username must be between 2 and 64 characters.',
+    'username_invalid_chars' => 'Username cannot contain the "@" character.',
     'invalid_email' => 'Please enter a valid email address.',
     'password_too_short' => 'Password must be at least 8 characters long.',
     'user_exists' => 'Username or email already exists.',

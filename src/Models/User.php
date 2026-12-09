@@ -42,17 +42,19 @@ class User {
         return $user ?: null;
     }
 
+    /**
+     * Resolves an identifier unambiguously: anything containing '@' is matched
+     * against emails only, everything else against usernames only. This prevents
+     * an account whose username mimics another user's email from being returned.
+     */
     public static function findByUsernameOrEmail(string $identifier): ?User {
         $identifier = trim($identifier);
         if ($identifier === '') {
             return null;
         }
-        $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(:id) OR LOWER(email) = LOWER(:id) LIMIT 1');
-        $stmt->execute(['id' => $identifier]);
-        $stmt->setFetchMode(PDO::FETCH_CLASS, self::class);
-        $user = $stmt->fetch();
-        return $user ?: null;
+        return str_contains($identifier, '@')
+            ? self::findByEmail($identifier)
+            : self::findByUsername($identifier);
     }
 
     public static function findById(int $id): ?User {

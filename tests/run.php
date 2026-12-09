@@ -1140,6 +1140,29 @@ test('Auth registration validation and case-insensitive User::create email uniqu
     assertSame(true, $u1->update("CAP_{$suffix}", $u1->password_hash), 'User should still be able to change casing of own username');
 });
 
+test('Usernames cannot contain @ and identifier lookup never confuses a username with an email', function () {
+    assertSame('username_invalid_chars', \App\Core\Auth::validateRegistration('bob@evil.test', 'bob@example.com', '12345678'), 'Registration username with @ rejected');
+    assertSame('username_invalid_chars', \App\Core\Auth::validateUsername('alice@example.com'), 'Profile username with @ rejected');
+    assertSame(null, \App\Core\Auth::validateUsername('Alice.Marin-42'), 'Regular username still accepted');
+
+    $suffix = bin2hex(random_bytes(3));
+    $victimEmail = "victim_{$suffix}@example.test";
+
+    // Legacy/impostor account registered first (lower id) with a username mimicking the victim's email
+    $impostor = \App\Models\User::create($victimEmail, "impostor_{$suffix}@example.test", 'StrongPass123!');
+    assertTrue($impostor !== null, 'Impostor fixture account should be created');
+    $victim = \App\Models\User::create("Victim_{$suffix}", $victimEmail, 'StrongPass123!');
+    assertTrue($victim !== null, 'Victim account should be created');
+
+    $byEmail = \App\Models\User::findByUsernameOrEmail(strtoupper($victimEmail));
+    assertTrue($byEmail !== null && $byEmail->id === $victim->id, 'Lookup by email must resolve to the email owner, never to a username look-alike');
+
+    $byUsername = \App\Models\User::findByUsernameOrEmail("victim_{$suffix}");
+    assertTrue($byUsername !== null && $byUsername->id === $victim->id, 'Lookup without @ must match usernames case-insensitively');
+
+    assertSame(null, \App\Models\User::findByUsernameOrEmail("missing_{$suffix}@example.test"), 'Unknown email returns null');
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');

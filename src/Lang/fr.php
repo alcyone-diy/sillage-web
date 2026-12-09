@@ -33,6 +33,7 @@ return [
     'invalid_credentials' => 'Nom d\'utilisateur ou mot de passe invalide.',
     'fields_required' => 'Tous les champs sont requis.',
     'username_invalid_length' => 'Le nom d\'utilisateur doit contenir entre 2 et 64 caractères.',
+    'username_invalid_chars' => 'Le nom d\'utilisateur ne peut pas contenir le caractère « @ ».',
     'invalid_email' => 'Veuillez saisir une adresse email valide.',
     'password_too_short' => 'Le mot de passe doit contenir au moins 8 caractères.',
     'user_exists' => 'Le nom d\'utilisateur ou l\'email existe déjà.',
