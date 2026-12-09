@@ -1,0 +1,43 @@
+# Lints every PHP file and runs the test suite on the same PHP version as production (o2switch).
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push on the same branch makes the previous run pointless
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      # Keep in sync with the PHP version of the site on o2switch (and composer.json's platform)
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, sqlite3, simplexml, xml, mbstring, zip, curl, openssl
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Lint PHP files
+        # xargs exits non-zero if any php -l fails; -n1 so each file is reported on its own.
+        # Output is kept: php -l prints the parse error details on stdout.
+        run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Run test suite
+        # tests/run.php exits 1 on failure; skipped tests are also refused here, since a skip
+        # means a required extension is missing and the matching checks silently did not run
+        run: |
+          php tests/run.php | tee test-output.txt
+          grep -q ' 0 failed, 0 skipped\.' test-output.txt

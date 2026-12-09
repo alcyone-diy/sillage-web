@@ -1294,13 +1294,15 @@ test('RateLimiter generates its key file once, atomically, and fails closed when
     $R = \App\Utils\RateLimiter::class;
     $dir = DATA_PATH . '/rls_test_' . bin2hex(random_bytes(4));
     mkdir($dir, 0700, true);
+    // The failure cases below log on purpose: keep those expected messages out of the test (and CI) output
+    $previousErrorLog = ini_set('error_log', $dir . '/expected_errors.log');
     $path = $dir . '/' . \App\Utils\RateLimiter::SECRET_FILE;
 
     // First use creates a 64-hex key, readable by the owner only
     $first = $R::loadOrCreateSecretFile($path);
     assertTrue((bool)preg_match('/^[0-9a-f]{64}$/', $first), 'Generated key is 64 hex characters');
     assertSame(0600, fileperms($path) & 0777, 'Key file is owner-only (0600)');
-    assertSame([\App\Utils\RateLimiter::SECRET_FILE], array_values(array_diff(scandir($dir), ['.', '..'])), 'No temporary file is left behind');
+    assertSame([\App\Utils\RateLimiter::SECRET_FILE], array_values(array_diff(scandir($dir), ['.', '..', 'expected_errors.log'])), 'No temporary file is left behind');
 
     // Later uses read the same key instead of generating a new one
     assertSame($first, $R::loadOrCreateSecretFile($path), 'Existing key is reused');
@@ -1330,6 +1332,9 @@ test('RateLimiter generates its key file once, atomically, and fails closed when
     }
     assertTrue($threw, 'Unwritable or missing data directory must throw');
 
+    $logged = (string)@file_get_contents($dir . '/expected_errors.log');
+    assertTrue(str_contains($logged, 'corrupt') && str_contains($logged, 'not writable'), 'Each failure explains itself in the error log');
+    ini_set('error_log', $previousErrorLog === false ? '' : $previousErrorLog);
     array_map('unlink', glob($dir . '/*'));
     rmdir($dir);
 
