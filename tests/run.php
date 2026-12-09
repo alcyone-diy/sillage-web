@@ -1479,6 +1479,94 @@ test('Content-Security-Policy allowlists every external origin the pages use, an
     assertTrue(str_contains((string)file_get_contents(PUBLIC_PATH . '/index.php'), "header('Content-Security-Policy: '"), 'index.php sends the CSP header');
 });
 
+test('Invitations grant no access until accepted, and only the invitee can accept or decline', function () use ($pdo) {
+    $I = \App\Models\Invitation::class;
+    $sfx = bin2hex(random_bytes(3));
+    $owner = \App\Models\User::create("InvOwner_{$sfx}", "invowner_{$sfx}@example.test", 'StrongPass123!');
+    $guest = \App\Models\User::create("InvGuest_{$sfx}", "invguest_{$sfx}@example.test", 'StrongPass123!');
+    $other = \App\Models\User::create("InvOther_{$sfx}", "invother_{$sfx}@example.test", 'StrongPass123!');
+
+    // --- Boat ---
+    $boat = \App\Models\Boat::create($owner->id, ['name' => "Boat {$sfx}"]);
+    assertSame($I::RESULT_FORBIDDEN, $I::inviteToBoat($boat, $guest->id, $other->id), 'A non-member cannot invite to a boat');
+    assertSame($I::RESULT_ALREADY_MEMBER, $I::inviteToBoat($boat, $owner->id, $owner->id), 'Inviting an existing member (or oneself) is refused');
+    assertSame($I::RESULT_CREATED, $I::inviteToBoat($boat, $guest->id, $owner->id), 'A member can invite');
+    assertSame($I::RESULT_ALREADY_INVITED, $I::inviteToBoat($boat, $guest->id, $owner->id), 'A second identical invitation is refused');
+
+    // The core guarantee: a pending invitation grants nothing
+    assertSame(false, $boat->hasAccess($guest->id), 'Pending boat invitee has no access');
+    assertSame(1, $boat->getMemberCount(), 'Pending boat invitee is not counted as a member');
+    assertSame([], array_map(fn($b) => $b->id, \App\Models\Boat::findAllByUser($guest->id)), 'Pending boat is not in the invitee boat list');
+
+    $pending = $I::findPendingForUser($guest->id);
+    assertSame(1, count($pending), 'Invitee sees one pending invitation');
+    assertSame("Boat {$sfx}", $pending[0]->boat_name, 'Pending invitation shows the boat name');
+    assertSame("InvOwner_{$sfx}", $pending[0]->inviter_username, 'Pending invitation shows who invited');
+    assertSame(["InvGuest_{$sfx}"], array_map(fn($i) => $i->invitee_username, $I::findPendingForBoat($boat->id)), 'Boat members see who is pending');
+
+    // Only the invitee can accept; accepting makes them a member exactly once
+    assertSame(false, $I::accept($pending[0]->id, $other->id), 'Someone else cannot accept the invitation');
+    assertSame(false, $I::decline($pending[0]->id, $other->id), 'Someone else cannot decline the invitation');
+    assertSame(true, $I::accept($pending[0]->id, $guest->id), 'Invitee can accept');
+    assertSame(true, $boat->hasAccess($guest->id), 'Accepted boat invitee becomes co-owner');
+    assertSame(2, $boat->getMemberCount(), 'Accepted invitee is counted');
+    assertSame(0, $I::countPendingForUser($guest->id), 'Accepted invitation is gone');
+    assertSame(false, $I::accept($pending[0]->id, $guest->id), 'An invitation cannot be accepted twice');
+
+    // --- Trip ---
+    $trip = \App\Models\Trip::create($owner->id, "Trip {$sfx}", '2026-07-01', '2026-07-02', null, null, 'public', true, null);
+    assertSame($I::RESULT_CREATED, $I::inviteToTrip($trip, $other->id, $owner->id, 'skipper'), 'Trip member can invite with a role');
+    assertSame(false, $trip->hasAccess($other->id), 'Pending trip invitee has no access');
+    assertSame([], array_map(fn($t) => $t->id, \App\Models\Trip::findAllByUser($other->id)), 'Pending trip is not in the invitee logbook');
+    assertSame(0, \App\Models\Trip::getUserStats($other->id)['total_trips'], 'Pending trip does not count in the invitee stats');
+    $crewNames = array_map(fn($m) => $m->name, \App\Models\TripCrew::findByTripId($trip->id));
+    assertTrue(!in_array("InvOther_{$sfx}", $crewNames, true), 'Pending invitee name is not shown in the (public) trip crew');
+
+    // Declining leaves no trace and no access
+    $tripInvite = $I::findPendingForUser($other->id)[0];
+    assertSame(true, $I::decline($tripInvite->id, $other->id), 'Invitee can decline');
+    assertSame(false, $trip->hasAccess($other->id), 'Declined invitee has no access');
+    assertSame(0, $I::countPendingForUser($other->id), 'Declined invitation is gone');
+
+    // Accepting a trip invitation applies the invited role
+    $I::inviteToTrip($trip, $other->id, $owner->id, 'skipper');
+    $I::accept($I::findPendingForUser($other->id)[0]->id, $other->id);
+    assertSame('skipper', \App\Models\TripCrew::getRoleForUser($trip->id, $other->id), 'Accepted trip invitee gets the invited role');
+
+    // Cancel: any current member, never an outsider
+    $outsider = \App\Models\User::create("InvOut_{$sfx}", "invout_{$sfx}@example.test", 'StrongPass123!');
+    $third = \App\Models\User::create("InvThird_{$sfx}", "invthird_{$sfx}@example.test", 'StrongPass123!');
+    $I::inviteToBoat($boat, $third->id, $owner->id);
+    $boatInvite = $I::findPendingForBoat($boat->id)[0];
+    assertSame(false, $I::cancel($boatInvite->id, $outsider->id), 'An outsider cannot cancel an invitation');
+    assertSame(true, $I::cancel($boatInvite->id, $guest->id), 'Any boat member (not only the inviter) can cancel');
+    assertSame(0, $I::countPendingForUser($third->id), 'Cancelled invitation is gone');
+
+    // Cascades: deleting the boat, the trip or the invitee removes pending invitations
+    $I::inviteToBoat($boat, $third->id, $owner->id);
+    $I::inviteToTrip($trip, $third->id, $owner->id);
+    assertSame(2, $I::countPendingForUser($third->id), 'Two pending invitations before cascades');
+    $boat->delete();
+    assertSame(1, $I::countPendingForUser($third->id), 'Deleting the boat drops its invitations');
+    $pdo->prepare('DELETE FROM trips WHERE id = ?')->execute([$trip->id]);
+    assertSame(0, $I::countPendingForUser($third->id), 'Deleting the trip drops its invitations');
+    $trip2 = \App\Models\Trip::create($owner->id, "Trip2 {$sfx}", null, null, null, null, 'private', true, null);
+    $I::inviteToTrip($trip2, $third->id, $owner->id);
+    $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$third->id]);
+    $left = $pdo->prepare('SELECT COUNT(*) FROM invitations WHERE invitee_user_id = ?');
+    $left->execute([$third->id]);
+    assertSame(0, (int)$left->fetchColumn(), 'Deleting the invitee drops their invitations');
+
+    // Exactly one target per invitation, enforced by the database itself
+    $threw = false;
+    try {
+        $pdo->prepare('INSERT INTO invitations (boat_id, trip_id, invitee_user_id) VALUES (NULL, NULL, ?)')->execute([$guest->id]);
+    } catch (\PDOException $e) {
+        $threw = true;
+    }
+    assertTrue($threw, 'An invitation without target is rejected by the CHECK constraint');
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');
