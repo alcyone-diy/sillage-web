@@ -205,6 +205,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (data.lookup.unit) unitEl.value = data.lookup.unit;
                 if (data.lookup.category && catEl) catEl.value = data.lookup.category;
                 statusEl.textContent = '<?= addslashes(__('provision_lookup_found')) ?>';
+            } else if (resp.status === 429 && data.error) {
+                // Hourly lookup quota reached: say so instead of a misleading "not found"
+                statusEl.textContent = data.error;
             } else {
                 statusEl.textContent = '<?= addslashes(__('provision_lookup_not_found')) ?>';
             }

@@ -3,6 +3,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Models\Boat;
+use App\Utils\RateLimiter;
 
 abstract class BoatResourceController {
 
@@ -41,6 +42,18 @@ abstract class BoatResourceController {
             }
         }
         return $_POST;
+    }
+
+    /**
+     * Throttles calls that hit OpenFoodFacts (up to 3 services x 3 s each): answers 429 once the
+     * user's hourly quota is spent, otherwise records the call. Only call it right before a real lookup.
+     */
+    protected function throttleBarcodeLookup(int $userId): void {
+        $key = 'user:' . $userId;
+        if (!RateLimiter::attempt('barcode_lookup_user', $key)) {
+            header('Retry-After: ' . RateLimiter::retryAfter('barcode_lookup_user', $key));
+            $this->jsonResponse(['ok' => false, 'error' => __('too_many_requests')], 429);
+        }
     }
 
     protected function jsonResponse(array $payload, int $status = 200): never {

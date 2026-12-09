@@ -395,6 +395,8 @@ class BoatProvisionController extends BoatResourceController {
             ]);
         }
 
+        // Only unknown products reach OpenFoodFacts, so only those count against the quota
+        $this->throttleBarcodeLookup($userId);
         $lookup = OpenFoodFactsService::lookup($barcode);
         $this->jsonResponse([
             'ok' => true,
@@ -413,11 +415,13 @@ class BoatProvisionController extends BoatResourceController {
     }
 
     public function apiBarcodeLookup(): void {
-        $this->requireApiUser();
+        $userId = $this->requireApiUser();
         $barcode = BoatProvision::sanitizeBarcode($_GET['barcode'] ?? null);
         if ($barcode === null) {
             $this->jsonResponse(['ok' => false, 'error' => __('provision_invalid_barcode')], 400);
         }
+
+        $this->throttleBarcodeLookup($userId);
 
         $lookup = OpenFoodFactsService::lookup($barcode);
         $this->jsonResponse([

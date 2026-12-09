@@ -4,6 +4,7 @@ namespace App\Controllers;
 use App\Core\Auth;
 use App\Models\User;
 use App\Utils\Database;
+use App\Utils\RateLimiter;
 
 class PasskeyController {
     private $webAuthn;
@@ -169,7 +170,22 @@ class PasskeyController {
         }
     }
 
+    /**
+     * Rejects a passkey login and counts the failure against the client IP.
+     */
+    private function failLogin(string $message, int $code = 400): never {
+        RateLimiter::hit('passkey_login_ip', RateLimiter::clientIpKey());
+        $this->jsonError($message, $code);
+    }
+
     public function apiLoginVerify() {
+        // Checked before touching the challenge so a throttled client cannot burn it either
+        $ipKey = RateLimiter::clientIpKey();
+        if (RateLimiter::tooManyAttempts('passkey_login_ip', $ipKey)) {
+            header('Retry-After: ' . RateLimiter::retryAfter('passkey_login_ip', $ipKey));
+            $this->jsonError('Too many failed attempts', 429);
+        }
+
         if (!isset($_SESSION['webauthn_challenge'])) {
             $this->jsonError('Invalid session state');
         }
@@ -194,12 +210,12 @@ class PasskeyController {
             $credential = $stmt->fetch(\PDO::FETCH_OBJ);
 
             if (!$credential) {
-                $this->jsonError('Credential not found');
+                $this->failLogin('Credential not found');
             }
 
             // userHandle is optional on login depending on resident key. If provided, check it.
             if ($userHandle !== '' && $userHandle !== (string)$credential->user_id) {
-                $this->jsonError('User handle mismatch');
+                $this->failLogin('User handle mismatch');
             }
 
             $this->webAuthn->processGet(
@@ -215,7 +231,7 @@ class PasskeyController {
             // Login successful
             $user = User::findById((int)$credential->user_id);
             if (!$user) {
-                $this->jsonError('User not found', 404);
+                $this->failLogin('User not found', 404);
             }
 
             // Persist updated signature counter and last used timestamp
@@ -231,7 +247,8 @@ class PasskeyController {
             $this->jsonSuccess(['success' => true]);
 
         } catch (\Throwable $e) {
-            $this->jsonError($e->getMessage());
+            // Signature / challenge verification failed in the WebAuthn library
+            $this->failLogin($e->getMessage());
         }
     }
 }

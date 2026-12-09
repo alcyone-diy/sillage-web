@@ -7,6 +7,7 @@ use App\Models\BoatEquipment;
 use App\Models\BoatProvision;
 use App\Models\Trip;
 use App\Models\User;
+use App\Utils\RateLimiter;
 
 class BoatController {
 
@@ -204,6 +205,14 @@ class BoatController {
 
         if ($identifier === '') {
             $_SESSION['flash_error'] = __('coowner_identifier_required');
+            header('Location: ?route=boat&id=' . $boat->id . '#coowners');
+            exit;
+        }
+
+        // Each lookup reveals whether an account exists: throttle it to slow down account enumeration
+        $limitKey = 'user:' . $userId;
+        if (!RateLimiter::attempt('coowner_add_user', $limitKey)) {
+            $_SESSION['flash_error'] = __('too_many_requests');
             header('Location: ?route=boat&id=' . $boat->id . '#coowners');
             exit;
         }

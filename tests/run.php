@@ -1206,6 +1206,78 @@ test('Password change revokes other sessions and API tokens while keeping the cu
     $_SESSION = [];
 });
 
+test('RateLimiter enforces sliding windows, purges old rows, groups IPv6 /64 and hashes keys', function () use ($pdo) {
+    $R = \App\Utils\RateLimiter::class;
+    $now = 2_000_000_000;
+    $ip = 'ip4:203.0.113.' . random_int(1, 254) . '-' . bin2hex(random_bytes(3));
+
+    // login_ip: 5 failures per 15 min
+    for ($i = 0; $i < 4; $i++) {
+        $R::hit('login_ip', $ip, $now + $i);
+    }
+    assertSame(false, $R::tooManyAttempts('login_ip', $ip, $now + 10), '4 failures stay under the limit');
+    $R::hit('login_ip', $ip, $now + 10);
+    assertSame(true, $R::tooManyAttempts('login_ip', $ip, $now + 11), '5th failure triggers the limit');
+    // Oldest hit (at $now) leaves the 900 s window at $now + 900
+    assertSame(889, $R::retryAfter('login_ip', $ip, $now + 11), 'Retry-After points to when the oldest hit expires');
+    assertSame(false, $R::tooManyAttempts('login_ip', $ip, $now + 900), 'Window slides: the oldest hit expired');
+
+    // Buckets are independent per action and per key
+    assertSame(false, $R::tooManyAttempts('login_account', $ip, $now + 11), 'Other action is not affected');
+    assertSame(false, $R::tooManyAttempts('login_ip', $ip . 'x', $now + 11), 'Other key is not affected');
+
+    // Success path clears the account counter
+    $account = 'victim_' . bin2hex(random_bytes(3)) . '@example.test';
+    for ($i = 0; $i < 10; $i++) {
+        $R::hit('login_account', $account, $now);
+    }
+    assertSame(true, $R::tooManyAttempts('login_account', $account, $now + 1), '10 failures lock the account counter');
+    $R::clear('login_account', $account);
+    assertSame(false, $R::tooManyAttempts('login_account', $account, $now + 1), 'A successful login resets the account counter');
+
+    // attempt() counts every call and refuses without recording once the quota is spent
+    $user = 'user:' . random_int(100000, 999999);
+    for ($i = 0; $i < 20; $i++) {
+        assertSame(true, $R::attempt('coowner_add_user', $user, $now), "Co-owner add #{$i} allowed");
+    }
+    assertSame(false, $R::attempt('coowner_add_user', $user, $now), '21st co-owner add in the hour is refused');
+    $count = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE bucket = ?');
+    $count->execute([$R::bucket('coowner_add_user', $user)]);
+    assertSame(20, (int)$count->fetchColumn(), 'Refused attempts are not recorded');
+
+    // Keys are stored hashed, never in clear
+    $clear = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE bucket LIKE ?');
+    $clear->execute(['%example.test%']);
+    assertSame(0, (int)$clear->fetchColumn(), 'Emails never appear in clear in rate_limits');
+
+    // Rows older than the retention period are purged on the next hit
+    $R::hit('register_ip', $ip, $now + \App\Utils\RateLimiter::RETENTION_SECONDS + 1000);
+    $old = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE hit_at < ?');
+    $old->execute([$now + 1000]);
+    assertSame(0, (int)$old->fetchColumn(), 'Expired rows are purged');
+
+    // Unknown actions are a programming error
+    $threw = false;
+    try {
+        $R::hit('no_such_action', $ip, $now);
+    } catch (\InvalidArgumentException $e) {
+        $threw = true;
+    }
+    assertTrue($threw, 'Unknown action must throw');
+
+    // Every window fits inside the retention period, otherwise purging would undercount
+    foreach (\App\Utils\RateLimiter::LIMITS as $action => [$max, $window]) {
+        assertTrue($max > 0 && $window < \App\Utils\RateLimiter::RETENTION_SECONDS, "{$action} window must be below retention");
+    }
+
+    // Client IP normalization
+    assertSame('ip4:198.51.100.7', $R::clientIpKey('198.51.100.7'), 'IPv4 kept as is');
+    assertSame('ip4:198.51.100.7', $R::clientIpKey('::ffff:198.51.100.7'), 'IPv4-mapped IPv6 treated as IPv4');
+    assertSame($R::clientIpKey('2001:db8:1:2::1'), $R::clientIpKey('2001:db8:1:2:ffff:eeee:dddd:cccc'), 'Same IPv6 /64 shares one key');
+    assertTrue($R::clientIpKey('2001:db8:1:2::1') !== $R::clientIpKey('2001:db8:1:3::1'), 'Different IPv6 /64 get different keys');
+    assertSame('ip:unknown', $R::clientIpKey('not-an-ip'), 'Garbage input falls back to a fixed key');
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');

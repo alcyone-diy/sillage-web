@@ -81,10 +81,10 @@ From the design phase, the application is intended to be multi-user and finely m
 *   `max_speed_knots` (FLOAT) - Calculated max speed.
 *   `created_at` (DATETIME)
 
-### `login_attempts` Table (Brute-force protection)
+### `rate_limits` Table (Brute-force & abuse protection, see `Utils\RateLimiter`)
 *   `id` (PK, INT)
-*   `ip_address` (VARCHAR)
-*   `attempt_time` (DATETIME)
+*   `bucket` (CHAR(64)) - SHA-256 of `<action>|<key>` (IPs and emails are never stored in clear).
+*   `hit_at` (INT) - Unix timestamp of the counted hit; rows older than 24 h are purged.
 
 ### `user_passkeys` Table (WebAuthn / Passkeys)
 *   `id` (PK, INT)
@@ -114,7 +114,7 @@ From the design phase, the application is intended to be multi-user and finely m
 1.  **Authentication**: Passwords (`password_hash` / bcrypt) + **WebAuthn (Passkeys)** support via `lbuchs/webauthn`, centralized in `Core\Auth` (including `users.is_admin`).
 2.  **CSRF & Session Hardening**: Global `Core\Csrf` router middleware protects all web POST forms (`_csrf`) and AJAX POST calls (`X-CSRF-Token`), while stateless Bearer API routes (`/api/trips`, `/api/tracks/upload`) are exempted. Session cookies enforce `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS.
 3.  **Redirect & URL Safety**: Local post-login redirects are validated (`Auth::sanitizeLocalRedirect`), native OAuth `redirect_uri` is restricted to the `sillage://` scheme (`Auth::isAllowedOAuthRedirectUri`), and user-submitted trip links only allow `http://` and `https://`.
-4.  **Brute-Force & Bot Protection**: IP-based rate limiting (max 5 failed attempts per 15 minutes) tracked in `login_attempts`, plus Cloudflare Turnstile integration (`Utils\Turnstile`) on registration and email reveal.
+4.  **Brute-Force & Bot Protection**: Sliding-window rate limiting (`Utils\RateLimiter`, `rate_limits` table, HTTP 429 + `Retry-After`): failed password logins (5 / 15 min per IP, IPv6 grouped by /64, and 10 / 15 min per targeted account), registrations (5 / hour per IP), failed passkey logins (10 / 15 min per IP), OpenFoodFacts lookups (120 / hour per user) and co-owner additions (20 / hour per user). Plus Cloudflare Turnstile integration (`Utils\Turnstile`) on registration and email reveal.
 5.  **Visibility Management**:
     *   **Public**: Accessible via trip ID (`?route=trip&id=123`) and `api/track`.
     *   **Private**: Only the owner (logged in) can view the trip, download GPX, or fetch `api/track`. Anyone else gets a 403 error.

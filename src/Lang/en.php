@@ -13,6 +13,7 @@ return [
     'about_desc' => 'Your digital logbook, designed with simplicity and elegance to let you relive your sailing trips.',
     'show_email' => 'Show Email',
     'too_many_attempts' => 'Too many failed attempts. For your security, please wait 15 minutes.',
+    'too_many_requests' => 'Too many requests. Please try again in a few minutes.',
     'captcha_required' => 'Please verify that you are not a robot.',
     'captcha_failed' => 'Bot validation failed. Please try again.',
     

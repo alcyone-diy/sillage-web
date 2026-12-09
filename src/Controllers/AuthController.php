@@ -3,6 +3,7 @@ namespace App\Controllers;
 
 use App\Core\Auth;
 use App\Models\User;
+use App\Utils\RateLimiter;
 use App\Utils\Turnstile;
 
 class AuthController {
@@ -24,29 +25,34 @@ class AuthController {
     }
 
     public function handleLogin() {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        $pdo = \App\Utils\Database::getConnection();
+        $ipKey = RateLimiter::clientIpKey();
+        $email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+        // Same normalization as User::findByEmail() so "Bob@X" and "bob@x" share one counter
+        $accountKey = strtolower($email);
 
-        // 1. Check if IP is locked out (>= 5 attempts in last 15 minutes)
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM login_attempts WHERE ip_address = ? AND attempt_time > datetime('now', '-15 minutes')");
-        $stmt->execute([$ip]);
-        $attempts = $stmt->fetchColumn();
-
-        if ($attempts >= 5) {
+        // 1. Refuse while this IP, or the targeted account (spread over many IPs), has too many recent failures
+        if (
+            RateLimiter::tooManyAttempts('login_ip', $ipKey)
+            || ($accountKey !== '' && RateLimiter::tooManyAttempts('login_account', $accountKey))
+        ) {
+            $retryAfter = max(
+                RateLimiter::retryAfter('login_ip', $ipKey),
+                $accountKey !== '' ? RateLimiter::retryAfter('login_account', $accountKey) : 1
+            );
+            http_response_code(429);
+            header('Retry-After: ' . $retryAfter);
             $error = __('too_many_attempts');
             require SRC_PATH . '/Views/login.php';
             return;
         }
 
-        $email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        
         $user = User::findByEmail($email);
         
         if ($user && password_verify($password, $user->password_hash)) {
-            // Success: clear past failed attempts for this IP
-            $stmt = $pdo->prepare("DELETE FROM login_attempts WHERE ip_address = ?");
-            $stmt->execute([$ip]);
+            // Success: reset the account counter only. The IP counter is left to expire on its own,
+            // otherwise an attacker could reset it between guesses by signing into their own account.
+            RateLimiter::clear('login_account', $accountKey);
 
             User::updateLastLogin($user->id);
 
@@ -57,9 +63,11 @@ class AuthController {
             header('Location: ' . $redirect);
             exit;
         } else {
-            // Failure: log this attempt
-            $stmt = $pdo->prepare("INSERT INTO login_attempts (ip_address) VALUES (?)");
-            $stmt->execute([$ip]);
+            // Failure: count it against both the client IP and the targeted account
+            RateLimiter::hit('login_ip', $ipKey);
+            if ($accountKey !== '') {
+                RateLimiter::hit('login_account', $accountKey);
+            }
 
             $error = __('invalid_credentials');
             require SRC_PATH . '/Views/login.php';
@@ -74,6 +82,17 @@ class AuthController {
         $validationError = Auth::validateRegistration($username, $email, $password);
         if ($validationError !== null) {
             $error = __($validationError);
+            require SRC_PATH . '/Views/login.php';
+            return;
+        }
+
+        // Counted after validation (typos don't burn attempts) but before the captcha and the
+        // user_exists check, so neither captcha failures nor email probing escape the limit
+        $ipKey = RateLimiter::clientIpKey();
+        if (!RateLimiter::attempt('register_ip', $ipKey)) {
+            http_response_code(429);
+            header('Retry-After: ' . RateLimiter::retryAfter('register_ip', $ipKey));
+            $error = __('too_many_requests');
             require SRC_PATH . '/Views/login.php';
             return;
         }
