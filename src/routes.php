@@ -8,6 +8,7 @@ use App\Controllers\AuthController;
 use App\Controllers\BoatController;
 use App\Controllers\BoatEquipmentController;
 use App\Controllers\BoatProvisionController;
+use App\Controllers\InvitationController;
 use App\Controllers\PageController;
 use App\Controllers\PasskeyController;
 use App\Controllers\ProfileController;
@@ -60,6 +61,12 @@ $router->post('edit_boat', [BoatController::class, 'handleEdit']);
 $router->post('delete_boat', [BoatController::class, 'handleDelete']);
 $router->post('boat_add_coowner', [BoatController::class, 'handleAddCoowner']);
 $router->post('boat_leave', [BoatController::class, 'handleLeaveBoat']);
+
+// Invitations (boat co-ownership, trip crew): only the invitee accepts or declines,
+// any current member of the boat / trip can cancel
+$router->post('invitation_accept', [InvitationController::class, 'accept']);
+$router->post('invitation_decline', [InvitationController::class, 'decline']);
+$router->post('invitation_cancel', [InvitationController::class, 'cancel']);
 $router->post('boat_link_trips', [BoatController::class, 'handleLinkExistingTrips']);
 
 // Boat Equipment

@@ -1567,6 +1567,42 @@ test('Invitations grant no access until accepted, and only the invitee can accep
     assertTrue($threw, 'An invitation without target is rejected by the CHECK constraint');
 });
 
+test('Boat co-owners are invited (never added directly) and invitations render safely', function () {
+    // Wiring: the co-owner form sends an invitation; only accepting one inserts the membership
+    $boatCtrl = (string)file_get_contents(SRC_PATH . '/Controllers/BoatController.php');
+    assertTrue(str_contains($boatCtrl, 'Invitation::inviteToBoat('), 'BoatController invites co-owners');
+    assertTrue(!str_contains($boatCtrl, '->addCoowner('), 'BoatController no longer adds co-owners directly');
+    $routes = (string)file_get_contents(SRC_PATH . '/routes.php');
+    foreach (['invitation_accept' => 'accept', 'invitation_decline' => 'decline', 'invitation_cancel' => 'cancel'] as $route => $action) {
+        assertTrue(str_contains($routes, "\$router->post('{$route}', [InvitationController::class, '{$action}'])"), "{$route} is a POST route (CSRF-protected)");
+    }
+
+    // Rendering: names coming from users are escaped, and the buttons carry the invitation id
+    $sfx = bin2hex(random_bytes(3));
+    $owner = \App\Models\User::create("RendOwner_{$sfx}", "rendowner_{$sfx}@example.test", 'StrongPass123!');
+    $invitee = \App\Models\User::create("RendGuest_{$sfx}", "rendguest_{$sfx}@example.test", 'StrongPass123!');
+    $boat = \App\Models\Boat::create($owner->id, ['name' => "<b>Evil</b> {$sfx}"]);
+    \App\Models\Invitation::inviteToBoat($boat, $invitee->id, $owner->id);
+    $boatInvitations = \App\Models\Invitation::findPendingForUser($invitee->id);
+
+    $render = function (string $viewFile, array $vars): string {
+        extract($vars, EXTR_SKIP);
+        ob_start();
+        require SRC_PATH . '/Views/' . $viewFile;
+        return (string)ob_get_clean();
+    };
+    $html = $render('boats.php', ['boats' => [], 'boatInvitations' => $boatInvitations]);
+    assertTrue(!str_contains($html, '<b>Evil</b>'), 'Boat name is HTML-escaped in the invitation');
+    assertTrue(str_contains($html, '&lt;b&gt;Evil&lt;/b&gt;'), 'Escaped boat name is shown');
+    assertTrue(str_contains($html, "RendOwner_{$sfx}"), 'Inviter name is shown');
+    assertTrue(str_contains($html, 'action="?route=invitation_accept"') && str_contains($html, 'action="?route=invitation_decline"'), 'Accept and decline forms are rendered');
+    assertTrue(str_contains($html, 'name="invitation_id" value="' . $boatInvitations[0]->id . '"'), 'Forms carry the invitation id');
+    assertTrue(str_contains($html, 'name="_csrf"'), 'Invitation forms carry the CSRF token');
+
+    $empty = $render('boats.php', ['boats' => [], 'boatInvitations' => []]);
+    assertTrue(!str_contains($empty, 'invitation_accept'), 'No invitation section without invitations');
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');

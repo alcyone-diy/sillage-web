@@ -195,13 +195,31 @@ if ((int)($provisionsSummary['alerts_count'] ?? 0) > 0) {
                     <?php endif; ?>
                 </li>
             <?php endforeach; ?>
+            <?php foreach (($pendingInvitations ?? []) as $invitation): ?>
+                <li class="coowner-row coowner-row-pending">
+                    <div class="coowner-info">
+                        <div class="avatar-circle"><?= htmlspecialchars($avatarInitial((string)$invitation->invitee_username)) ?></div>
+                        <div>
+                            <strong><?= htmlspecialchars((string)$invitation->invitee_username) ?></strong>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center" style="gap: 0.5rem;">
+                        <span class="badge badge-pending">⏳ <?= __('invitation_pending_badge') ?></span>
+                        <form action="?route=invitation_cancel" method="POST" style="margin: 0;">
+                            <?= \App\Core\Csrf::field() ?>
+                            <input type="hidden" name="invitation_id" value="<?= (int)$invitation->id ?>">
+                            <button type="submit" class="btn btn-outline btn-sm"><?= __('invitation_cancel') ?></button>
+                        </form>
+                    </div>
+                </li>
+            <?php endforeach; ?>
         </ul>
 
         <form action="?route=boat_add_coowner" method="POST" class="coowner-add-form mt-4">
             <?= \App\Core\Csrf::field() ?>
             <input type="hidden" name="boat_id" value="<?= (int)$boat->id ?>">
             <input type="text" name="identifier" required class="form-control glass-input" placeholder="<?= __('coowner_identifier_placeholder') ?>">
-            <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('add_coowner') ?></button>
+            <button type="submit" class="btn btn-primary btn-sm" style="white-space: nowrap;"><?= __('invite_coowner') ?></button>
         </form>
 
         <?php if ($isSharedBoat): ?>

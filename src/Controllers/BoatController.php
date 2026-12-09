@@ -5,6 +5,7 @@ use App\Core\Auth;
 use App\Models\Boat;
 use App\Models\BoatEquipment;
 use App\Models\BoatProvision;
+use App\Models\Invitation;
 use App\Models\Trip;
 use App\Models\User;
 use App\Utils\RateLimiter;
@@ -21,6 +22,8 @@ class BoatController {
     public function showBoats(): void {
         $userId = Auth::requireUser();
         $boats = Boat::findAllByUser($userId);
+        // Trip invitations are listed on the dashboard instead
+        $boatInvitations = array_values(array_filter(Invitation::findPendingForUser($userId), fn(Invitation $i) => $i->isForBoat()));
         [$success, $error] = $this->popFlashMessages();
 
         require SRC_PATH . '/Views/boats.php';
@@ -71,8 +74,10 @@ class BoatController {
             $provisionsSummary = BoatProvision::getSummaryForBoat($boat->id);
         }
 
+        $pendingInvitations = [];
         if ($activeTab === 'overview') {
             $boatMembers = $boat->getMembers();
+            $pendingInvitations = Invitation::findPendingForBoat($boat->id);
             $hasCoowners = count($boatMembers) > 1;
         } else {
             $hasCoowners = $boat->hasCoowners();
@@ -224,16 +229,19 @@ class BoatController {
             exit;
         }
 
-        if ($boat->hasAccess($targetUser->id)) {
-            $_SESSION['flash_error'] = __('coowner_already_added');
-            header('Location: ?route=boat&id=' . $boat->id . '#coowners');
-            exit;
-        }
-
-        if ($boat->addCoowner($targetUser->id)) {
-            $_SESSION['flash_success'] = __('coowner_added_success');
-        } else {
-            $_SESSION['flash_error'] = __('coowner_add_failed');
+        // Invite rather than add: the target only becomes co-owner (and gets access) once they accept
+        switch (Invitation::inviteToBoat($boat, $targetUser->id, $userId)) {
+            case Invitation::RESULT_CREATED:
+                $_SESSION['flash_success'] = sprintf(__('coowner_invited_success'), $targetUser->username);
+                break;
+            case Invitation::RESULT_ALREADY_MEMBER:
+                $_SESSION['flash_error'] = __('coowner_already_added');
+                break;
+            case Invitation::RESULT_ALREADY_INVITED:
+                $_SESSION['flash_error'] = __('coowner_already_invited');
+                break;
+            default:
+                $_SESSION['flash_error'] = __('coowner_add_failed');
         }
 
         header('Location: ?route=boat&id=' . $boat->id . '#coowners');

@@ -9,6 +9,36 @@ ob_start();
     <a href="?route=create_boat" class="btn btn-primary"><?= __('add_boat') ?></a>
 </div>
 
+<?php if (!empty($boatInvitations)): ?>
+    <section class="invitations-section mb-4" aria-label="<?= htmlspecialchars(__('invitations_title')) ?>">
+        <h3 class="boat-section-heading"><?= __('invitations_title') ?></h3>
+        <ul class="coowners-list">
+            <?php foreach ($boatInvitations as $invitation): ?>
+                <li class="coowner-row invitation-row">
+                    <div>
+                        <strong>⛵ <?= htmlspecialchars((string)$invitation->boat_name) ?></strong>
+                        <div class="text-muted text-sm">
+                            <?= htmlspecialchars(sprintf(__('invitation_boat_from'), $invitation->inviter_username ?? __('invitation_unknown_inviter'))) ?>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center" style="gap: 0.5rem;">
+                        <form action="?route=invitation_accept" method="POST" style="margin: 0;">
+                            <?= \App\Core\Csrf::field() ?>
+                            <input type="hidden" name="invitation_id" value="<?= (int)$invitation->id ?>">
+                            <button type="submit" class="btn btn-primary btn-sm"><?= __('invitation_accept') ?></button>
+                        </form>
+                        <form action="?route=invitation_decline" method="POST" style="margin: 0;">
+                            <?= \App\Core\Csrf::field() ?>
+                            <input type="hidden" name="invitation_id" value="<?= (int)$invitation->id ?>">
+                            <button type="submit" class="btn btn-outline btn-sm"><?= __('invitation_decline') ?></button>
+                        </form>
+                    </div>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </section>
+<?php endif; ?>
+
 <?php if (empty($boats)): ?>
     <div class="empty-state glass-card">
         <div class="empty-icon">⛵</div>
