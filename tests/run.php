@@ -1397,6 +1397,61 @@ test('Global error handler answers a clean 500 (JSON on API routes) and is insta
     }
 });
 
+test('Content-Security-Policy allowlists every external origin the pages use, and nothing broader', function () {
+    $C = \App\Core\ContentSecurityPolicy::class;
+    $policy = $C::build(['sillage://auth/callback']);
+    $directives = [];
+    foreach (explode(';', $policy) as $part) {
+        $tokens = preg_split('/\s+/', trim($part));
+        $directives[array_shift($tokens)] = $tokens;
+    }
+
+    // Hardening directives
+    assertSame(["'none'"], $directives['object-src'] ?? null, 'Plugins are blocked');
+    assertSame(["'self'"], $directives['base-uri'] ?? null, '<base> cannot point elsewhere');
+    assertSame(["'self'"], $directives['frame-ancestors'] ?? null, 'Framing limited to same origin, like X-Frame-Options');
+    assertTrue(!str_contains($policy, "'unsafe-eval'"), 'No eval allowed');
+    assertTrue(!preg_match('/(^|\s)(https?:|\*)(\s|;|$)/', $policy), 'No bare scheme or wildcard source');
+
+    // The OAuth authorize form must still be able to redirect to the iOS app
+    assertTrue(in_array('sillage:', $directives['form-action'], true), 'form-action allows the sillage: app scheme');
+    assertSame(['sillage:', 'https://app.example.com:8443'], $C::redirectSources(['sillage://auth/callback', 'https://app.example.com:8443/cb', 'javascript:alert(1)x', '']), 'Redirect URIs become scheme or exact-origin sources');
+    assertTrue(!in_array('https:', $C::redirectSources(['https://evil.test/x']), true), 'A web redirect URI never opens form-action to all of https:');
+
+    // Every external script/stylesheet/font/tile URL in the views and JS is covered by the policy
+    $covered = function (string $url, array $sources): bool {
+        foreach ($sources as $src) {
+            // Path sources ending in "/" match as prefixes; host sources match the origin (with * as one label)
+            $originPattern = '#^' . str_replace('\*', '[^./]+', preg_quote($src, '#')) . '(/|$)#';
+            if (str_ends_with($src, '/') ? str_starts_with($url, $src) : (bool)preg_match($originPattern, $url)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    $checks = [
+        'script-src' => '/<script[^>]+src="(https:[^"]+)"|script\.src\s*=\s*\'(https:[^\']+)\'/',
+        'style-src' => '/<link[^>]+href="(https:\/\/[^"]+)"[^>]*rel="stylesheet"|<link[^>]+rel="stylesheet"[^>]+href="(https:[^"]+)"/',
+    ];
+    $sources = '';
+    foreach (array_merge(glob(SRC_PATH . '/Views/*.php'), glob(SRC_PATH . '/Views/*/*.php'), glob(PUBLIC_PATH . '/js/*.js')) as $file) {
+        $sources .= file_get_contents($file);
+    }
+    $found = 0;
+    foreach ($checks as $directive => $regex) {
+        preg_match_all($regex, $sources, $m);
+        foreach (array_filter(array_merge($m[1], $m[2] ?? [])) as $url) {
+            $found++;
+            assertTrue($covered($url, $directives[$directive]), "{$url} must be allowed by {$directive}");
+        }
+    }
+    assertTrue($found >= 5, "Expected to find the CDN scripts and stylesheets in the views (found {$found})");
+    assertTrue($covered('https://a.tile.openstreetmap.org/5/16/11.png', $directives['img-src']), 'OSM tiles are allowed images');
+
+    // Sent by the front controller
+    assertTrue(str_contains((string)file_get_contents(PUBLIC_PATH . '/index.php'), "header('Content-Security-Policy: '"), 'index.php sends the CSP header');
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');

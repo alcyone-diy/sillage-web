@@ -268,9 +268,18 @@ class Auth {
         if ($uri === '' || preg_match('/[\x00-\x1f\x7f#]/', $uri)) {
             return false;
         }
-        $allowedUris = defined('ALLOWED_OAUTH_REDIRECT_URIS') && is_array(ALLOWED_OAUTH_REDIRECT_URIS)
+        return in_array($uri, self::allowedOAuthRedirectUris(), true);
+    }
+
+    /**
+     * OAuth redirect_uri allowlist (overridable in src/config.local.php). Also feeds the CSP
+     * form-action directive, which must let the authorize form redirect to these app schemes.
+     *
+     * @return string[]
+     */
+    public static function allowedOAuthRedirectUris(): array {
+        return defined('ALLOWED_OAUTH_REDIRECT_URIS') && is_array(ALLOWED_OAUTH_REDIRECT_URIS)
             ? ALLOWED_OAUTH_REDIRECT_URIS
             : ['sillage://auth/callback'];
-        return in_array($uri, $allowedUris, true);
     }
 }
