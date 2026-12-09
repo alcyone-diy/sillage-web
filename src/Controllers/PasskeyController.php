@@ -35,6 +35,23 @@ class PasskeyController {
         exit;
     }
 
+    /**
+     * Writes a WebAuthn/PDO exception to the server error log only: its message can expose
+     * library internals, so clients never see it.
+     */
+    private function logException(\Throwable $e, string $context): void {
+        error_log('Passkey ' . $context . ' failed: ' . get_class($e) . ': ' . $e->getMessage());
+    }
+
+    /**
+     * Logs the exception and answers with a generic, translated message (shown as-is in alerts
+     * by login.php and profile.php).
+     */
+    private function internalError(\Throwable $e, string $context, string $messageKey): never {
+        $this->logException($e, $context);
+        $this->jsonError(__($messageKey));
+    }
+
     private function jsonSuccess($data) {
         header('Content-Type: application/json');
         echo json_encode($data);
@@ -110,7 +127,7 @@ class PasskeyController {
 
             $this->jsonSuccess($createArgs); // It returns a stdClass already
         } catch (\Throwable $e) {
-            $this->jsonError($e->getMessage());
+            $this->internalError($e, 'register challenge', 'passkey_unavailable');
         }
     }
 
@@ -156,7 +173,7 @@ class PasskeyController {
             $this->jsonSuccess(['success' => true]);
 
         } catch (\Throwable $e) {
-            $this->jsonError($e->getMessage());
+            $this->internalError($e, 'register verify', 'passkey_verification_failed');
         }
     }
 
@@ -166,7 +183,7 @@ class PasskeyController {
             $_SESSION['webauthn_challenge'] = $this->webAuthn->getChallenge();
             $this->jsonSuccess($getArgs);
         } catch (\Throwable $e) {
-            $this->jsonError($e->getMessage());
+            $this->internalError($e, 'login challenge', 'passkey_unavailable');
         }
     }
 
@@ -248,7 +265,8 @@ class PasskeyController {
 
         } catch (\Throwable $e) {
             // Signature / challenge verification failed in the WebAuthn library
-            $this->failLogin($e->getMessage());
+            $this->logException($e, 'login verify');
+            $this->failLogin(__('passkey_verification_failed'));
         }
     }
 }

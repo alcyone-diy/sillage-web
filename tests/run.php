@@ -1290,6 +1290,22 @@ test('RateLimiter enforces sliding windows, purges expired rows at once, groups 
     assertSame('ip:unknown', $R::clientIpKey('not-an-ip'), 'Garbage input falls back to a fixed key');
 });
 
+test('Exception messages are logged server-side, never sent to clients', function () {
+    // Source-level guard: these exception messages can expose library internals or the database path
+    $passkeySrc = (string)file_get_contents(SRC_PATH . '/Controllers/PasskeyController.php');
+    assertTrue(!preg_match('/(jsonError|failLogin)\(\s*\$e->getMessage\(\)/', $passkeySrc), 'PasskeyController must not send $e->getMessage() to clients');
+    $dbSrc = (string)file_get_contents(SRC_PATH . '/Utils/Database.php');
+    assertTrue(!preg_match('/die\([^;]*getMessage\(\)/', $dbSrc), 'Database must not print the PDO message in HTTP responses');
+
+    // The generic replacements exist in both languages
+    foreach (['fr', 'en'] as $lang) {
+        $strings = require SRC_PATH . "/Lang/{$lang}.php";
+        foreach (['passkey_verification_failed', 'passkey_unavailable'] as $key) {
+            assertTrue(isset($strings[$key]) && $strings[$key] !== '', "{$lang}.php must define {$key}");
+        }
+    }
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');

@@ -152,6 +152,8 @@ return [
     'passkey_name_prompt' => 'Enter a name for this device (e.g. My iPhone, Work PC):',
     'passkey_rename_prompt' => 'Enter the new name for this passkey:',
     'passkey_name_required' => 'Passkey name is required.',
+    'passkey_verification_failed' => 'Passkey verification failed. Please try again.',
+    'passkey_unavailable' => 'Could not start passkey authentication. Please try again.',
     
     // API Tokens
     'api_tokens_title' => 'API Tokens',

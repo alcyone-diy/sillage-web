@@ -39,7 +39,7 @@ The project includes an automated installation script for Unix-based systems.
    ```
    This script will:
    - Create the necessary `data/` and `db/` directories.
-   - Configure directory permissions (`chmod 777` for web server access).
+   - Configure restrictive permissions: `chmod 750` on `data/` and `db/`, `chmod 640` on the SQLite database and `src/config.local.php` (use `chgrp` + `770`/`660` if PHP runs under another group).
    - Install PHP dependencies using Composer.
    - Initialize the SQLite database from `db/schema.sql`.
    - Create a template `src/config.local.php` file if it doesn't exist.

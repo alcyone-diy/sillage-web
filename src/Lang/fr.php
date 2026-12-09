@@ -152,6 +152,8 @@ return [
     'passkey_name_prompt' => 'Entrez un nom pour cet appareil (ex: Mon iPhone, PC Bureau) :',
     'passkey_rename_prompt' => 'Entrez le nouveau nom pour cette clé d\'accès :',
     'passkey_name_required' => 'Le nom de la clé d\'accès est obligatoire.',
+    'passkey_verification_failed' => 'La vérification de la clé d\'accès a échoué. Veuillez réessayer.',
+    'passkey_unavailable' => 'Impossible de démarrer l\'authentification par clé d\'accès. Veuillez réessayer.',
     
     // API Tokens
     'api_tokens_title' => 'Jetons d\'API',

@@ -1,5 +1,11 @@
 {
     "require": {
+        "php": ">=8.4",
         "lbuchs/webauthn": "^2.2"
+    },
+    "config": {
+        "platform": {
+            "php": "8.4.0"
+        }
     }
 }

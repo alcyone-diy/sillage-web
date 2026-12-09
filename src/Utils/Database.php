@@ -29,7 +29,16 @@ class Database {
                 self::$instance->exec('PRAGMA journal_mode = WAL;');
                 self::$instance->exec('PRAGMA synchronous = NORMAL;');
             } catch (PDOException $e) {
-                die("Database connection error: " . $e->getMessage());
+                // The PDO message can reveal the database path: keep it out of HTTP responses
+                if (PHP_SAPI === 'cli') {
+                    fwrite(STDERR, 'Database connection error: ' . $e->getMessage() . "\n");
+                    exit(1);
+                }
+                error_log('Database connection error: ' . $e->getMessage());
+                http_response_code(500);
+                header('Content-Type: text/plain; charset=UTF-8');
+                // Translator is not initialized yet at this point, hence the static bilingual text
+                exit("Service temporairement indisponible. / Service temporarily unavailable.\n");
             }
         }
         return self::$instance;
