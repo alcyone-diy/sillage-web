@@ -9,7 +9,7 @@ class Database {
      * Must match the highest numbered migration in db/migrations/
      * (enforced by tests/run.php).
      */
-    public const SCHEMA_VERSION = 16;
+    public const SCHEMA_VERSION = 17;
 
     private static ?PDO $instance = null;
 

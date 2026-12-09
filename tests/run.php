@@ -49,6 +49,7 @@ define('STATS_CALC_INTERVAL', 300);
 define('MAP_POINT_INTERVAL', 60);
 define('TURNSTILE_SITE_KEY', '');
 define('TURNSTILE_SECRET_KEY', '');
+define('RATE_LIMIT_SECRET', bin2hex(random_bytes(32)));
 
 spl_autoload_register(function (string $class): void {
     $prefix = 'App\\';
@@ -1206,7 +1207,7 @@ test('Password change revokes other sessions and API tokens while keeping the cu
     $_SESSION = [];
 });
 
-test('RateLimiter enforces sliding windows, purges old rows, groups IPv6 /64 and hashes keys', function () use ($pdo) {
+test('RateLimiter enforces sliding windows, purges expired rows at once, groups IPv6 /64 and HMACs keys', function () use ($pdo) {
     $R = \App\Utils\RateLimiter::class;
     $now = 2_000_000_000;
     $ip = 'ip4:203.0.113.' . random_int(1, 254) . '-' . bin2hex(random_bytes(3));
@@ -1245,16 +1246,27 @@ test('RateLimiter enforces sliding windows, purges old rows, groups IPv6 /64 and
     $count->execute([$R::bucket('coowner_add_user', $user)]);
     assertSame(20, (int)$count->fetchColumn(), 'Refused attempts are not recorded');
 
-    // Keys are stored hashed, never in clear
-    $clear = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE bucket LIKE ?');
-    $clear->execute(['%example.test%']);
-    assertSame(0, (int)$clear->fetchColumn(), 'Emails never appear in clear in rate_limits');
+    // Buckets are keyed HMACs, not plain hashes that could be brute-forced back to an IPv4
+    assertTrue($R::bucket('login_ip', 'ip4:198.51.100.7') !== hash('sha256', 'login_ip|ip4:198.51.100.7'), 'Bucket is not a plain SHA-256');
+    assertSame(hash_hmac('sha256', 'login_ip|ip4:198.51.100.7', RATE_LIMIT_SECRET), $R::bucket('login_ip', 'ip4:198.51.100.7'), 'Bucket is HMAC-SHA256 keyed with RATE_LIMIT_SECRET');
+    assertSame(false, $R::isValidSecret(''), 'Empty secret rejected');
+    assertSame(false, $R::isValidSecret(str_repeat('a', 31)), 'Short secret rejected');
+    assertSame(false, $R::isValidSecret(null), 'Missing secret rejected');
+    assertSame(true, $R::isValidSecret(RATE_LIMIT_SECRET), 'Generated 64-hex secret accepted');
 
-    // Rows older than the retention period are purged on the next hit
-    $R::hit('register_ip', $ip, $now + \App\Utils\RateLimiter::RETENTION_SECONDS + 1000);
-    $old = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE hit_at < ?');
-    $old->execute([$now + 1000]);
-    assertSame(0, (int)$old->fetchColumn(), 'Expired rows are purged');
+    // Each row is deleted as soon as its own window is over, by a mere check (no new hit needed)
+    $R::hit('login_ip', $ip, $now + 2000);                 // expires at $now + 2900 (15 min window)
+    $R::hit('register_ip', $ip, $now + 2000);              // expires at $now + 5600 (1 h window)
+    $R::tooManyAttempts('login_account', 'nobody', $now + 2900);
+    $left = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE expires_at <= ?');
+    $left->execute([$now + 2900]);
+    assertSame(0, (int)$left->fetchColumn(), 'Every row whose window is over is purged by a check');
+    $kept = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE bucket = ?');
+    $kept->execute([$R::bucket('register_ip', $ip)]);
+    assertSame(1, (int)$kept->fetchColumn(), 'A row still inside its (longer) window is kept');
+    $R::purgeExpired($now + 5600);
+    $kept->execute([$R::bucket('register_ip', $ip)]);
+    assertSame(0, (int)$kept->fetchColumn(), 'It goes as soon as its own window ends');
 
     // Unknown actions are a programming error
     $threw = false;
@@ -1265,9 +1277,9 @@ test('RateLimiter enforces sliding windows, purges old rows, groups IPv6 /64 and
     }
     assertTrue($threw, 'Unknown action must throw');
 
-    // Every window fits inside the retention period, otherwise purging would undercount
+    // Windows double as retention: keep them short (at most 1 h) so client data never lingers
     foreach (\App\Utils\RateLimiter::LIMITS as $action => [$max, $window]) {
-        assertTrue($max > 0 && $window < \App\Utils\RateLimiter::RETENTION_SECONDS, "{$action} window must be below retention");
+        assertTrue($max > 0 && $window > 0 && $window <= 3600, "{$action} must have a positive max and a window of at most 1 h");
     }
 
     // Client IP normalization

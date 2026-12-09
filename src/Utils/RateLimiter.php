@@ -4,16 +4,19 @@ namespace App\Utils;
 /**
  * Sliding-window rate limiter backed by the rate_limits table.
  *
- * Each counted hit is one row; a limit is exceeded when a bucket holds `max` hits
- * within the last `window` seconds. Buckets are SHA-256 hashes of "<action>|<key>",
- * so IP addresses and emails are never stored in clear.
+ * Each counted hit is one row that expires `window` seconds after the hit; a limit is
+ * exceeded when a bucket holds `max` unexpired rows. Expired rows are deleted on every
+ * check, so client data (hashed IPs, emails) is kept only as long as it is needed.
+ *
+ * Buckets are HMAC-SHA256 of "<action>|<key>" keyed with RATE_LIMIT_SECRET: a plain hash
+ * would not protect IPv4 addresses, whose ~4 billion values are trivially brute-forced.
  *
  * Check-then-hit is not atomic: two concurrent requests may both pass the check.
  * That small overshoot is acceptable for brute-force and abuse throttling.
  */
 class RateLimiter {
     /**
-     * action => [max hits, window in seconds]. Windows must stay below RETENTION_SECONDS.
+     * action => [max hits, window in seconds]. The window is also how long each row is kept.
      */
     public const LIMITS = [
         'login_ip'            => [5, 15 * 60],   // failed password logins per client IP
@@ -24,11 +27,28 @@ class RateLimiter {
         'coowner_add_user'    => [20, 60 * 60],  // co-owner additions per user (throttles account enumeration)
     ];
 
-    /** Rows older than this are purged; must stay above the longest window in LIMITS. */
-    public const RETENTION_SECONDS = 24 * 60 * 60;
+    public const MIN_SECRET_LENGTH = 32;
+
+    public static function isValidSecret(mixed $secret): bool {
+        return is_string($secret) && strlen($secret) >= self::MIN_SECRET_LENGTH;
+    }
+
+    /**
+     * Fails closed: without a proper secret the hashes would be reversible, so refuse to run
+     * rather than silently storing weakly protected IPs. install.sh generates the secret.
+     */
+    private static function secret(): string {
+        $secret = defined('RATE_LIMIT_SECRET') ? RATE_LIMIT_SECRET : null;
+        if (!self::isValidSecret($secret)) {
+            error_log('RateLimiter: RATE_LIMIT_SECRET must be defined in src/config.local.php (at least '
+                . self::MIN_SECRET_LENGTH . ' characters, e.g. openssl rand -hex 32)');
+            throw new \RuntimeException('RATE_LIMIT_SECRET is not configured');
+        }
+        return $secret;
+    }
 
     public static function bucket(string $action, string $key): string {
-        return hash('sha256', $action . '|' . $key);
+        return hash_hmac('sha256', $action . '|' . $key, self::secret());
     }
 
     /**
@@ -41,27 +61,34 @@ class RateLimiter {
         return self::LIMITS[$action];
     }
 
+    /**
+     * Deletes every row whose window is over (cheap thanks to idx_rate_limits_expires_at).
+     */
+    public static function purgeExpired(?int $now = null): void {
+        Database::getConnection()
+            ->prepare('DELETE FROM rate_limits WHERE expires_at <= :now')
+            ->execute(['now' => $now ?? time()]);
+    }
+
     public static function tooManyAttempts(string $action, string $key, ?int $now = null): bool {
-        [$max, $window] = self::limitFor($action);
+        [$max] = self::limitFor($action);
         $now = $now ?? time();
+        // Purge on every check too, not only on hits: data must not linger while nobody fails
+        self::purgeExpired($now);
         $stmt = Database::getConnection()->prepare(
-            'SELECT COUNT(*) FROM rate_limits WHERE bucket = :bucket AND hit_at > :since'
+            'SELECT COUNT(*) FROM rate_limits WHERE bucket = :bucket AND expires_at > :now'
         );
-        $stmt->execute(['bucket' => self::bucket($action, $key), 'since' => $now - $window]);
+        $stmt->execute(['bucket' => self::bucket($action, $key), 'now' => $now]);
         return (int)$stmt->fetchColumn() >= $max;
     }
 
-    /**
-     * Records one hit and purges expired rows (cheap thanks to idx_rate_limits_hit_at).
-     */
     public static function hit(string $action, string $key, ?int $now = null): void {
-        self::limitFor($action);
+        [, $window] = self::limitFor($action);
         $now = $now ?? time();
-        $pdo = Database::getConnection();
-        $pdo->prepare('INSERT INTO rate_limits (bucket, hit_at) VALUES (:bucket, :hit_at)')
-            ->execute(['bucket' => self::bucket($action, $key), 'hit_at' => $now]);
-        $pdo->prepare('DELETE FROM rate_limits WHERE hit_at < :cutoff')
-            ->execute(['cutoff' => $now - self::RETENTION_SECONDS]);
+        self::purgeExpired($now);
+        Database::getConnection()
+            ->prepare('INSERT INTO rate_limits (bucket, expires_at) VALUES (:bucket, :expires_at)')
+            ->execute(['bucket' => self::bucket($action, $key), 'expires_at' => $now + $window]);
     }
 
     /**
@@ -86,22 +113,22 @@ class RateLimiter {
      * Seconds until one slot frees up (value for the Retry-After header), at least 1.
      */
     public static function retryAfter(string $action, string $key, ?int $now = null): int {
-        [$max, $window] = self::limitFor($action);
+        [$max] = self::limitFor($action);
         $now = $now ?? time();
-        // The max-th most recent hit in the window is the one whose expiry frees a slot
+        // All rows of a bucket share the same window, so the max-th latest expiry is the one that frees a slot
         $stmt = Database::getConnection()->prepare(
-            'SELECT hit_at FROM rate_limits WHERE bucket = :bucket AND hit_at > :since
-             ORDER BY hit_at DESC LIMIT 1 OFFSET :offset'
+            'SELECT expires_at FROM rate_limits WHERE bucket = :bucket AND expires_at > :now
+             ORDER BY expires_at DESC LIMIT 1 OFFSET :offset'
         );
         $stmt->bindValue('bucket', self::bucket($action, $key));
-        $stmt->bindValue('since', $now - $window, \PDO::PARAM_INT);
+        $stmt->bindValue('now', $now, \PDO::PARAM_INT);
         $stmt->bindValue('offset', $max - 1, \PDO::PARAM_INT);
         $stmt->execute();
-        $hitAt = $stmt->fetchColumn();
-        if ($hitAt === false) {
+        $expiresAt = $stmt->fetchColumn();
+        if ($expiresAt === false) {
             return 1;
         }
-        return max(1, (int)$hitAt + $window - $now);
+        return max(1, (int)$expiresAt - $now);
     }
 
     /**

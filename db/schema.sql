@@ -178,14 +178,15 @@ CREATE INDEX IF NOT EXISTS idx_gpx_tracks_step_id ON gpx_tracks(trip_step_id);
 CREATE INDEX IF NOT EXISTS idx_gpx_tracks_file_hash ON gpx_tracks(file_hash);
 CREATE INDEX IF NOT EXISTS idx_gpx_tracks_track_uuid ON gpx_tracks(track_uuid);
 
--- Generic rate limiting (see App\Utils\RateLimiter): bucket = SHA-256 of "<action>|<key>", hit_at = Unix timestamp
+-- Generic rate limiting (see App\Utils\RateLimiter): bucket = HMAC-SHA256 of "<action>|<key>" keyed with
+-- RATE_LIMIT_SECRET, expires_at = Unix timestamp after which the row is purged (hit time + action window)
 CREATE TABLE IF NOT EXISTS rate_limits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     bucket CHAR(64) NOT NULL,
-    hit_at INTEGER NOT NULL
+    expires_at INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_rate_limits_bucket_hit_at ON rate_limits(bucket, hit_at);
-CREATE INDEX IF NOT EXISTS idx_rate_limits_hit_at ON rate_limits(hit_at);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_bucket_expires_at ON rate_limits(bucket, expires_at);
+CREATE INDEX IF NOT EXISTS idx_rate_limits_expires_at ON rate_limits(expires_at);
 
 CREATE TABLE IF NOT EXISTS user_passkeys (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
