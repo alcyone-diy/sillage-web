@@ -10,6 +10,7 @@ class User {
     public string $email;
     public string $password_hash;
     public bool $is_admin = false;
+    public int $session_version = 1;
     public ?string $last_login_at = null;
     public string $created_at;
 
@@ -102,6 +103,32 @@ class User {
         } catch (\PDOException $e) {
             return false;
         }
+    }
+
+    /**
+     * Signs the user out everywhere: bumps session_version (invalidating every
+     * existing web session) and deletes all API tokens, atomically.
+     */
+    public function revokeAllSessions(): bool {
+        $pdo = Database::getConnection();
+        try {
+            $pdo->beginTransaction();
+            $pdo->prepare('UPDATE users SET session_version = session_version + 1 WHERE id = :id')
+                ->execute(['id' => $this->id]);
+            $pdo->prepare('DELETE FROM api_tokens WHERE user_id = :id')
+                ->execute(['id' => $this->id]);
+            $pdo->commit();
+        } catch (\PDOException $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            return false;
+        }
+
+        $stmt = $pdo->prepare('SELECT session_version FROM users WHERE id = :id');
+        $stmt->execute(['id' => $this->id]);
+        $this->session_version = (int)$stmt->fetchColumn();
+        return true;
     }
 
     public function update(string $username, string $passwordHash): bool {

@@ -165,6 +165,7 @@ return [
 
     'username_required' => 'Username is required.',
     'profile_updated' => 'Profile updated successfully.',
+    'password_changed_sessions_revoked' => 'Password changed. All your other sessions have been signed out and your API tokens revoked: sign the iOS app in again.',
     'update_failed' => 'Update failed (username might already be taken).',
 
     // JS Alerts

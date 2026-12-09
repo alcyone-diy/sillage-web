@@ -50,9 +50,7 @@ class AuthController {
 
             User::updateLastLogin($user->id);
 
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = $user->id;
-            $_SESSION['username'] = $user->username;
+            Auth::startSession($user);
             
             $rawRedirect = (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? $_GET['redirect'] : null;
             $redirect = Auth::sanitizeLocalRedirect($rawRedirect);
@@ -100,9 +98,7 @@ class AuthController {
         $user = User::create($username, $email, $password);
         
         if ($user) {
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = $user->id;
-            $_SESSION['username'] = $user->username;
+            Auth::startSession($user);
             $rawRedirect = (isset($_GET['redirect']) && is_string($_GET['redirect'])) ? $_GET['redirect'] : null;
             $redirect = Auth::sanitizeLocalRedirect($rawRedirect);
             header('Location: ' . $redirect);

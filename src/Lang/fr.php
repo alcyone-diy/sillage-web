@@ -165,6 +165,7 @@ return [
 
     'username_required' => 'Le nom d\'utilisateur est requis.',
     'profile_updated' => 'Profil mis à jour avec succès.',
+    'password_changed_sessions_revoked' => 'Mot de passe modifié. Toutes vos autres sessions ont été déconnectées et vos tokens API révoqués : reconnectez l\'app iOS.',
     'update_failed' => 'Erreur lors de la mise à jour (nom d\'utilisateur peut-être déjà pris).',
 
     // JS Alerts

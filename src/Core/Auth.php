@@ -87,6 +87,50 @@ class Auth {
         return isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : null;
     }
 
+    /**
+     * Single entry point for signing a user in (password, registration, passkey):
+     * rotates the session ID and binds the session to the account's session_version.
+     */
+    public static function startSession(User $user): void {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+        $_SESSION['user_id'] = $user->id;
+        $_SESSION['username'] = $user->username;
+        $_SESSION['session_version'] = $user->session_version;
+    }
+
+    /**
+     * Runs on every request: drops the authenticated state when the account no longer
+     * exists or its session_version changed (password change / sign-out everywhere).
+     * Sessions created before session_version existed carry no version and are dropped too.
+     */
+    public static function validateSession(): void {
+        if (!isset($_SESSION['user_id'])) {
+            return;
+        }
+        $user = User::findById((int)$_SESSION['user_id']);
+        $sessionVersion = $_SESSION['session_version'] ?? null;
+        if ($user !== null && is_int($sessionVersion) && $sessionVersion === $user->session_version) {
+            return;
+        }
+        self::clearSession();
+    }
+
+    /**
+     * Wipes all session data except the UI language and rotates the session ID.
+     */
+    public static function clearSession(): void {
+        $lang = $_SESSION['lang'] ?? null;
+        $_SESSION = [];
+        if (is_string($lang)) {
+            $_SESSION['lang'] = $lang;
+        }
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_regenerate_id(true);
+        }
+    }
+
     public static function isAdmin(?int $userId = null): bool {
         $uid = $userId ?? self::currentUserId();
         if ($uid === null) {

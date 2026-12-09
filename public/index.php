@@ -45,6 +45,9 @@ spl_autoload_register(function ($class) {
 // Initialize database
 \App\Utils\Database::initIfNeeded();
 
+// Drop stale authenticated sessions (deleted account or revoked via session_version)
+\App\Core\Auth::validateSession();
+
 // Initialize Translator
 \App\Utils\Translator::init();
 

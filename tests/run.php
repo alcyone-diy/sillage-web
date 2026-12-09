@@ -1163,6 +1163,49 @@ test('Usernames cannot contain @ and identifier lookup never confuses a username
     assertSame(null, \App\Models\User::findByUsernameOrEmail("missing_{$suffix}@example.test"), 'Unknown email returns null');
 });
 
+test('Password change revokes other sessions and API tokens while keeping the current session', function () {
+    $suffix = bin2hex(random_bytes(3));
+    $user = \App\Models\User::create("Sess_{$suffix}", "sess_{$suffix}@example.test", 'StrongPass123!');
+    assertTrue($user !== null, 'Session fixture user should be created');
+    assertSame(1, $user->session_version, 'New users start at session_version 1');
+    assertTrue(\App\Models\ApiToken::create($user->id, 'iPhone') !== false, 'API token fixture should be created');
+
+    // Two sessions signed in on version 1
+    $_SESSION = [];
+    \App\Core\Auth::startSession($user);
+    assertSame(1, $_SESSION['session_version'] ?? null, 'startSession binds the session to session_version');
+    $otherSession = $_SESSION + ['lang' => 'en'];
+
+    \App\Core\Auth::validateSession();
+    assertSame($user->id, \App\Core\Auth::currentUserId(), 'Session with matching version stays authenticated');
+
+    // Password change: revoke everything, then re-establish the current session
+    assertTrue($user->revokeAllSessions(), 'revokeAllSessions should succeed');
+    assertSame(2, $user->session_version, 'session_version is bumped');
+    assertSame(0, count(\App\Models\ApiToken::findByUserId($user->id)), 'All API tokens are revoked');
+    \App\Core\Auth::startSession($user);
+    \App\Core\Auth::validateSession();
+    assertSame($user->id, \App\Core\Auth::currentUserId(), 'Current session survives the password change');
+
+    // The other session (still on version 1) is dropped, but keeps its UI language
+    $_SESSION = $otherSession;
+    \App\Core\Auth::validateSession();
+    assertSame(null, \App\Core\Auth::currentUserId(), 'Stale session is signed out');
+    assertTrue(!isset($_SESSION['session_version']) && !isset($_SESSION['username']), 'Stale session auth data is wiped');
+    assertSame('en', $_SESSION['lang'] ?? null, 'UI language survives sign-out');
+
+    // Legacy session without a version, and session of a deleted account
+    $_SESSION = ['user_id' => $user->id, 'username' => $user->username];
+    \App\Core\Auth::validateSession();
+    assertSame(null, \App\Core\Auth::currentUserId(), 'Legacy session without session_version is signed out');
+
+    $_SESSION = ['user_id' => 999999999, 'session_version' => 1];
+    \App\Core\Auth::validateSession();
+    assertSame(null, \App\Core\Auth::currentUserId(), 'Session of a missing account is signed out');
+
+    $_SESSION = [];
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');

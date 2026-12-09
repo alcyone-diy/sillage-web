@@ -227,9 +227,7 @@ class PasskeyController {
 
             User::updateLastLogin($user->id);
 
-            session_regenerate_id(true);
-            $_SESSION['user_id'] = $user->id;
-            $_SESSION['username'] = $user->username;
+            Auth::startSession($user);
             $this->jsonSuccess(['success' => true]);
 
         } catch (\Throwable $e) {

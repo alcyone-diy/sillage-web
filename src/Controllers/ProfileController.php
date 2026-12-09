@@ -51,6 +51,17 @@ class ProfileController {
 
         if ($user->update($newUsername, $passwordHash)) {
             $_SESSION['username'] = $newUsername;
+            if ($newPassword !== '') {
+                // Sign out every other session and revoke API tokens, then keep the current session alive
+                if (!$user->revokeAllSessions()) {
+                    $this->renderProfile(__('update_failed'));
+                    return;
+                }
+                $user->username = $newUsername;
+                Auth::startSession($user);
+                $this->renderProfile(null, __('password_changed_sessions_revoked'));
+                return;
+            }
             $this->renderProfile(null, __('profile_updated'));
         } else {
             $this->renderProfile(__('update_failed'));
