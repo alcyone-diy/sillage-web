@@ -377,6 +377,8 @@ return [
     'invitation_trip_accepted' => 'You are now part of the crew of "%s".',
     'trip_crew_invited' => 'Invitation sent to: %s. They will join the crew once they accept.',
     'trip_crew_pending_title' => 'Pending invitations:',
+    'nav_invitations_singular' => '%d pending invitation',
+    'nav_invitations_plural' => '%d pending invitations',
     'boat_unlinked_trips_singular' => 'existing trip matches this boat name',
     'boat_unlinked_trips_plural' => 'existing trips match this boat name',
     'boat_unlinked_trips_desc' => 'You can link them to this boat profile in one click.',

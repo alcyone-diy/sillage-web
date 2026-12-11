@@ -377,6 +377,8 @@ return [
     'invitation_trip_accepted' => 'Vous faites maintenant partie de l\'équipage de « %s ».',
     'trip_crew_invited' => 'Invitation envoyée à : %s. L\'équipage sera mis à jour dès leur acceptation.',
     'trip_crew_pending_title' => 'Invitations en attente :',
+    'nav_invitations_singular' => '%d invitation en attente',
+    'nav_invitations_plural' => '%d invitations en attente',
     'boat_unlinked_trips_singular' => 'navigation existante porte ce nom',
     'boat_unlinked_trips_plural' => 'navigations existantes portent ce nom',
     'boat_unlinked_trips_desc' => 'Vous pouvez la/les rattacher à cette fiche bateau en un clic.',

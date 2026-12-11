@@ -1664,6 +1664,44 @@ test('Trip crew invitations are listed safely on the dashboard and in the trip f
     assertTrue(strpos($form, 'form="' . $formId . '"') < $mainFormEnd, 'Cancel button itself sits inside the main form');
 });
 
+test('Invitations expire after 30 days and are counted in the menu', function () use ($pdo) {
+    $I = \App\Models\Invitation::class;
+    $sfx = bin2hex(random_bytes(3));
+    $owner = \App\Models\User::create("ExpOwner_{$sfx}", "expowner_{$sfx}@example.test", 'StrongPass123!');
+    $guest = \App\Models\User::create("ExpGuest_{$sfx}", "expguest_{$sfx}@example.test", 'StrongPass123!');
+    $boat = \App\Models\Boat::create($owner->id, ['name' => "ExpBoat {$sfx}"]);
+    $trip = \App\Models\Trip::create($owner->id, "ExpTrip {$sfx}", null, null, null, null, 'private', true, null);
+    $I::inviteToBoat($boat, $guest->id, $owner->id);
+    $I::inviteToTrip($trip, $guest->id, $owner->id);
+    assertSame(['boat' => 1, 'trip' => 1], $I::countPendingByKindForUser($guest->id), 'Menu counts one boat and one trip invitation');
+
+    // 29 days old: still valid; 31 days old: expired everywhere
+    $age = $pdo->prepare("UPDATE invitations SET created_at = datetime('now', ?) WHERE invitee_user_id = ?");
+    $age->execute(['-29 days', $guest->id]);
+    assertSame(2, $I::countPendingForUser($guest->id), '29-day-old invitations are still pending');
+    $age->execute(['-31 days', $guest->id]);
+    assertSame(0, $I::countPendingForUser($guest->id), 'Expired invitations are not counted');
+    assertSame([], $I::findPendingForUser($guest->id), 'Expired invitations are not listed to the invitee');
+    assertSame([], $I::findPendingForBoat($boat->id), 'Expired invitations are not listed to members');
+    assertSame(['boat' => 0, 'trip' => 0], $I::countPendingByKindForUser($guest->id), 'Menu counter ignores expired invitations');
+    $expiredId = (int)$pdo->query("SELECT id FROM invitations WHERE boat_id = {$boat->id}")->fetchColumn();
+    assertSame(false, $I::accept($expiredId, $guest->id), 'An expired invitation cannot be accepted');
+    assertSame(false, $boat->hasAccess($guest->id), 'No access from an expired invitation');
+
+    // Re-inviting purges the expired row instead of hitting the UNIQUE constraint
+    assertSame($I::RESULT_CREATED, $I::inviteToBoat($boat, $guest->id, $owner->id), 'Re-inviting after expiry works');
+    assertSame(1, $I::countPendingForUser($guest->id), 'Only the fresh invitation counts');
+
+    // Menu badge rendered in the layout for the signed-in invitee
+    $_SESSION = ['user_id' => $guest->id, 'username' => $guest->username];
+    $boats = []; $boatInvitations = $I::findPendingForUser($guest->id);
+    ob_start();
+    require SRC_PATH . '/Views/boats.php';
+    $html = (string)ob_get_clean();
+    $_SESSION = [];
+    assertSame(1, substr_count($html, 'class="nav-badge"'), 'One menu badge (boats) for one boat invitation');
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');

@@ -18,6 +18,16 @@ class Invitation {
     public const RESULT_ALREADY_INVITED = 'already_invited';
     public const RESULT_FORBIDDEN = 'forbidden';
 
+    /** Unanswered invitations stop counting after this many days and are purged on the next invite. */
+    public const EXPIRY_DAYS = 30;
+
+    /**
+     * SQL condition keeping only unexpired invitations. created_at is CURRENT_TIMESTAMP (UTC),
+     * compared with SQLite's own UTC clock. Reads filter instead of deleting, so that showing the
+     * menu counter on every page never needs a write.
+     */
+    private const NOT_EXPIRED_SQL = "created_at > datetime('now', '-" . self::EXPIRY_DAYS . " days')";
+
     public int $id;
     public ?int $boat_id = null;
     public ?int $trip_id = null;
@@ -80,6 +90,9 @@ class Invitation {
      * @param array{boat_id: ?int, trip_id: ?int} $target
      */
     private static function insert(array $target, int $inviteeUserId, int $inviterUserId, ?string $role): string {
+        // Expired rows would otherwise keep tripping the UNIQUE (target, invitee) constraint
+        // and block a fresh invitation for the same person
+        self::purgeExpired();
         $stmt = Database::getConnection()->prepare('
             INSERT INTO invitations (boat_id, trip_id, invitee_user_id, inviter_user_id, role)
             VALUES (:boat_id, :trip_id, :invitee, :inviter, :role)
@@ -113,6 +126,7 @@ class Invitation {
             LEFT JOIN trips t ON t.id = i.trip_id
             LEFT JOIN users inviter ON inviter.id = i.inviter_user_id
             WHERE i.invitee_user_id = :user_id
+              AND i.' . self::NOT_EXPIRED_SQL . '
             ORDER BY i.created_at DESC, i.id DESC
         ');
         $stmt->execute(['user_id' => $userId]);
@@ -148,6 +162,7 @@ class Invitation {
             JOIN users invitee ON invitee.id = i.invitee_user_id
             LEFT JOIN users inviter ON inviter.id = i.inviter_user_id
             WHERE i.{$column} = :target_id
+              AND i." . self::NOT_EXPIRED_SQL . "
             ORDER BY invitee.username ASC
         ");
         $stmt->execute(['target_id' => $targetId]);
@@ -155,9 +170,35 @@ class Invitation {
     }
 
     public static function countPendingForUser(int $userId): int {
-        $stmt = Database::getConnection()->prepare('SELECT COUNT(*) FROM invitations WHERE invitee_user_id = :user_id');
+        $stmt = Database::getConnection()->prepare(
+            'SELECT COUNT(*) FROM invitations WHERE invitee_user_id = :user_id AND ' . self::NOT_EXPIRED_SQL
+        );
         $stmt->execute(['user_id' => $userId]);
         return (int)$stmt->fetchColumn();
+    }
+
+    /**
+     * Unexpired invitations received by a user, split by kind, for the menu counters
+     * (boat invitations are answered on "My boats", trip invitations on the dashboard).
+     * One indexed read, run on every page of a signed-in user.
+     *
+     * @return array{boat: int, trip: int}
+     */
+    public static function countPendingByKindForUser(int $userId): array {
+        $stmt = Database::getConnection()->prepare(
+            'SELECT COUNT(boat_id) AS boat, COUNT(trip_id) AS trip FROM invitations
+             WHERE invitee_user_id = :user_id AND ' . self::NOT_EXPIRED_SQL
+        );
+        $stmt->execute(['user_id' => $userId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        return ['boat' => (int)($row['boat'] ?? 0), 'trip' => (int)($row['trip'] ?? 0)];
+    }
+
+    /**
+     * Deletes invitations older than EXPIRY_DAYS. Called before creating one (rare writes only).
+     */
+    public static function purgeExpired(): void {
+        Database::getConnection()->exec('DELETE FROM invitations WHERE NOT (' . self::NOT_EXPIRED_SQL . ')');
     }
 
     /**
@@ -185,7 +226,7 @@ class Invitation {
             // serializes the writes and only one DELETE removes the row. The other gets 0 and
             // stops here, so the membership is never inserted twice (trip_crew has no UNIQUE
             // constraint on (trip_id, user_id) to catch a duplicate).
-            $claim = $pdo->prepare('DELETE FROM invitations WHERE id = :id AND invitee_user_id = :user_id');
+            $claim = $pdo->prepare('DELETE FROM invitations WHERE id = :id AND invitee_user_id = :user_id AND ' . self::NOT_EXPIRED_SQL);
             $claim->execute(['id' => $invitationId, 'user_id' => $userId]);
             if ($claim->rowCount() !== 1) {
                 if ($started) {

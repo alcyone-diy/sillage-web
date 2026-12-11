@@ -38,7 +38,17 @@ From the design phase, the application is intended to be multi-user and finely m
 *   `boat_id` (FK, INT) -> `boats.id` (ON DELETE CASCADE)
 *   `user_id` (FK, INT) -> `users.id` (ON DELETE CASCADE)
 *   `created_at` (DATETIME)
-*   Unique constraint on `(boat_id, user_id)`. Co-owners can view/edit the boat sheet, link their own trips, and leave co-ownership; only the primary owner can delete the boat or manage co-owners.
+*   Unique constraint on `(boat_id, user_id)`. Co-owners are equal members: they can view/edit the boat sheet, link their own trips, invite other co-owners (see `invitations`) and leave co-ownership; the boat can only be deleted when a single member remains. A row is only inserted once an invitation is accepted.
+
+### `invitations` Table (Consent before sharing)
+Pending invitations to become co-owner of a boat or crew member of a trip. Accepting one inserts the `boat_coowners` / `trip_crew` row exactly as a direct addition used to; until then the invitee has **no access**, the boat or trip is absent from their lists and stats, and their name is not shown on the trip. Kept apart from the membership tables on purpose: the ~80 queries on those never need to filter out pending rows.
+*   `id` (PK, INT, Auto-increment)
+*   `boat_id` (FK, INT, Nullable) -> `boats.id` (ON DELETE CASCADE) and `trip_id` (FK, INT, Nullable) -> `trips.id` (ON DELETE CASCADE) - exactly one of the two is set (CHECK constraint).
+*   `invitee_user_id` (FK, INT) -> `users.id` (ON DELETE CASCADE)
+*   `inviter_user_id` (FK, INT, Nullable) -> `users.id` (ON DELETE SET NULL) - a deleted inviter does not cancel the invitation.
+*   `role` (VARCHAR, Nullable) - proposed trip role (`crew` / `skipper`); `NULL` for boats.
+*   `created_at` (DATETIME) - invitations expire `Invitation::EXPIRY_DAYS` (30) days after it.
+*   Unique constraints on `(boat_id, invitee_user_id)` and `(trip_id, invitee_user_id)`: one pending invitation per person and target, enforced by the database even under concurrent requests.
 
 ### `trips` Table
 *   `id` (PK, INT, Auto-increment)
@@ -119,6 +129,13 @@ From the design phase, the application is intended to be multi-user and finely m
     *   **Public**: Accessible via trip ID (`?route=trip&id=123`) and `api/track`.
     *   **Private**: Only the owner (logged in) can view the trip, download GPX, or fetch `api/track`. Anyone else gets a 403 error.
     *   **Unlisted**: Accessible only via a unique token (`?route=trip&token=...`), enforced on both the trip view and `api/track`, with one-click token regeneration to revoke old links.
+
+6.  **Consent for Sharing (Invitations)**: Nobody can be added to a boat or a trip crew without accepting (`Models\Invitation`, `Controllers\InvitationController`, `invitations` table):
+    *   **Invite**: any current member invites a Sillage account (by username or email for boats, by email or boat co-owner for trips). Guests without an account (free-text names) are unaffected.
+    *   **Answer**: only the invitee can accept or decline (`POST invitation_accept` / `invitation_decline`, CSRF-protected). Any current member can cancel a pending invitation (`invitation_cancel`), not only the inviter.
+    *   **Atomic accept**: the invitation row is deleted first and the membership inserted in the same transaction, so concurrent accepts add the member exactly once.
+    *   **Expiry**: unanswered invitations stop counting after 30 days (reads filter them, so showing the menu counter never writes) and are purged the next time an invitation is created.
+    *   **UI**: received invitations are answered on "My boats" (boats) and the dashboard (trips); the menu shows a counter next to each, and the crew form / boat overview list pending invitees with a cancel button.
 
 ### B. GPX Files Processing (`Services\GpxTrackService`)
 Both web uploads (`TripController`) and mobile API uploads (`ApiController`) share `Services\GpxTrackService`:

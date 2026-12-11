@@ -211,6 +211,23 @@ h4 { font-size: 1.1rem; font-weight: 600; }
   color: var(--text-primary);
 }
 
+/* Pending invitations counter next to "Logbook" / "My boats" */
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  margin-left: 0.35rem;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
 .nav-link:hover {
   color: var(--accent-primary);
 }

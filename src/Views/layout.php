@@ -33,13 +33,28 @@
                 <a href="?route=home" class="logo">⛵ <?= __('site_title') ?></a>
                 <div class="nav-main-links d-flex">
                     <?php if (isset($_SESSION['user_id'])): ?>
+                        <?php
+                        // Pending invitations, counted where they are answered: trips on the
+                        // dashboard, boats on "My boats". Kept outside .hide-on-mobile on purpose.
+                        $navInvitations = \App\Models\Invitation::countPendingByKindForUser((int)$_SESSION['user_id']);
+                        $navBadge = static function (int $count): string {
+                            if ($count <= 0) {
+                                return '';
+                            }
+                            $label = sprintf($count > 1 ? __('nav_invitations_plural') : __('nav_invitations_singular'), $count);
+                            return '<span class="nav-badge" title="' . htmlspecialchars($label) . '" aria-label="' . htmlspecialchars($label) . '">'
+                                . ($count > 9 ? '9+' : $count) . '</span>';
+                        };
+                        ?>
                         <a href="?route=dashboard" class="nav-link">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="show-on-mobile" style="display:none; margin-right: 0.2rem;"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
                             <span class="hide-on-mobile"><?= __('dashboard') ?></span>
+                            <?= $navBadge($navInvitations['trip']) ?>
                         </a>
                         <a href="?route=boats" class="nav-link">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="show-on-mobile" style="display:none; margin-right: 0.2rem;"><path d="M22 18H2a4 4 0 0 0 4 4h12a4 4 0 0 0 4-4Z"/><path d="M21 14 10 2 3 14h18Z"/></svg>
                             <span class="hide-on-mobile"><?= __('my_boats') ?></span>
+                            <?= $navBadge($navInvitations['boat']) ?>
                         </a>
                     <?php endif; ?>
                 </div>

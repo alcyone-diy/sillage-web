@@ -5,8 +5,9 @@ Sillage is a modern, elegant, and fast web application designed for sailors to r
 ## Features
 
 - **Interactive Maps & Charts**: Visualize your sailing tracks using Leaflet.js. The backend automatically downsamples GPX data (1 point/min for maps, 1 point/10min for speed charts) to ensure smooth rendering even for long ocean crossings.
-- **Boat Profiles & Co-ownership**: Create detailed boat sheets (identity, dimensions & technical specs, registration & radio, notes) for owned boats, share access with co-owners, filter your logbook by boat, and still freely enter any borrowed/chartered boat name without creating a profile.
+- **Boat Profiles & Co-ownership**: Create detailed boat sheets (identity, dimensions & technical specs, registration & radio, notes) for owned boats, invite co-owners (they get access only once they accept), filter your logbook by boat, and still freely enter any borrowed/chartered boat name without creating a profile.
 - **Trip Organization**: Group multiple GPX tracks into a single "Trip" with separate "Steps" (e.g., "Outward Crossing", "Return"), and download original GPX files (single file or ZIP archive).
+- **Invitations & Consent**: Adding a Sillage member to a boat or a trip crew sends an invitation instead. Nothing is shared, and the member's name is not shown on a public trip, until they accept it from "My boats" or the dashboard (pending invitations expire after 30 days).
 - **Privacy Controls**: Finely manage the visibility of your trips:
   - **Public**: Visible on your public profile.
   - **Private**: Visible only to you when logged in.
