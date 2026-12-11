@@ -1702,6 +1702,62 @@ test('Invitations expire after 30 days and are counted in the menu', function ()
     assertSame(1, substr_count($html, 'class="nav-badge"'), 'One menu badge (boats) for one boat invitation');
 });
 
+test('Only the creator can make a trip more visible; anyone can make it more private', function () use ($pdo) {
+    $sfx = bin2hex(random_bytes(3));
+    $mk = fn(string $n) => \App\Models\User::create("{$n}_{$sfx}", "{$n}_{$sfx}@example.test", 'StrongPass123!');
+    $creator = $mk('VisCreator'); $mate = $mk('VisMate'); $stranger = $mk('VisStranger');
+    $trip = \App\Models\Trip::create($creator->id, "VisTrip {$sfx}", null, null, null, null, 'private', true, null);
+    \App\Models\TripCrew::upsertMember($trip->id, $mate->id, 'crew');
+    $reload = fn() => \App\Models\Trip::findById($trip->id);
+
+    // Creator on board: only they can widen. Everyone on the crew may keep or narrow.
+    $t = $reload();
+    assertSame(true, $t->canWidenVisibility($creator->id), 'Creator can widen');
+    assertSame(false, $t->canWidenVisibility($mate->id), 'A crew mate cannot widen while the creator is on board');
+    assertSame(false, $t->canWidenVisibility($stranger->id), 'A non-member can never widen');
+    assertSame(false, $t->canChangeVisibilityTo('public', $mate->id), 'Mate cannot go private -> public');
+    assertSame(false, $t->canChangeVisibilityTo('unlisted', $mate->id), 'Mate cannot go private -> unlisted');
+    assertSame(true, $t->canChangeVisibilityTo('private', $mate->id), 'Keeping the same visibility is always fine');
+    assertSame(true, $t->canChangeVisibilityTo('public', $creator->id), 'Creator can publish');
+
+    $pdo->prepare("UPDATE trips SET visibility = 'public' WHERE id = ?")->execute([$trip->id]);
+    $t = $reload();
+    assertSame(true, $t->canChangeVisibilityTo('private', $mate->id), 'Mate can make a public trip private');
+    assertSame(true, $t->canChangeVisibilityTo('unlisted', $mate->id), 'Mate can narrow public -> unlisted');
+    $pdo->prepare("UPDATE trips SET visibility = 'unlisted' WHERE id = ?")->execute([$trip->id]);
+    $t = $reload();
+    assertSame(false, $t->canChangeVisibilityTo('public', $mate->id), 'Mate cannot widen unlisted -> public');
+    assertSame(true, $t->canChangeVisibilityTo('private', $mate->id), 'Mate can narrow unlisted -> private');
+    assertSame(false, $t->canChangeVisibilityTo('private', $stranger->id), 'A non-member cannot change anything');
+
+    // Creator gone (left the trip): nobody is stuck, any member may widen
+    $pdo->prepare("UPDATE trips SET visibility = 'private' WHERE id = ?")->execute([$trip->id]);
+    assertSame(true, $reload()->leaveTrip($creator->id), 'Creator leaves the trip');
+    $t = $reload();
+    assertSame(true, $t->canWidenVisibility($mate->id), 'Once the creator left, any member can widen');
+    // ... and creator account deleted (user_id becomes NULL)
+    $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$creator->id]);
+    $t = $reload();
+    assertSame(null, $t->user_id, 'Deleting the creator clears trips.user_id');
+    assertSame(true, $t->canWidenVisibility($mate->id), 'No creator on record: any member can widen');
+
+    // Server-side enforcement and form wiring
+    $ctrl = (string)file_get_contents(SRC_PATH . '/Controllers/TripController.php');
+    assertTrue(str_contains($ctrl, 'canChangeVisibilityTo($requestedVisibility, $userId)'), 'handleEdit enforces the rule server-side');
+    $render = function (array $vars): string {
+        extract($vars, EXTR_SKIP);
+        ob_start();
+        require SRC_PATH . '/Views/trip_form.php';
+        return (string)ob_get_clean();
+    };
+    $locked = $render(['trip' => $t, 'userBoats' => [], 'previousBoatNames' => [], 'existingCrew' => [], 'canWidenVisibility' => false]);
+    assertTrue(preg_match('/value="public"[^>]*disabled/', $locked) === 1 && preg_match('/value="unlisted"[^>]*disabled/', $locked) === 1, 'Widening choices are disabled for a member who cannot widen');
+    assertTrue(preg_match('/value="private"[^>]*disabled/', $locked) !== 1, 'The current (private) choice stays enabled');
+    $open = $render(['trip' => $t, 'userBoats' => [], 'previousBoatNames' => [], 'existingCrew' => [], 'canWidenVisibility' => true]);
+    assertTrue(!preg_match('/name="visibility"[^>]*disabled/', $open), 'Nothing is disabled for a member who can widen');
+    assertTrue(str_contains($open, 'window.confirm(') && str_contains($open, 'initialVisibility'), 'The form asks before newly publishing a trip');
+});
+
 test('WebAuthn RP_ID validation and userVerification enforcement', function () {
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('localhost'), 'localhost should be valid RP_ID');
     assertSame(true, \App\Controllers\PasskeyController::isValidRpId('alcyone-sillage.com'), 'Bare domain should be valid RP_ID');

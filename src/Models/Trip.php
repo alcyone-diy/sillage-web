@@ -51,6 +51,42 @@ class Trip {
         return false;
     }
 
+    /**
+     * Visibility from most to least private. Widening means moving up this list.
+     */
+    private const VISIBILITY_RANK = ['private' => 0, 'unlisted' => 1, 'public' => 2];
+
+    /**
+     * Whether $userId may make this trip more visible than it is now (private -> unlisted/public,
+     * unlisted -> public). Making it more private is always allowed to every member.
+     *
+     * Rationale: a published track cannot be "un-seen" and reveals where a boat is and when, so
+     * only the creator (trips.user_id) decides to expose it, while they are still on the crew.
+     * Without a present creator (they left, or deleted their account: user_id is then NULL) any
+     * member may, so nobody gets stuck with a trip nobody can publish.
+     */
+    public function canWidenVisibility(int $userId): bool {
+        if (!$this->hasAccess($userId)) {
+            return false;
+        }
+        if ($this->user_id === null || (int)$this->user_id === $userId) {
+            return true;
+        }
+        return !TripCrew::isMember($this->id, (int)$this->user_id);
+    }
+
+    /**
+     * Whether $userId may switch this trip to $newVisibility (unchanged or narrower: any member).
+     */
+    public function canChangeVisibilityTo(string $newVisibility, int $userId): bool {
+        if (!$this->hasAccess($userId)) {
+            return false;
+        }
+        $currentRank = self::VISIBILITY_RANK[$this->visibility] ?? 0;
+        $newRank = self::VISIBILITY_RANK[$newVisibility] ?? 0;
+        return $newRank <= $currentRank || $this->canWidenVisibility($userId);
+    }
+
     public function getLinkedMemberCount(): int {
         return TripCrew::countLinkedMembers($this->id);
     }

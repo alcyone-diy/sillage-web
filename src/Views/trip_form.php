@@ -309,6 +309,17 @@ button.remove-link:hover {
         
         <div class="form-section glass-card mb-4">
             <h3 style="margin-bottom: 1.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid rgba(0,0,0,0.05);"><?= __('privacy') ?></h3>
+            <?php
+            // Only the creator (or any member once the creator is gone) can make an existing trip
+            // more visible; everyone can make it more private. Enforced server-side as well.
+            $visibilityRank = ['private' => 0, 'unlisted' => 1, 'public' => 2];
+            $currentVisibility = $isEdit ? $trip->visibility : 'private';
+            $widenLocked = $isEdit && isset($canWidenVisibility) && !$canWidenVisibility;
+            $visibilityLocked = static fn(string $choice): bool => $widenLocked && $visibilityRank[$choice] > $visibilityRank[$currentVisibility];
+            ?>
+            <?php if ($widenLocked): ?>
+                <p class="text-muted text-sm mb-3">🔒 <?= __('visibility_widen_restricted') ?></p>
+            <?php endif; ?>
             <div class="radio-group">
                 <label class="radio-label">
                     <input type="radio" name="visibility" value="private" <?= (!$isEdit || $trip->visibility === 'private') ? 'checked' : '' ?>>
@@ -318,14 +329,14 @@ button.remove-link:hover {
                     </div>
                 </label>
                 <label class="radio-label">
-                    <input type="radio" name="visibility" value="unlisted" <?= ($isEdit && $trip->visibility === 'unlisted') ? 'checked' : '' ?>>
+                    <input type="radio" name="visibility" value="unlisted" <?= ($isEdit && $trip->visibility === 'unlisted') ? 'checked' : '' ?> <?= $visibilityLocked('unlisted') ? 'disabled' : '' ?>>
                     <div class="radio-content">
                         <strong><?= __('unlisted') ?></strong>
                         <span class="text-sm"><?= __('unlisted_desc') ?></span>
                     </div>
                 </label>
                 <label class="radio-label">
-                    <input type="radio" name="visibility" value="public" <?= ($isEdit && $trip->visibility === 'public') ? 'checked' : '' ?>>
+                    <input type="radio" name="visibility" value="public" <?= ($isEdit && $trip->visibility === 'public') ? 'checked' : '' ?> <?= $visibilityLocked('public') ? 'disabled' : '' ?>>
                     <div class="radio-content">
                         <strong><?= __('public') ?></strong>
                         <span class="text-sm"><?= __('public_desc') ?></span>
@@ -372,6 +383,8 @@ $crewGuestPlaceholderJs = json_encode(__('trip_crew_guest_placeholder'), JSON_UN
 $crewBadgeSillageJs = json_encode(__('trip_crew_badge_sillage'), JSON_UNESCAPED_UNICODE);
 $crewBadgeGuestJs = json_encode(__('trip_crew_badge_guest'), JSON_UNESCAPED_UNICODE);
 $crewRoleLabelJs = json_encode(__('crew_member'), JSON_UNESCAPED_UNICODE);
+$initialVisibilityJs = json_encode($isEdit ? $trip->visibility : 'private');
+$confirmPublicJs = json_encode(__('confirm_make_public'), JSON_UNESCAPED_UNICODE);
 $skipperRoleLabelJs = json_encode(__('is_skipper'), JSON_UNESCAPED_UNICODE);
 $removeLabelJs = json_encode(__('remove'), JSON_UNESCAPED_UNICODE);
 // Nonce read into a variable because heredocs cannot call static methods
@@ -379,6 +392,19 @@ $cspNonce = \App\Core\ContentSecurityPolicy::nonce();
 $extraJs = <<<JS
 <script nonce="{$cspNonce}">
 document.addEventListener('DOMContentLoaded', function() {
+    // Publishing cannot be undone (people may already have seen the track): ask first, but only
+    // when this save newly makes the trip public. Native dialog, like the data-confirm forms.
+    const tripForm = document.querySelector('form.main-form');
+    const initialVisibility = {$initialVisibilityJs};
+    if (tripForm) {
+        tripForm.addEventListener('submit', function(e) {
+            const chosen = tripForm.querySelector('input[name="visibility"]:checked');
+            if (chosen && chosen.value === 'public' && initialVisibility !== 'public' && !window.confirm({$confirmPublicJs})) {
+                e.preventDefault();
+            }
+        });
+    }
+
     const crewContainer = document.getElementById('crewContainer');
     const addSillageCrewBtn = document.getElementById('addSillageCrewBtn');
     const addGuestCrewBtn = document.getElementById('addGuestCrewBtn');

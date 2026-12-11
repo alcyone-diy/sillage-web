@@ -379,6 +379,8 @@ return [
     'trip_crew_pending_title' => 'Pending invitations:',
     'nav_invitations_singular' => '%d pending invitation',
     'nav_invitations_plural' => '%d pending invitations',
+    'visibility_widen_restricted' => 'Only the creator of this trip can make it more visible. You can still make it more private.',
+    'confirm_make_public' => 'Make this trip public? Anyone will be able to see it, including the track, the dates and the crew.',
     'boat_unlinked_trips_singular' => 'existing trip matches this boat name',
     'boat_unlinked_trips_plural' => 'existing trips match this boat name',
     'boat_unlinked_trips_desc' => 'You can link them to this boat profile in one click.',

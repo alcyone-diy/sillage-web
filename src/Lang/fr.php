@@ -379,6 +379,8 @@ return [
     'trip_crew_pending_title' => 'Invitations en attente :',
     'nav_invitations_singular' => '%d invitation en attente',
     'nav_invitations_plural' => '%d invitations en attente',
+    'visibility_widen_restricted' => 'Seul le créateur de la navigation peut la rendre plus visible. Vous pouvez en revanche la rendre plus privée.',
+    'confirm_make_public' => 'Rendre cette navigation publique ? Toute personne pourra la voir, y compris le tracé, les dates et l\'équipage.',
     'boat_unlinked_trips_singular' => 'navigation existante porte ce nom',
     'boat_unlinked_trips_plural' => 'navigations existantes portent ce nom',
     'boat_unlinked_trips_desc' => 'Vous pouvez la/les rattacher à cette fiche bateau en un clic.',

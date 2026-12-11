@@ -175,6 +175,7 @@ class TripController {
         $viewerIsSkipper = (TripCrew::getRoleForUser($trip->id, $userId) === 'skipper');
         $canDeleteTrip = $trip->canDelete($userId);
         $canLeaveTrip = $trip->canLeave($userId);
+        $canWidenVisibility = $trip->canWidenVisibility($userId);
         $suggestedCoowners = TripCrew::getSuggestedCoownersForUser($userId);
         $pendingCrewInvitations = Invitation::findPendingForTrip($trip->id);
         [$success, $error] = Flash::pop();
@@ -210,7 +211,13 @@ class TripController {
         $trip->boat_id = $boatId;
         $trip->boat_name = $boatName;
         $trip->comment = is_string($_POST['comment'] ?? null) ? $_POST['comment'] : $trip->comment;
-        $trip->visibility = Trip::sanitizeVisibility($_POST['visibility'] ?? null, $trip->visibility);
+        $requestedVisibility = Trip::sanitizeVisibility($_POST['visibility'] ?? null, $trip->visibility);
+        if (!$trip->canChangeVisibilityTo($requestedVisibility, $userId)) {
+            // Server-side check: the form disables these choices, but a crafted request must not work
+            $requestedVisibility = $trip->visibility;
+            $_SESSION['flash_error'] = __('visibility_widen_restricted');
+        }
+        $trip->visibility = $requestedVisibility;
         $viewerIsSkipper = isset($_POST['is_skipper']);
         if ($trip->user_id !== null && (int)$trip->user_id === $userId) {
             $trip->is_skipper = $viewerIsSkipper;
