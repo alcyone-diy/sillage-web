@@ -33,10 +33,11 @@
             <!-- Course sailed so far, then the boat -->
             <path class="error-chart-track" d="M20 200C90 195 80 120 150 130S200 175 248 160"/>
             <circle class="error-chart-start" cx="20" cy="200" r="5"/>
+            <!-- Heading right, away from its track: jib ahead of the mast (right), mainsail astern (left) -->
             <g class="error-chart-boat">
-                <path class="error-chart-mainsail" d="M286 72V148H326Z"/>
-                <path class="error-chart-jib" d="M280 88V148H252Z"/>
-                <path class="error-chart-hull" d="M246 154H334L318 170H264Z"/>
+                <path class="error-chart-mainsail" d="M294 72V148H254Z"/>
+                <path class="error-chart-jib" d="M300 88V148H328Z"/>
+                <path class="error-chart-hull" d="M246 154H334L316 170H262Z"/>
             </g>
 
             <!-- Sea -->
