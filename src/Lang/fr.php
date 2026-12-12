@@ -131,8 +131,8 @@ return [
     'delete_track_failed' => 'Impossible de supprimer la trace.',
     'delete_track_network_error' => 'Erreur réseau lors de la suppression de la trace.',
     'error_403' => 'Accès refusé',
-    'access_denied_title' => 'Vous n\'avez pas l\'autorisation d\'accéder à cette page.',
-    'access_denied_desc' => 'Cette navigation est privée et appartient à un autre utilisateur, ou bien vous n\'avez pas les droits nécessaires.',
+    'access_denied_title' => 'Cette zone est réservée',
+    'access_denied_desc' => 'Vous n\'avez pas accès à cette page : elle est privée ou appartient à un autre équipage.',
 
     // Profile & Passkeys
     'profile' => 'Profil',
@@ -183,8 +183,8 @@ return [
     'network_error' => 'Erreur réseau',
     'login_with_passkey' => 'Se connecter avec une Clé d\'accès',
     'error_404' => 'Erreur 404',
-    'page_not_found' => 'Page introuvable',
-    'page_not_found_desc' => 'Désolé, la page que vous recherchez n\'existe pas ou a été déplacée.',
+    'page_not_found' => 'Vous naviguez hors carte',
+    'page_not_found_desc' => 'La page que vous cherchez n\'existe pas ou a été déplacée. Mettons le cap sur une destination connue.',
     'back_to_home' => 'Retour à l\'accueil',
 
     // iOS App & Support Page (/app)

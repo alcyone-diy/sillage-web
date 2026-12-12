@@ -4348,3 +4348,70 @@ body.scanner-open {
     min-width: 0;
   }
 }
+
+/* =========================================
+   Error pages (403, 404)
+   ========================================= */
+.error-page {
+  max-width: 34rem;
+  margin: auto;
+  text-align: center;
+}
+
+.error-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 1.5rem;
+  /* Fade the chart grid out instead of ending it on a hard rectangle */
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse at center, #000 55%, transparent 100%);
+}
+
+.error-chart-grid { fill: none; stroke: var(--border-glass); stroke-width: 1; }
+.error-chart-ring { fill: none; stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 2 5; }
+.error-chart-north { fill: var(--error); }
+.error-chart-south { fill: var(--text-muted); opacity: 0.45; }
+.error-chart-zone { fill: var(--error); fill-opacity: 0.07; stroke: var(--error); stroke-width: 2; stroke-dasharray: 8 6; }
+.error-chart-noentry { fill: var(--error); }
+.error-chart-noentry-bar { fill: var(--bg-primary); }
+.error-chart-track { fill: none; stroke: var(--accent-primary); stroke-width: 3; stroke-linecap: round; stroke-dasharray: 2 10; }
+.error-chart-start { fill: var(--accent-primary); }
+.error-chart-mainsail { fill: var(--accent-primary); }
+.error-chart-jib { fill: var(--accent-primary); opacity: 0.55; }
+.error-chart-hull { fill: var(--text-primary); }
+.error-chart-wave { fill: none; stroke: var(--accent-primary); stroke-width: 2.5; stroke-linecap: round; opacity: 0.35; }
+
+/* Gentle swell, only for visitors who have not asked for reduced motion */
+@media (prefers-reduced-motion: no-preference) {
+  .error-chart-boat {
+    animation: error-swell 4s ease-in-out infinite alternate;
+    transform-origin: 290px 170px;
+  }
+}
+
+@keyframes error-swell {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+
+.error-code {
+  color: var(--accent-primary);
+  font-weight: 600;
+  font-size: 0.875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+
+.error-text { margin-bottom: 2rem; }
+
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+/* Avoid a single word alone on the second line on narrow screens */
+.error-page h1 { text-wrap: balance; }

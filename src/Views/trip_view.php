@@ -320,7 +320,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 </script>
-<script src="js/map.js?v=<?= @filemtime(PUBLIC_PATH . '/js/map.js') ?: 1 ?>"></script>
+<script src="<?= BASE_URL ?>/js/map.js?v=<?= @filemtime(PUBLIC_PATH . '/js/map.js') ?: 1 ?>"></script>
 <?php
 $extraJs = ob_get_clean();
 require __DIR__ . '/layout.php';

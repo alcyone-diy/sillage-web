@@ -131,8 +131,8 @@ return [
     'delete_track_failed' => 'Failed to delete track.',
     'delete_track_network_error' => 'Network error while deleting track.',
     'error_403' => 'Access Denied',
-    'access_denied_title' => 'You do not have permission to access this page.',
-    'access_denied_desc' => 'This trip is private and belongs to another user, or you do not have the required permissions.',
+    'access_denied_title' => 'These waters are restricted',
+    'access_denied_desc' => 'You do not have access to this page: it is private or belongs to another crew.',
     
     // Profile & Passkeys
     'profile' => 'Profile',
@@ -183,8 +183,8 @@ return [
     'network_error' => 'Network error',
     'login_with_passkey' => 'Login with passkey',
     'error_404' => 'Error 404',
-    'page_not_found' => 'Page not found',
-    'page_not_found_desc' => 'Sorry, the page you are looking for does not exist or has been moved.',
+    'page_not_found' => 'You have sailed off the chart',
+    'page_not_found_desc' => 'The page you are looking for does not exist or has been moved. Let\'s set a course for known waters.',
     'back_to_home' => 'Back to home',
 
     // iOS App & Support Page (/app)

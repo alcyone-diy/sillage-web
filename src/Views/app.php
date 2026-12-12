@@ -6,7 +6,7 @@ ob_start();
 <div class="app-page">
     <!-- Hero -->
     <header class="app-hero glass-card mb-4">
-        <img class="app-icon" src="img/sillage-ios-icon.png" alt="Sillage iOS App Icon" width="88" height="88" />
+        <img class="app-icon" src="<?= BASE_URL ?>/img/sillage-ios-icon.png" alt="Sillage iOS App Icon" width="88" height="88" />
         <h1><?= __('app_hero_title') ?></h1>
         <p class="app-subtitle text-muted"><?= __('app_hero_subtitle') ?></p>
 

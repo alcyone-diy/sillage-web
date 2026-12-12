@@ -21,7 +21,8 @@
     <?php endif; ?>
     
     <!-- Custom CSS -->
-    <link rel="stylesheet" href="css/style.css?v=<?= @filemtime(PUBLIC_PATH . '/css/style.css') ?: 1 ?>">
+    <!-- Asset URLs start at the site root: a relative one breaks on any URL with a slash (/app/, 404s) -->
+    <link rel="stylesheet" href="<?= BASE_URL ?>/css/style.css?v=<?= @filemtime(PUBLIC_PATH . '/css/style.css') ?: 1 ?>">
     
     <?php if (isset($extraCss)) echo $extraCss; ?>
 </head>
@@ -192,7 +193,7 @@
             deleteTrackNetworkError: <?= json_encode(__('delete_track_network_error')) ?>
         };
     </script>
-    <script src="js/app.js?v=<?= @filemtime(PUBLIC_PATH . '/js/app.js') ?: 1 ?>"></script>
+    <script src="<?= BASE_URL ?>/js/app.js?v=<?= @filemtime(PUBLIC_PATH . '/js/app.js') ?: 1 ?>"></script>
     <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
         document.addEventListener('DOMContentLoaded', () => {
             const toasts = document.querySelectorAll('.toast');

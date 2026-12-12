@@ -16,6 +16,16 @@ class PageController {
         require SRC_PATH . '/Views/app.php';
     }
 
+    // /support is a natural URL to type or publish, but the support content lives on /app.
+    // Temporary (302) so browsers do not cache it, in case /support gets its own page later.
+    public function redirectSupport(): void {
+        // Keep the query string (e.g. ?lang=en), minus the router's own parameter
+        $params = $_GET;
+        unset($params['route']);
+        $query = http_build_query($params);
+        header('Location: ' . BASE_URL . '/app' . ($query !== '' ? '?' . $query : ''), true, 302);
+    }
+
     public function revealEmail(): void {
         $turnstileResponse = (isset($_POST['cf-turnstile-response']) && is_string($_POST['cf-turnstile-response']))
             ? $_POST['cf-turnstile-response']

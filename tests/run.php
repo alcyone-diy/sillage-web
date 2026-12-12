@@ -40,6 +40,7 @@ register_shutdown_function(function () use ($tmpDir): void {
 define('BASE_PATH', dirname(__DIR__));
 define('SRC_PATH', BASE_PATH . '/src');
 define('PUBLIC_PATH', BASE_PATH . '/public');
+define('BASE_URL', '');
 define('DATA_PATH', $tmpDir . '/data');
 define('GPX_PATH', DATA_PATH . '/trips');
 define('DB_PATH', $tmpDir . '/test.sqlite');

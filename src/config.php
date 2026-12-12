@@ -24,9 +24,8 @@ define('SESSION_LIFETIME', 30 * 24 * 60 * 60); // 30 days in seconds
 define('STATS_CALC_INTERVAL', 300); // 5 minutes for speed/distance calculations
 define('MAP_POINT_INTERVAL', 60);   // 1 minute for map rendering points
 
-// Base URL (if needed to force absolute links in templates, 
-// although ideally .htaccess makes relative paths like 'css/style.css' sufficient).
-// If the site is at the root of the domain, leave empty or '/'
+// Path prefix of the site, prepended to CSS/JS/image URLs and to the /support redirect.
+// Leave empty if the site is at the root of the domain (not '/', which would yield '//css/...').
 // If the site is in a subfolder not managed by a VirtualHost, define e.g.: '/journaldebord'
 define('BASE_URL', ''); 
 
