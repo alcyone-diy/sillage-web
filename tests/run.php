@@ -1898,5 +1898,112 @@ test('CDN scripts and stylesheets are version-pinned with SRI and loaded only on
     assertTrue(!str_contains($loginHtml, 'chart.js@'), 'login should not load Chart.js');
 });
 
+test('ErrorLogReader returns the newest entries first, keeps stack traces together and ignores a cut first entry', function () use ($tmpDir) {
+    $log = $tmpDir . '/reader_error_log';
+    $lines = [];
+    for ($i = 1; $i <= 5; $i++) {
+        $lines[] = "[09-Dec-2026 23:1{$i}:00 Europe/Paris] Uncaught RuntimeException: boom {$i} in /x.php:{$i}";
+        $lines[] = 'Stack trace:';
+        $lines[] = "#0 {main}";
+    }
+    file_put_contents($log, implode("\n", $lines) . "\n");
+
+    $result = \App\Utils\ErrorLogReader::read($log);
+    assertSame(5, count($result['entries']), 'All five entries must be parsed');
+    assertTrue(str_contains($result['entries'][0]['message'], 'boom 5'), 'Newest entry must come first');
+    assertTrue(str_contains($result['entries'][0]['message'], "Stack trace:\n#0 {main}"), 'Trace lines must stay attached to their entry');
+    assertSame('09-Dec-2026 23:15:00 Europe/Paris', $result['entries'][0]['time'], 'Entry timestamp must be extracted');
+    assertSame(false, $result['truncated'], 'A fully read file is not truncated');
+
+    // Window smaller than the file: the cut entry must be dropped, not shown half-way
+    $small = \App\Utils\ErrorLogReader::read($log, 50, 200);
+    assertTrue($small['truncated'], 'A partial read must be flagged as truncated');
+    foreach ($small['entries'] as $entry) {
+        assertTrue($entry['time'] !== null && str_contains($entry['message'], 'boom'), 'No half-read entry may be returned');
+    }
+    assertTrue(count($small['entries']) < 5, 'A small window must return fewer entries');
+
+    $limited = \App\Utils\ErrorLogReader::read($log, 2);
+    assertSame(2, count($limited['entries']), 'maxEntries must be honoured');
+    assertTrue($limited['truncated'], 'Dropping entries over the limit must be flagged');
+});
+
+test('ErrorLogReader caps huge entries, tolerates bad bytes and empty files', function () use ($tmpDir) {
+    $log = $tmpDir . '/reader_big_log';
+    file_put_contents($log, '[09-Dec-2026 23:18:00 Europe/Paris] ' . str_repeat('A', 20000) . "\xFF\xFE bad bytes\n");
+    $result = \App\Utils\ErrorLogReader::read($log);
+    assertTrue(mb_strlen($result['entries'][0]['message']) <= \App\Utils\ErrorLogReader::MAX_ENTRY_CHARS + 10, 'Entries must be capped');
+    assertTrue(mb_check_encoding($result['entries'][0]['message'], 'UTF-8'), 'Output must be valid UTF-8');
+
+    $empty = $tmpDir . '/reader_empty_log';
+    file_put_contents($empty, '');
+    assertSame([], \App\Utils\ErrorLogReader::read($empty)['entries'], 'Empty log has no entries');
+
+    // Text without a timestamp is kept when the whole file is read
+    $plain = $tmpDir . '/reader_plain_log';
+    file_put_contents($plain, "something odd\n");
+    assertSame('something odd', \App\Utils\ErrorLogReader::read($plain)['entries'][0]['message'], 'Untimestamped text must be kept');
+});
+
+test('ErrorLogReader resolves the configured log path and clears it', function () use ($tmpDir) {
+    $dir = $tmpDir . '/logbase';
+    mkdir($dir);
+    assertSame(null, \App\Utils\ErrorLogReader::resolvePath('', $dir), 'No file yet: nothing to read');
+    file_put_contents($dir . '/error_log', "x\n");
+    assertSame($dir . '/error_log', \App\Utils\ErrorLogReader::resolvePath('error_log', $dir), 'A relative value resolves against the base dir');
+    assertSame($dir . '/error_log', \App\Utils\ErrorLogReader::resolvePath('', $dir), 'An empty value falls back to error_log in the base dir');
+    assertSame($dir . '/error_log', \App\Utils\ErrorLogReader::resolvePath($dir . '/error_log', $dir), 'An absolute value is used as is');
+    assertSame(null, \App\Utils\ErrorLogReader::resolvePath($dir . '/missing', $dir), 'A missing file is not readable');
+    assertSame(null, \App\Utils\ErrorLogReader::resolvePath('../../etc/passwd', $dir), 'A path outside any real file stays unreadable here');
+
+    assertTrue(\App\Utils\ErrorLogReader::clear($dir . '/error_log'), 'Clearing must succeed');
+    assertSame(0, (int)filesize($dir . '/error_log'), 'The file must be empty after clearing');
+});
+
+test('ErrorLogReader flags errors written after the last admin visit', function () use ($tmpDir) {
+    if (!is_dir(DATA_PATH)) {
+        mkdir(DATA_PATH, 0755, true);
+    }
+    $log = $tmpDir . '/seen_log';
+    assertSame(false, \App\Utils\ErrorLogReader::hasUnseen(null), 'No log, no marker');
+    file_put_contents($log, '');
+    assertSame(false, \App\Utils\ErrorLogReader::hasUnseen($log), 'An empty log is not an alert');
+
+    file_put_contents($log, "[09-Dec-2026 23:18:00 Europe/Paris] boom\n");
+    if (is_file(DATA_PATH . '/error_log_seen')) {
+        unlink(DATA_PATH . '/error_log_seen');
+    }
+    assertTrue(\App\Utils\ErrorLogReader::hasUnseen($log), 'A log never looked at must be flagged');
+
+    \App\Utils\ErrorLogReader::markSeen();
+    // Both files were written within the same second: make the log clearly older
+    touch($log, time() - 60);
+    assertSame(false, \App\Utils\ErrorLogReader::hasUnseen($log), 'Nothing new since the visit');
+
+    touch($log, time() + 60);
+    assertTrue(\App\Utils\ErrorLogReader::hasUnseen($log), 'A newer write must be flagged again');
+});
+
+test('Admin error log section escapes entries and the clear action is POST-only', function () use ($tmpDir) {
+    $routes = (string)file_get_contents(SRC_PATH . '/routes.php');
+    assertTrue(str_contains($routes, "post('admin/clear_error_log'"), 'Clearing the log must be a POST route (CSRF-protected)');
+    assertTrue(!str_contains($routes, "get('admin/clear_error_log'"), 'Clearing the log must not be reachable by GET');
+
+    $errorLog = [
+        'entries' => [['time' => '09-Dec-2026 23:18:00 Europe/Paris', 'message' => '<script>alert(1)</script>']],
+        'size' => 120, 'mtime' => time(), 'truncated' => false,
+    ];
+    $userCount = $tripCount = $trackCount = 0;
+    $usersList = [];
+    $_SESSION['user_id'] = 0;
+    $_SESSION['username'] = 'tester';
+    ob_start();
+    require SRC_PATH . '/Views/admin.php';
+    $html = (string)ob_get_clean();
+    unset($_SESSION['user_id'], $_SESSION['username']);
+    assertTrue(!str_contains($html, '<script>alert(1)</script>'), 'Log content must be HTML-escaped');
+    assertTrue(str_contains($html, '&lt;script&gt;alert(1)&lt;/script&gt;'), 'Escaped log content must be displayed');
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);

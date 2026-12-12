@@ -2,7 +2,9 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\Flash;
 use App\Utils\Database;
+use App\Utils\ErrorLogReader;
 
 class AdminController {
     
@@ -44,7 +46,35 @@ class AdminController {
         $stmtUsersList = $pdo->query($sql);
         $usersList = $stmtUsersList->fetchAll(\PDO::FETCH_ASSOC);
 
+        // Error log section: read only the end of the file, and record the visit so the
+        // menu marker disappears until the next error is written
+        $errorLogPath = ErrorLogReader::currentPath();
+        $errorLog = $errorLogPath !== null ? ErrorLogReader::read($errorLogPath) : null;
+        ErrorLogReader::markSeen();
+
+        [$success, $error] = Flash::pop();
+
         require SRC_PATH . '/Views/admin.php';
+    }
+
+    /**
+     * Empties the error log (POST + CSRF, admin only). The path comes from the server
+     * configuration, never from the request.
+     */
+    public function clearErrorLog() {
+        Auth::requireAdmin();
+
+        $path = ErrorLogReader::currentPath();
+        if ($path === null) {
+            $_SESSION['flash_error'] = 'Aucun fichier de journal à vider.';
+        } elseif (!ErrorLogReader::clear($path)) {
+            $_SESSION['flash_error'] = 'Impossible de vider le journal (droits d\'écriture insuffisants).';
+        } else {
+            $_SESSION['flash_success'] = 'Journal des erreurs vidé.';
+        }
+
+        header('Location: ?route=admin');
+        exit;
     }
 
     public function recalculateTracks() {

@@ -125,12 +125,13 @@ Pending invitations to become co-owner of a boat or crew member of a trip. Accep
 2.  **CSRF & Session Hardening**: Global `Core\Csrf` router middleware protects all web POST forms (`_csrf`) and AJAX POST calls (`X-CSRF-Token`), while stateless Bearer API routes (`/api/trips`, `/api/tracks/upload`) are exempted. Session cookies enforce `HttpOnly`, `SameSite=Lax`, and `Secure` over HTTPS.
 3.  **Redirect & URL Safety**: Local post-login redirects are validated (`Auth::sanitizeLocalRedirect`), native OAuth `redirect_uri` is restricted to the `sillage://` scheme (`Auth::isAllowedOAuthRedirectUri`), and user-submitted trip links only allow `http://` and `https://`.
 4.  **Brute-Force & Bot Protection**: Sliding-window rate limiting (`Utils\RateLimiter`, `rate_limits` table, HTTP 429 + `Retry-After`): failed password logins (5 / 15 min per IP, IPv6 grouped by /64, and 10 / 15 min per targeted account), registrations (5 / hour per IP), failed passkey logins (10 / 15 min per IP), OpenFoodFacts lookups (120 / hour per user) and co-owner additions (20 / hour per user). Plus Cloudflare Turnstile integration (`Utils\Turnstile`) on registration and email reveal.
-5.  **Visibility Management**:
+5.  **Error Visibility (admin only)**: the admin page shows the end of the PHP error log (`Utils\ErrorLogReader`, path taken from the `error_log` ini setting, never from a request), so failures are visible without SSH. Only the last 256 KB are read and the newest 50 entries listed, HTML-escaped. A red marker on the avatar and in the user menu flags entries written since the admin's last visit (`data/error_log_seen`). The log can be emptied with `POST admin/clear_error_log` (admin + CSRF).
+6.  **Visibility Management**:
     *   **Public**: Accessible via trip ID (`?route=trip&id=123`) and `api/track`.
     *   **Private**: Only the owner (logged in) can view the trip, download GPX, or fetch `api/track`. Anyone else gets a 403 error.
     *   **Unlisted**: Accessible only via a unique token (`?route=trip&token=...`), enforced on both the trip view and `api/track`, with one-click token regeneration to revoke old links.
 
-6.  **Consent for Sharing (Invitations)**: Nobody can be added to a boat or a trip crew without accepting (`Models\Invitation`, `Controllers\InvitationController`, `invitations` table):
+7.  **Consent for Sharing (Invitations)**: Nobody can be added to a boat or a trip crew without accepting (`Models\Invitation`, `Controllers\InvitationController`, `invitations` table):
     *   **Invite**: any current member invites a Sillage account (by username or email for boats, by email or boat co-owner for trips). Guests without an account (free-text names) are unaffected.
     *   **Answer**: only the invitee can accept or decline (`POST invitation_accept` / `invitation_decline`, CSRF-protected). Any current member can cancel a pending invitation (`invitation_cancel`), not only the inviter.
     *   **Atomic accept**: the invitation row is deleted first and the membership inserted in the same transaction, so concurrent accepts add the member exactly once.

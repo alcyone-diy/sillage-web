@@ -83,18 +83,24 @@
                         <span class="show-on-mobile" style="display:none;">+</span>
                     </a>
                     
+                    <?php
+                    // Admins only: an error was logged since they last opened the admin page
+                    $navErrorMarker = \App\Core\Auth::isAdmin()
+                        && \App\Utils\ErrorLogReader::hasUnseen(\App\Utils\ErrorLogReader::currentPath());
+                    ?>
                     <!-- User Profile Dropdown -->
                     <div class="dropdown nav-dropdown-user">
                         <button type="button" class="nav-link btn-ghost user-profile-btn dropdown-btn" aria-expanded="false" aria-haspopup="true">
-                            <div class="avatar-circle">
+                            <div class="avatar-circle" style="position: relative;">
                                 <?= htmlspecialchars(\App\Core\Auth::avatarInitial((string)($_SESSION['username'] ?? ''))) ?>
+                                <?php if ($navErrorMarker): ?><span class="nav-dot" aria-hidden="true"></span><?php endif; ?>
                             </div>
                             <span class="hide-on-mobile"><?= htmlspecialchars($_SESSION['username']) ?></span>
                         </button>
                         <div class="dropdown-menu glass" style="min-width: max-content; right: 0; white-space: nowrap;">
                             <a href="?route=profile" class="dropdown-item">👤 <?= __('my_profile') ?></a>
                             <?php if (\App\Core\Auth::isAdmin()): ?>
-                                <a href="?route=admin" class="dropdown-item" style="color: var(--warning);">🛠️ <?= __('admin') ?></a>
+                                <a href="?route=admin" class="dropdown-item" style="color: var(--warning);">🛠️ <?= __('admin') ?><?= $navErrorMarker ? '<span class="nav-badge" title="Nouvelles erreurs dans le journal" aria-label="Nouvelles erreurs dans le journal">!</span>' : '' ?></a>
                             <?php endif; ?>
                             <div style="height: 1px; background: rgba(255,255,255,0.1); margin: 0.5rem 0;"></div>
                             <form action="?route=logout" method="POST" style="margin: 0;">

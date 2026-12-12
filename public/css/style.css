@@ -228,6 +228,18 @@ h4 { font-size: 1.1rem; font-weight: 600; }
   line-height: 1;
 }
 
+/* Red dot on the avatar: new entries in the error log (admins only) */
+.nav-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 2px solid #fff;
+}
+
 .nav-link:hover {
   color: var(--accent-primary);
 }

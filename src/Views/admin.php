@@ -42,6 +42,50 @@ ob_start();
     <div id="recalculate-feedback" style="display: none; margin-top: 1rem;"></div>
 </div>
 
+<!-- Error log: the end of the PHP error log, so failures are visible without SSH -->
+<div class="glass-card mb-4" style="padding: 1.5rem;">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem;">
+        <div>
+            <h3 style="margin-bottom: 0.25rem;">🚨 Journal des erreurs</h3>
+            <?php if ($errorLog === null): ?>
+                <p class="text-muted" style="margin: 0; font-size: 0.9rem;">
+                    Aucun fichier de journal trouvé : les erreurs PHP ne sont pas écrites dans un fichier lisible par le site (directive <code>error_log</code>).
+                </p>
+            <?php else: ?>
+                <p class="text-muted" style="margin: 0; font-size: 0.9rem;">
+                    <?= $errorLog['size'] === 0
+                        ? 'Journal vide.'
+                        : 'Dernière écriture : <strong>' . htmlspecialchars(date('d/m/Y H:i', $errorLog['mtime'])) . '</strong> · ' . htmlspecialchars(number_format($errorLog['size'] / 1024, 1, ',', ' ')) . ' Ko' ?>
+                </p>
+            <?php endif; ?>
+        </div>
+        <?php if ($errorLog !== null && $errorLog['size'] > 0): ?>
+            <form action="?route=admin/clear_error_log" method="POST" style="margin: 0;" data-confirm="<?= htmlspecialchars('Vider le journal des erreurs ? Les entrées actuelles seront perdues.', ENT_QUOTES, 'UTF-8') ?>">
+                <?= \App\Core\Csrf::field() ?>
+                <button type="submit" class="btn btn-outline" style="cursor: pointer;">🧹 Vider le journal</button>
+            </form>
+        <?php endif; ?>
+    </div>
+
+    <?php if ($errorLog !== null && $errorLog['entries']): ?>
+        <?php if ($errorLog['truncated']): ?>
+            <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 0.75rem;">
+                Seules les <?= count($errorLog['entries']) ?> entrées les plus récentes sont affichées (la plus récente en premier).
+            </p>
+        <?php endif; ?>
+        <div style="max-height: 28rem; overflow: auto; border: 1px solid var(--border-glass); border-radius: 8px;">
+            <?php foreach ($errorLog['entries'] as $entry): ?>
+                <div style="padding: 0.75rem 1rem; border-bottom: 1px solid var(--border-glass);">
+                    <?php if ($entry['time'] !== null): ?>
+                        <div class="text-muted" style="font-size: 0.8rem; margin-bottom: 0.25rem;"><?= htmlspecialchars($entry['time']) ?></div>
+                    <?php endif; ?>
+                    <pre style="margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 0.8rem;"><?= htmlspecialchars($entry['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></pre>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+</div>
+
 <!-- Users List -->
 <h3 class="mb-2">Liste des Utilisateurs</h3>
 <div class="glass-card" style="padding: 0; overflow-x: auto;">

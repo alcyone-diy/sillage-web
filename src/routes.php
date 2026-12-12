@@ -106,6 +106,7 @@ $router->post('api/passkey/login/verify', [PasskeyController::class, 'apiLoginVe
 
 // Admin
 $router->get('admin', [AdminController::class, 'showAdmin']);
+$router->post('admin/clear_error_log', [AdminController::class, 'clearErrorLog']);
 $router->post('api/admin/recalculate_tracks', [AdminController::class, 'recalculateTracks']);
 
 // Mobile / External JSON API
