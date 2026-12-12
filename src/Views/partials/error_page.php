@@ -52,6 +52,5 @@
 
     <div class="error-actions">
         <a href="<?= BASE_URL ?>/" class="btn btn-primary"><?= __('back_to_home') ?></a>
-        <a href="<?= BASE_URL ?>/app" class="btn btn-outline"><?= __('app_nav_support') ?></a>
     </div>
 </section>
