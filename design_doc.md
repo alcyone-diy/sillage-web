@@ -143,6 +143,7 @@ Both web uploads (`TripController`) and mobile API uploads (`ApiController`) sha
 1.  `Utils\GpxParser` parses the GPX XML safely (`libxml_use_internal_errors` and guarded `DateTime` parsing), extracting start/end times, Haversine distance, sailing duration, and average/max speeds.
 2.  Invalid or duplicate GPX files (matching SHA-256 `file_hash` or `track_uuid`) are rejected and cleaned up immediately along with empty directories.
 3.  Downsampled JSON (`map_points` + `speed_points`) is saved alongside the archived raw GPX file, and `trips.start_date` / `trips.end_date` are recalculated automatically on both upload and track deletion.
+4.  **Upload limits** (`Services\UploadLimits`): 20 MB per file, 20 files and 100 MB per web upload, lowered automatically when PHP's `upload_max_filesize`, `max_file_uploads` or `post_max_size` are smaller. The form announces them and `app.js` checks the selection before sending; on the server, every file left out is listed on the trip page with its reason. A body over `post_max_size` gets an HTTP 413 (checked before CSRF, whose token is lost with the body).
 
 ### C. Visualization (Mapping and Charts)
 The visualization interface for a trip will offer a map (Leaflet), a speed chart (e.g., Chart.js), and a timeline by **Steps** (and not strictly by calendar day).

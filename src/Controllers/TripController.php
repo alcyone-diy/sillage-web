@@ -103,6 +103,20 @@ class TripController {
         return [$boatId, $boatName];
     }
 
+    /**
+     * Attaches the GPX files of the trip form and keeps the ones left out in the session, so the
+     * trip page (where both create and edit redirect) can list them.
+     */
+    private function attachGpxFromPost(Trip $trip): void {
+        if (!isset($_FILES['gpx_files'])) {
+            return;
+        }
+        $rejected = GpxTrackService::attachMultipleUploads($trip, $_FILES['gpx_files']);
+        if (!empty($rejected)) {
+            $_SESSION['gpx_rejected'] = ['trip_id' => $trip->id, 'files' => $rejected];
+        }
+    }
+
     public function handleCreate() {
         $userId = Auth::requireUser();
         
@@ -144,9 +158,7 @@ class TripController {
             }
 
             // Handle GPX upload
-            if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
-                GpxTrackService::attachMultipleUploads($trip, $_FILES['gpx_files']);
-            }
+            $this->attachGpxFromPost($trip);
             header("Location: ?route=trip&id=" . $trip->id);
             exit;
         } else {
@@ -259,9 +271,7 @@ class TripController {
         }
 
         // Handle new GPX uploads if any
-        if (isset($_FILES['gpx_files']) && !empty($_FILES['gpx_files']['name'][0])) {
-            GpxTrackService::attachMultipleUploads($trip, $_FILES['gpx_files']);
-        }
+        $this->attachGpxFromPost($trip);
         
         header("Location: ?route=trip&id=" . $trip->id);
         exit;
@@ -448,6 +458,17 @@ class TripController {
         ) {
             $crewInvitedNames = $_SESSION['trip_crew_invited']['names'];
             unset($_SESSION['trip_crew_invited']);
+        }
+        $gpxRejected = [];
+        if (
+            $hasTripAccess
+            && !empty($_SESSION['gpx_rejected'])
+            && is_array($_SESSION['gpx_rejected'])
+            && (int)($_SESSION['gpx_rejected']['trip_id'] ?? 0) === (int)$trip->id
+            && !empty($_SESSION['gpx_rejected']['files'])
+        ) {
+            $gpxRejected = $_SESSION['gpx_rejected']['files'];
+            unset($_SESSION['gpx_rejected']);
         }
         // Accepting a trip invitation redirects here with a confirmation
         [$success, $error] = Flash::pop();

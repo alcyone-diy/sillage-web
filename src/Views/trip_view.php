@@ -6,6 +6,17 @@ $viewerIsSkipper = $viewerIsSkipper ?? $trip->isSkipper();
 ob_start();
 ?>
 
+<?php if (!empty($gpxRejected)): ?>
+    <div class="alert alert-danger alert-permanent mb-3">
+        <?= __('gpx_rejected_title') ?>
+        <ul style="margin: 0.5rem 0 0; padding-left: 1.25rem;">
+            <?php foreach ($gpxRejected as $file): ?>
+                <li><strong><?= htmlspecialchars($file['name']) ?></strong> : <?= htmlspecialchars(__('gpx_reason_' . $file['reason'])) ?></li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
+
 <?php if (!empty($crewInvitedNames)): ?>
     <div class="alert glass-success alert-permanent mb-3">
         <?= htmlspecialchars(sprintf(__('trip_crew_invited'), implode(', ', $crewInvitedNames))) ?>

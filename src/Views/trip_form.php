@@ -293,17 +293,31 @@ button.remove-link:hover {
                 </div>
             <?php endif; ?>
             
-            <p class="text-muted text-sm mb-2"><?= __('upload_help') ?></p>
+            <?php
+            // Effective limits (application caps and server settings); app.js checks them before
+            // sending, so an oversized selection is explained instead of failing on the server
+            $uploadLimits = \App\Services\UploadLimits::current();
+            $uploadFileMb = \App\Services\UploadLimits::formatMegabytes($uploadLimits['file_bytes']);
+            $uploadTotalMb = \App\Services\UploadLimits::formatMegabytes($uploadLimits['total_bytes']);
+            ?>
+            <p class="text-muted text-sm mb-2"><?= __('upload_help') ?> <?= htmlspecialchars(sprintf(__('upload_limits_hint'), $uploadLimits['files'], $uploadFileMb, $uploadTotalMb)) ?></p>
             
             <div class="form-group">
                 <div class="file-upload-wrapper glass-input" id="dropZone">
-                    <input type="file" id="gpx_files" name="gpx_files[]" multiple accept=".gpx" class="file-input">
+                    <input type="file" id="gpx_files" name="gpx_files[]" multiple accept=".gpx" class="file-input"
+                        data-max-files="<?= (int)$uploadLimits['files'] ?>"
+                        data-max-file-bytes="<?= (int)$uploadLimits['file_bytes'] ?>"
+                        data-max-total-bytes="<?= (int)$uploadLimits['total_bytes'] ?>"
+                        data-msg-too-many="<?= htmlspecialchars(sprintf(__('upload_too_many'), $uploadLimits['files'])) ?>"
+                        data-msg-file-too-big="<?= htmlspecialchars(sprintf(__('upload_files_too_big'), $uploadFileMb)) ?>"
+                        data-msg-total-too-big="<?= htmlspecialchars(sprintf(__('upload_total_too_big'), $uploadTotalMb)) ?>">
                     <div class="file-upload-display">
                         <span class="file-icon">📁</span>
                         <span class="file-text"><?= $isEdit ? __('choose_more_files') : __('choose_files') ?></span>
                     </div>
                 </div>
                 <ul id="fileList" class="file-list mt-2"></ul>
+                <div class="alert alert-danger alert-permanent mt-2 upload-warning" role="alert" hidden></div>
             </div>
         </div>
         

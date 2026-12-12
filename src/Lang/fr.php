@@ -638,4 +638,20 @@ return [
     'api_auth_device_label' => 'Appareil',
     'api_auth_note' => 'Si un jeton existe déjà pour cet appareil, il sera remplacé par un nouveau jeton sécurisé.',
     'api_auth_confirm_btn' => 'Autoriser cet appareil',
+
+    // GPX upload limits and rejected files
+    'upload_limits_hint' => '%1$d fichiers maximum par envoi, %2$s Mo par fichier et %3$s Mo au total.',
+    'upload_too_many' => 'Trop de fichiers : %d au maximum par envoi. Retirez-en, puis ajoutez les autres dans un second envoi.',
+    'upload_files_too_big' => 'Fichiers de plus de %s Mo à retirer : {names}.',
+    'upload_total_too_big' => 'La sélection dépasse %s Mo au total : envoyez les fichiers en plusieurs fois.',
+    'gpx_rejected_title' => 'Fichiers GPX non ajoutés :',
+    'gpx_reason_too_large' => 'fichier trop volumineux',
+    'gpx_reason_invalid' => 'fichier illisible ou sans trace horodatée',
+    'gpx_reason_duplicate' => 'trace déjà enregistrée',
+    'gpx_reason_too_many' => 'nombre maximal de fichiers par envoi dépassé',
+    'gpx_reason_batch_too_large' => 'taille totale maximale par envoi dépassée',
+    'gpx_reason_failed' => 'l\'envoi a échoué',
+    'error_413' => 'Erreur 413',
+    'upload_request_too_large_title' => 'Envoi trop volumineux',
+    'upload_request_too_large_desc' => 'Rien n\'a été enregistré. Revenez à la page précédente, retirez des fichiers et envoyez-les en plusieurs fois.',
 ];

@@ -638,4 +638,20 @@ return [
     'api_auth_device_label' => 'Device',
     'api_auth_note' => 'If a token already exists for this device, it will be replaced with a new secure token.',
     'api_auth_confirm_btn' => 'Authorize this device',
+
+    // GPX upload limits and rejected files
+    'upload_limits_hint' => 'Up to %1$d files per upload, %2$s MB per file and %3$s MB in total.',
+    'upload_too_many' => 'Too many files: %d at most per upload. Remove some, then add the others in a second upload.',
+    'upload_files_too_big' => 'Files over %s MB to remove: {names}.',
+    'upload_total_too_big' => 'The selection exceeds %s MB in total: upload the files in several goes.',
+    'gpx_rejected_title' => 'GPX files not added:',
+    'gpx_reason_too_large' => 'file too large',
+    'gpx_reason_invalid' => 'unreadable file or no timestamped track',
+    'gpx_reason_duplicate' => 'track already recorded',
+    'gpx_reason_too_many' => 'over the maximum number of files per upload',
+    'gpx_reason_batch_too_large' => 'over the maximum total size per upload',
+    'gpx_reason_failed' => 'the upload failed',
+    'error_413' => 'Error 413',
+    'upload_request_too_large_title' => 'Upload too large',
+    'upload_request_too_large_desc' => 'Nothing was saved. Go back to the previous page, remove some files and upload them in several goes.',
 ];

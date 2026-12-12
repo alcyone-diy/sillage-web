@@ -82,6 +82,11 @@ class ApiController {
     public function uploadTrack() {
         $userId = ApiAuth::authenticate();
         
+        // PHP's own size limit: same answer as the application's, rather than a generic 400
+        if (($_FILES['gpx_file']['error'] ?? null) === UPLOAD_ERR_INI_SIZE) {
+            $this->jsonResponse(['success' => false, 'error' => 'GPX file exceeds maximum allowed size'], 413);
+        }
+
         if (!isset($_FILES['gpx_file']) || $_FILES['gpx_file']['error'] !== UPLOAD_ERR_OK) {
             $this->jsonResponse(['success' => false, 'error' => 'No file uploaded or upload error'], 400);
         }

@@ -2006,5 +2006,77 @@ test('Admin error log section escapes entries and the clear action is POST-only'
     assertTrue(str_contains($html, '&lt;script&gt;alert(1)&lt;/script&gt;'), 'Escaped log content must be displayed');
 });
 
+test('UploadLimits lowers the application caps to what the PHP settings accept', function (): void {
+    $L = \App\Services\UploadLimits::class;
+    assertSame(33554432, $L::parseBytes('32M'), '32M');
+    assertSame(1073741824, $L::parseBytes('1G'), '1G');
+    assertSame(524288, $L::parseBytes('512k'), '512k');
+    assertSame(1000, $L::parseBytes('1000'), 'Plain bytes');
+    assertSame(0, $L::parseBytes('0'), '0 means no limit');
+
+    $mb = 1024 * 1024;
+    assertSame(['files' => 20, 'file_bytes' => 20 * $mb, 'total_bytes' => 100 * $mb], $L::compute('32M', '20', '128M'), 'Generous server: application caps apply');
+    assertSame(['files' => 20, 'file_bytes' => 20 * $mb, 'total_bytes' => 100 * $mb], $L::compute('512M', '100', '0'), 'post_max_size 0 is unlimited');
+    assertSame(['files' => 5, 'file_bytes' => 2 * $mb, 'total_bytes' => 7 * $mb], $L::compute('2M', '5', '8M'), 'Small server settings win');
+    assertSame(3 * $mb, $L::compute('20M', '20', '4M')['file_bytes'], 'One file can never exceed the total');
+    assertSame('100', $L::formatMegabytes(100 * $mb), 'Whole megabytes');
+    assertSame('1.5', $L::formatMegabytes((int)(1.5 * $mb)), 'Half megabyte');
+    assertSame('19.9', $L::formatMegabytes(20 * $mb - 1), 'A limit is never rounded up');
+
+    assertTrue($L::isRequestTooLarge('POST', (string)(9 * $mb), '8M'), 'Body over post_max_size');
+    assertTrue(!$L::isRequestTooLarge('POST', (string)(7 * $mb), '8M'), 'Body under post_max_size');
+    assertTrue(!$L::isRequestTooLarge('GET', (string)(9 * $mb), '8M'), 'GET has no body to drop');
+    assertTrue(!$L::isRequestTooLarge('POST', (string)(9 * $mb), '0'), 'Unlimited post_max_size');
+    assertTrue(!$L::isRequestTooLarge('POST', null, '8M'), 'No Content-Length');
+
+    $routes = (string)file_get_contents(SRC_PATH . '/routes.php');
+    assertTrue(strpos($routes, 'UploadLimits::middleware()') < strpos($routes, 'Csrf::middleware('), 'The size check must run before CSRF');
+});
+
+if (function_exists('simplexml_load_string')) {
+    test('Multi-file upload keeps the good files and reports every file left out', function () use ($tmpDir, $ericId): void {
+        $trip = \App\Models\Trip::create($ericId, 'Batch Upload', null, null, 'Alcyone', null, 'private', true, null);
+        $gpx = function (string $name, string $day) use ($tmpDir): string {
+            $path = $tmpDir . '/' . $name;
+            file_put_contents($path, '<?xml version="1.0"?><gpx><trk><trkseg>'
+                . "<trkpt lat=\"46.30\" lon=\"-1.30\"><time>2026-09-{$day}T10:00:00Z</time></trkpt>"
+                . "<trkpt lat=\"46.31\" lon=\"-1.31\"><time>2026-09-{$day}T10:15:00Z</time></trkpt>"
+                . '</trkseg></trk></gpx>');
+            return $path;
+        };
+        $first = $gpx('batch1.gpx', '01');
+        $second = $gpx('batch2.gpx', '02');
+        $third = $gpx('batch3.gpx', '03');
+        $broken = $tmpDir . '/broken.gpx';
+        file_put_contents($broken, '<gpx><oops');
+
+        $files = [
+            'name' => ['batch1.gpx', 'broken.gpx', 'batch1-again.gpx', 'huge.gpx', 'partial.gpx', '', 'batch2.gpx'],
+            'tmp_name' => [$first, $broken, $first, '', '', '', $second],
+            'error' => [UPLOAD_ERR_OK, UPLOAD_ERR_OK, UPLOAD_ERR_OK, UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_PARTIAL, UPLOAD_ERR_NO_FILE, UPLOAD_ERR_OK],
+        ];
+        $rejected = \App\Services\GpxTrackService::attachMultipleUploads($trip, $files);
+        assertSame([
+            ['name' => 'broken.gpx', 'reason' => 'invalid'],
+            ['name' => 'batch1-again.gpx', 'reason' => 'duplicate'],
+            ['name' => 'huge.gpx', 'reason' => 'too_large'],
+            ['name' => 'partial.gpx', 'reason' => 'failed'],
+        ], $rejected, 'Each rejected file must be reported with its reason');
+        assertSame(2, count(\App\Models\TripStep::findByTripId($trip->id)), 'The two good files must be attached');
+
+        $limited = \App\Models\Trip::create($ericId, 'Batch Limits', null, null, 'Alcyone', null, 'private', true, null);
+        $two = ['name' => ['batch3.gpx', 'batch2.gpx'], 'tmp_name' => [$third, $second], 'error' => [UPLOAD_ERR_OK, UPLOAD_ERR_OK]];
+        $byCount = \App\Services\GpxTrackService::attachMultipleUploads($limited, $two, 1);
+        assertSame([['name' => 'batch2.gpx', 'reason' => 'too_many']], $byCount, 'Files over the count limit must be reported');
+
+        $bySize = \App\Services\GpxTrackService::attachMultipleUploads($limited, ['name' => ['batch2.gpx'], 'tmp_name' => [$second], 'error' => [UPLOAD_ERR_OK]], 20, 10);
+        assertSame([['name' => 'batch2.gpx', 'reason' => 'batch_too_large']], $bySize, 'Files over the total size must be reported');
+
+        foreach (['too_large', 'invalid', 'duplicate', 'too_many', 'batch_too_large', 'failed'] as $reason) {
+            assertTrue(__('gpx_reason_' . $reason) !== 'gpx_reason_' . $reason, "Reason '{$reason}' needs a translation");
+        }
+    });
+}
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);

@@ -13,8 +13,12 @@ use App\Controllers\PageController;
 use App\Controllers\PasskeyController;
 use App\Controllers\ProfileController;
 use App\Controllers\TripController;
+use App\Services\UploadLimits;
 
 $router = new Router();
+
+// Must run before CSRF: a request over post_max_size arrives without its token
+$router->addMiddleware(UploadLimits::middleware());
 
 // Global CSRF protection for all web POST endpoints (stateless API / OAuth token routes exempted)
 $router->addMiddleware(Csrf::middleware([

@@ -123,6 +123,49 @@ document.addEventListener('DOMContentLoaded', () => {
         // Find the sibling or parent-sibling .file-list container dynamically
         const fileListContainer = input.closest('.form-group').querySelector('.file-list');
 
+        // Upload limits (only on inputs that declare them): PHP drops what exceeds its settings
+        // without a usable error, so the selection is checked here before anything is sent
+        const warning = input.closest('.form-group').querySelector('.upload-warning');
+
+        function limitProblems() {
+            const { maxFiles, maxFileBytes, maxTotalBytes, msgTooMany, msgFileTooBig, msgTotalTooBig } = input.dataset;
+            if (!maxFiles) return [];
+
+            const files = Array.from(input.files);
+            const problems = [];
+            if (files.length > Number(maxFiles)) {
+                problems.push(msgTooMany);
+            }
+            const tooBig = files.filter(f => f.size > Number(maxFileBytes)).map(f => f.name);
+            if (tooBig.length) {
+                // Replacer function: a file name may contain "$" sequences
+                problems.push(msgFileTooBig.replace('{names}', () => tooBig.join(', ')));
+            }
+            if (files.reduce((sum, f) => sum + f.size, 0) > Number(maxTotalBytes)) {
+                problems.push(msgTotalTooBig);
+            }
+            return problems;
+        }
+
+        function showProblems() {
+            if (!warning) return false;
+            const problems = limitProblems();
+            warning.textContent = problems.join(' ');
+            warning.hidden = problems.length === 0;
+            return problems.length > 0;
+        }
+
+        if (input.form) {
+            input.form.addEventListener('submit', (e) => {
+                if (showProblems()) {
+                    e.preventDefault();
+                    // Nothing is sent: do not let later handlers ask to confirm a publication
+                    e.stopImmediatePropagation();
+                    warning.scrollIntoView({ block: 'center' });
+                }
+            });
+        }
+
         input.addEventListener('change', function(e) {
             // When new files are selected, append them to our DataTransfer object
             if (this.files) {
@@ -139,6 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         function updateUI() {
             const lang = window.APP_LANG || {};
+            showProblems();
             // Update the dropzone text
             if (display) {
                 if (dataTransfer.files.length > 0) {

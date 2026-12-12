@@ -9,7 +9,10 @@ use App\Utils\GpxParser;
 
 class GpxTrackService {
     public const MAX_FILE_SIZE_BYTES = GpxParser::MAX_FILE_SIZE_BYTES;
-    public const MAX_FILES_PER_UPLOAD = 30;
+    /** Matches PHP's default max_file_uploads: beyond it, files would be dropped by the server. */
+    public const MAX_FILES_PER_UPLOAD = 20;
+    /** Per request: bounds the processing time of one form submission (about 3 s per 20 MB). */
+    public const MAX_TOTAL_UPLOAD_BYTES = 100 * 1024 * 1024;
 
     /**
      * Returns the user-independent storage directory for a trip's GPX/JSON files.
@@ -134,23 +137,60 @@ class GpxTrackService {
     }
 
     /**
-     * Processes a multi-file PHP $_FILES['gpx_files'] array for a trip.
+     * Processes a multi-file PHP $_FILES['gpx_files'] array for a trip. Each file is handled on
+     * its own: one bad file never blocks the others, and every file left out is reported so the
+     * user knows about it.
+     *
+     * @return list<array{name: string, reason: 'too_large'|'invalid'|'duplicate'|'too_many'|'batch_too_large'|'failed'}>
      */
-    public static function attachMultipleUploads(Trip $trip, array $files): void {
+    public static function attachMultipleUploads(
+        Trip $trip,
+        array $files,
+        int $maxFiles = self::MAX_FILES_PER_UPLOAD,
+        int $maxTotalBytes = self::MAX_TOTAL_UPLOAD_BYTES
+    ): array {
+        $rejected = [];
         if (!isset($files['name']) || !is_array($files['name'])) {
-            return;
+            return $rejected;
         }
 
-        $count = min(count($files['name']), self::MAX_FILES_PER_UPLOAD);
-        for ($i = 0; $i < $count; $i++) {
-            if (($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
-                self::attachUploadedFile(
-                    $trip,
-                    (string)$files['tmp_name'][$i],
-                    (string)$files['name'][$i]
-                );
+        $processed = 0;
+        $totalBytes = 0;
+        foreach ($files['name'] as $i => $name) {
+            $error = $files['error'][$i] ?? UPLOAD_ERR_NO_FILE;
+            // A nested array here means a crafted field name, not a file picked in the form
+            if ($error === UPLOAD_ERR_NO_FILE || !is_string($name)) {
+                continue;
+            }
+            $tmpPath = (string)($files['tmp_name'][$i] ?? '');
+            $size = ($tmpPath !== '' && is_file($tmpPath)) ? (int)filesize($tmpPath) : 0;
+
+            if ($processed >= $maxFiles) {
+                $reason = 'too_many';
+            } elseif ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE || $size > self::MAX_FILE_SIZE_BYTES) {
+                $reason = 'too_large';
+            } elseif ($error !== UPLOAD_ERR_OK) {
+                $reason = 'failed';
+            } elseif ($totalBytes + $size > $maxTotalBytes) {
+                $reason = 'batch_too_large';
+            } else {
+                $processed++;
+                $totalBytes += $size;
+                $result = self::attachUploadedFile($trip, $tmpPath, $name);
+                $reason = match ($result['status']) {
+                    'ok' => null,
+                    'duplicate' => 'duplicate',
+                    'invalid_gpx' => 'invalid',
+                    'file_too_large' => 'too_large',
+                    default => 'failed',
+                };
+            }
+
+            if ($reason !== null) {
+                $rejected[] = ['name' => mb_substr(basename($name), 0, 100), 'reason' => $reason];
             }
         }
+        return $rejected;
     }
 
     /**

@@ -61,6 +61,16 @@ The project includes an automated installation script for Unix-based systems.
 4. **Web Server Configuration**:
    Point your web server's (Apache/Nginx) document root to the `public/` directory of the project. The `.htaccess` file handles URL rewriting for the front controller.
 
+5. **PHP settings** (recommended): the app accepts GPX files up to 20 MB, 20 files and 100 MB per upload, and lowers these limits by itself if PHP allows less. Suggested values:
+   ```ini
+   upload_max_filesize = 32M
+   post_max_size = 128M
+   max_file_uploads = 20
+   memory_limit = 256M
+   max_execution_time = 120
+   display_errors = Off
+   ```
+
 ## Data Processing Details
 
 When you upload a GPX file, the backend extracts the following data:
