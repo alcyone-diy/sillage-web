@@ -27,11 +27,12 @@
     <?php if (isset($extraCss)) echo $extraCss; ?>
 </head>
 <body>
+    <!-- Links start at the site root: a bare "?route=" keeps the current path (/prout?route=app) -->
     <nav class="navbar glass">
         <div class="nav-container">
             <!-- Left: Logo & Primary Nav -->
             <div class="nav-left d-flex align-items-center">
-                <a href="?route=home" class="logo">⛵ <?= __('site_title') ?></a>
+                <a href="<?= BASE_URL ?>/" class="logo">⛵ <?= __('site_title') ?></a>
                 <div class="nav-main-links d-flex">
                     <?php if (isset($_SESSION['user_id'])): ?>
                         <?php
@@ -47,12 +48,12 @@
                                 . ($count > 9 ? '9+' : $count) . '</span>';
                         };
                         ?>
-                        <a href="?route=dashboard" class="nav-link">
+                        <a href="<?= BASE_URL ?>/?route=dashboard" class="nav-link">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="show-on-mobile" style="display:none; margin-right: 0.2rem;"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
                             <span class="hide-on-mobile"><?= __('dashboard') ?></span>
                             <?= $navBadge($navInvitations['trip']) ?>
                         </a>
-                        <a href="?route=boats" class="nav-link">
+                        <a href="<?= BASE_URL ?>/?route=boats" class="nav-link">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="show-on-mobile" style="display:none; margin-right: 0.2rem;"><path d="M22 18H2a4 4 0 0 0 4 4h12a4 4 0 0 0 4-4Z"/><path d="M21 14 10 2 3 14h18Z"/></svg>
                             <span class="hide-on-mobile"><?= __('my_boats') ?></span>
                             <?= $navBadge($navInvitations['boat']) ?>
@@ -71,7 +72,15 @@
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
                     </button>
                     <div class="dropdown-menu glass" style="min-width: 140px;">
-                        <?php $currentParams = $_GET; ?>
+                        <?php
+                        // Keep the current URL when switching language. On a path URL (/app, a 404) the
+                        // route parameter was added by the rewrite rule: repeating it would give /app?route=app
+                        $currentParams = $_GET;
+                        $currentPath = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH);
+                        if (trim((string)($currentParams['route'] ?? ''), '/') === trim(substr($currentPath, strlen(BASE_URL)), '/')) {
+                            unset($currentParams['route']);
+                        }
+                        ?>
                         <a href="?<?= http_build_query(array_merge($currentParams, ['lang' => 'en'])) ?>" class="dropdown-item <?= \App\Utils\Translator::getCurrentLang() === 'en' ? 'active' : '' ?>">English (EN)</a>
                         <a href="?<?= http_build_query(array_merge($currentParams, ['lang' => 'fr'])) ?>" class="dropdown-item <?= \App\Utils\Translator::getCurrentLang() === 'fr' ? 'active' : '' ?>">Français (FR)</a>
                     </div>
@@ -79,7 +88,7 @@
 
                 <?php if (isset($_SESSION['user_id'])): ?>
                     <!-- CTA -->
-                    <a href="?route=create_trip" class="btn btn-primary-sm cta-new-trip">
+                    <a href="<?= BASE_URL ?>/?route=create_trip" class="btn btn-primary-sm cta-new-trip">
                         <span class="hide-on-mobile"><?= __('new_trip') ?></span>
                         <span class="show-on-mobile" style="display:none;">+</span>
                     </a>
@@ -99,12 +108,12 @@
                             <span class="hide-on-mobile"><?= htmlspecialchars($_SESSION['username']) ?></span>
                         </button>
                         <div class="dropdown-menu glass" style="min-width: max-content; right: 0; white-space: nowrap;">
-                            <a href="?route=profile" class="dropdown-item">👤 <?= __('my_profile') ?></a>
+                            <a href="<?= BASE_URL ?>/?route=profile" class="dropdown-item">👤 <?= __('my_profile') ?></a>
                             <?php if (\App\Core\Auth::isAdmin()): ?>
-                                <a href="?route=admin" class="dropdown-item" style="color: var(--warning);">🛠️ <?= __('admin') ?><?= $navErrorMarker ? '<span class="nav-badge" title="Nouvelles erreurs dans le journal" aria-label="Nouvelles erreurs dans le journal">!</span>' : '' ?></a>
+                                <a href="<?= BASE_URL ?>/?route=admin" class="dropdown-item" style="color: var(--warning);">🛠️ <?= __('admin') ?><?= $navErrorMarker ? '<span class="nav-badge" title="Nouvelles erreurs dans le journal" aria-label="Nouvelles erreurs dans le journal">!</span>' : '' ?></a>
                             <?php endif; ?>
                             <div style="height: 1px; background: rgba(255,255,255,0.1); margin: 0.5rem 0;"></div>
-                            <form action="?route=logout" method="POST" style="margin: 0;">
+                            <form action="<?= BASE_URL ?>/?route=logout" method="POST" style="margin: 0;">
                                 <?= \App\Core\Csrf::field() ?>
                                 <button type="submit" class="dropdown-item" style="width: 100%; text-align: left; background: transparent; border: none; cursor: pointer; font: inherit; color: var(--error);"><?= __('logout') ?></button>
                             </form>
@@ -112,7 +121,7 @@
                     </div>
                 <?php else: ?>
                     <?php if (($_GET['route'] ?? 'home') !== 'login'): ?>
-                        <a href="?route=login" class="btn btn-primary-sm cta-login"><?= __('login') ?></a>
+                        <a href="<?= BASE_URL ?>/?route=login" class="btn btn-primary-sm cta-login"><?= __('login') ?></a>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>
@@ -141,7 +150,7 @@
     <footer class="footer">
         <p>
             &copy; <?= date('Y') ?> <?= __('site_title') ?>. 
-            <a href="?route=about" style="color: inherit; text-decoration: underline; margin-left: 0.5rem;"><?= __('about') ?></a>
+            <a href="<?= BASE_URL ?>/?route=about" style="color: inherit; text-decoration: underline; margin-left: 0.5rem;"><?= __('about') ?></a>
         </p>
     </footer>
 

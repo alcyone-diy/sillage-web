@@ -51,7 +51,7 @@
     <p class="error-text text-muted"><?= __($errorText) ?></p>
 
     <div class="error-actions">
-        <a href="?route=home" class="btn btn-primary"><?= __('back_to_home') ?></a>
-        <a href="?route=app" class="btn btn-outline"><?= __('app_nav_support') ?></a>
+        <a href="<?= BASE_URL ?>/" class="btn btn-primary"><?= __('back_to_home') ?></a>
+        <a href="<?= BASE_URL ?>/app" class="btn btn-outline"><?= __('app_nav_support') ?></a>
     </div>
 </section>
