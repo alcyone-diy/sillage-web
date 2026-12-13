@@ -15,44 +15,16 @@ ob_start();
             <?= __('about_desc') ?? 'Your digital logbook, designed with simplicity and elegance to let you relive your sailing trips.' ?>
         </p>
 
+        <?php if (defined('ADMIN_EMAIL') && trim((string)ADMIN_EMAIL) !== ''): ?>
         <div style="margin-top: 2rem; display: flex; flex-direction: column; align-items: center;">
             <p style="font-weight: 600; margin-bottom: 0.5rem;"><?= __('contact_us') ?></p>
-            
-            <?php if (defined('TURNSTILE_SITE_KEY') && TURNSTILE_SITE_KEY !== ''): ?>
-                <div id="turnstile-container" class="cf-turnstile" data-sitekey="<?= htmlspecialchars(TURNSTILE_SITE_KEY) ?>" data-callback="onTurnstileSuccess" data-theme="light"></div>
-                <a href="#" id="contact-link" class="btn btn-primary" style="display: none; align-items: center; gap: 0.5rem;"></a>
-                
-                <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
-                    function onTurnstileSuccess(token) {
-                        var formData = new FormData();
-                        formData.append('cf-turnstile-response', token);
-                        
-                        fetch('?route=api/reveal_email', {
-                            method: 'POST',
-                            headers: {
-                                'X-CSRF-Token': window.CSRF_TOKEN
-                            },
-                            body: formData
-                        })
-                        .then(r => r.json())
-                        .then(data => {
-                            if (data.success) {
-                                var link = document.getElementById("contact-link");
-                                link.href = "mailto:" + data.email;
-                                link.innerHTML = "✉️ " + data.email;
-                                link.style.display = "inline-flex";
-                                document.getElementById("turnstile-container").style.display = "none";
-                            }
-                        });
-                    }
-                </script>
-            <?php else: ?>
-                <!-- Fallback if Turnstile is disabled -->
-                <a href="mailto:<?= htmlspecialchars(defined('ADMIN_EMAIL') ? ADMIN_EMAIL : 'alcyone-diy@gmail.com') ?>" class="btn btn-primary" style="display: inline-flex; align-items: center; gap: 0.5rem;">
-                    ✉️ <?= htmlspecialchars(defined('ADMIN_EMAIL') ? ADMIN_EMAIL : 'alcyone-diy@gmail.com') ?>
-                </a>
-            <?php endif; ?>
+            <?php
+            $contactEmailSubject = '';
+            $contactEmailPrefix = '✉️ ';
+            require __DIR__ . '/partials/contact_email.php';
+            ?>
         </div>
+        <?php endif; ?>
     </div>
 </div>
 

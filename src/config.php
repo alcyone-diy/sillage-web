@@ -38,6 +38,9 @@ if (file_exists(__DIR__ . '/config.local.php')) {
 if (!defined('TURNSTILE_SITE_KEY')) define('TURNSTILE_SITE_KEY', '');
 if (!defined('TURNSTILE_SECRET_KEY')) define('TURNSTILE_SECRET_KEY', '');
 
+// Contact Email (Defined in config.local.php; empty fallback so nothing sensitive is hardcoded in Git)
+if (!defined('ADMIN_EMAIL')) define('ADMIN_EMAIL', '');
+
 // Load Composer autoloader
 if (file_exists(BASE_PATH . '/vendor/autoload.php')) {
     require_once BASE_PATH . '/vendor/autoload.php';

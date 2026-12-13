@@ -2078,5 +2078,61 @@ if (function_exists('simplexml_load_string')) {
     });
 }
 
+test('ADMIN_EMAIL is protected by Turnstile on both /about and /app with no hardcoded fallback', function (): void {
+    foreach (['config.php', 'Controllers/PageController.php', 'Views/about.php', 'Views/app.php', 'Views/partials/contact_email.php'] as $rel) {
+        $src = (string)file_get_contents(SRC_PATH . '/' . $rel);
+        assertTrue(
+            !preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $src),
+            'Hardcoded fallback email found in src/' . $rel
+        );
+    }
+
+    $renderView = static function (string $view, string $email, string $siteKey, string $secretKey): string {
+        $script = sprintf(
+            'define("BASE_PATH", %s); define("SRC_PATH", BASE_PATH . "/src"); define("PUBLIC_PATH", BASE_PATH . "/public"); '
+            . 'define("BASE_URL", ""); define("ADMIN_EMAIL", %s); define("TURNSTILE_SITE_KEY", %s); define("TURNSTILE_SECRET_KEY", %s); '
+            . 'spl_autoload_register(function ($c) { if (str_starts_with($c, "App\\\\")) { $f = SRC_PATH . "/" . str_replace("\\\\", "/", substr($c, 4)) . ".php"; if (file_exists($f)) require $f; } }); '
+            . 'function __(string $k): string { return $k; } '
+            . '$_SESSION = []; $_GET = []; $_SERVER["REQUEST_URI"] = "/"; '
+            . 'require SRC_PATH . "/Views/" . %s;',
+            var_export(BASE_PATH, true),
+            var_export($email, true),
+            var_export($siteKey, true),
+            var_export($secretKey, true),
+            var_export($view, true)
+        );
+        $cmd = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script);
+        $out = shell_exec($cmd);
+        assertTrue(is_string($out) && $out !== '', "Failed to render {$view}");
+        return $out;
+    };
+
+    $secretEmail = 'secret-contact@example.test';
+    foreach (['about.php', 'app.php'] as $view) {
+        // Turnstile enabled (both keys set): email must NOT appear in HTML, Turnstile script & widget MUST appear
+        $htmlProtected = $renderView($view, $secretEmail, 'site-key-123', 'secret-key-456');
+        assertTrue(!str_contains($htmlProtected, $secretEmail), "{$view} leaked ADMIN_EMAIL when Turnstile is enabled");
+        assertTrue(str_contains($htmlProtected, 'cf-turnstile'), "{$view} missing Turnstile widget");
+        assertTrue(str_contains($htmlProtected, 'challenges.cloudflare.com/turnstile/v0/api.js'), "{$view} missing Turnstile script");
+        assertTrue(str_contains($htmlProtected, 'api/reveal_email'), "{$view} missing reveal_email fetch");
+
+        // Turnstile disabled (only one key or none): falls back to direct mailto
+        $htmlFallback = $renderView($view, $secretEmail, 'site-key-only', '');
+        assertTrue(str_contains($htmlFallback, 'mailto:' . $secretEmail), "{$view} missing mailto fallback when Turnstile is disabled");
+        assertTrue(!str_contains($htmlFallback, 'cf-turnstile'), "{$view} rendered Turnstile widget without secret key");
+
+        // Empty ADMIN_EMAIL: neither mailto nor Turnstile contact widget rendered
+        $htmlEmpty = $renderView($view, '', 'site-key-123', 'secret-key-456');
+        assertTrue(!str_contains($htmlEmpty, 'mailto:'), "{$view} rendered broken mailto when ADMIN_EMAIL is empty");
+        assertTrue(!str_contains($htmlEmpty, 'turnstile-container'), "{$view} rendered Turnstile contact container when ADMIN_EMAIL is empty");
+    }
+
+    $appFallback = $renderView('app.php', $secretEmail, '', '');
+    assertTrue(
+        str_contains($appFallback, 'mailto:' . $secretEmail . '?subject=Sillage%20Support%20Request'),
+        'app.php mailto must preserve the support subject query parameter'
+    );
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);

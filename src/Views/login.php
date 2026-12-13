@@ -144,7 +144,7 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
                 <label for="reg_password"><?= __('password') ?></label>
                 <input type="password" id="reg_password" name="password" required minlength="8" class="form-control glass-input">
             </div>
-            <?php if (defined('TURNSTILE_SITE_KEY') && TURNSTILE_SITE_KEY !== ''): ?>
+            <?php if (\App\Utils\Turnstile::isEnabled()): ?>
             <div class="form-group">
                 <div class="cf-turnstile" data-sitekey="<?= htmlspecialchars(TURNSTILE_SITE_KEY) ?>" data-theme="light"></div>
             </div>

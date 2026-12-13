@@ -27,10 +27,11 @@ class PageController {
     }
 
     public function revealEmail(): void {
+        $adminEmail = defined('ADMIN_EMAIL') ? trim((string)ADMIN_EMAIL) : '';
         $turnstileResponse = (isset($_POST['cf-turnstile-response']) && is_string($_POST['cf-turnstile-response']))
             ? $_POST['cf-turnstile-response']
             : '';
-        if ($turnstileResponse === '' || !Turnstile::isEnabled()) {
+        if ($adminEmail === '' || $turnstileResponse === '' || !Turnstile::isEnabled()) {
             http_response_code(400);
             header('Content-Type: application/json');
             echo json_encode(['success' => false]);
@@ -41,7 +42,7 @@ class PageController {
         if (Turnstile::verify($turnstileResponse)) {
             echo json_encode([
                 'success' => true,
-                'email' => defined('ADMIN_EMAIL') ? ADMIN_EMAIL : 'alcyone-diy@gmail.com',
+                'email' => $adminEmail,
             ]);
             return;
         }

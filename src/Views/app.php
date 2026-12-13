@@ -1,5 +1,6 @@
 <?php
 $pageTitle = __('app_page_title') . ' - ' . __('site_title');
+$loadTurnstile = true;
 ob_start();
 ?>
 
@@ -37,15 +38,19 @@ ob_start();
         <p class="text-muted mb-4"><?= __('app_contact_intro') ?></p>
 
         <div class="app-contact-grid">
+            <?php if (defined('ADMIN_EMAIL') && trim((string)ADMIN_EMAIL) !== ''): ?>
             <div class="app-contact-box">
                 <div>
                     <h3><?= __('app_contact_email_title') ?></h3>
                     <p class="text-muted text-sm"><?= __('app_contact_email_desc') ?></p>
                 </div>
-                <a class="btn btn-primary" href="mailto:<?= htmlspecialchars(defined('ADMIN_EMAIL') ? ADMIN_EMAIL : 'alcyone-diy@gmail.com') ?>?subject=Sillage%20Support%20Request">
-                    <?= htmlspecialchars(defined('ADMIN_EMAIL') ? ADMIN_EMAIL : 'alcyone-diy@gmail.com') ?>
-                </a>
+                <?php
+                $contactEmailSubject = 'Sillage Support Request';
+                $contactEmailPrefix = '';
+                require __DIR__ . '/partials/contact_email.php';
+                ?>
             </div>
+            <?php endif; ?>
 
             <div class="app-contact-box">
                 <div>

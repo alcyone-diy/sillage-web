@@ -3,7 +3,8 @@ namespace App\Utils;
 
 class Turnstile {
     public static function isEnabled(): bool {
-        return defined('TURNSTILE_SECRET_KEY') && TURNSTILE_SECRET_KEY !== '';
+        return defined('TURNSTILE_SITE_KEY') && TURNSTILE_SITE_KEY !== ''
+            && defined('TURNSTILE_SECRET_KEY') && TURNSTILE_SECRET_KEY !== '';
     }
 
     public static function verify(string $token, ?string $remoteIp = null): bool {
