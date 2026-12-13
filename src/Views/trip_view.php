@@ -109,7 +109,7 @@ ob_start();
                                     <?php
                                         $rawTitle = (string)($td['title'] ?? '');
                                         $isUuid = (bool)preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $rawTitle);
-                                        $startTime = $td['stats']->start_time ?? null;
+                                        $startTime = \App\Models\GpxTrack::projectPublicStats($td['stats'] ?? null)['start_time'];
                                         if ($isUuid && $startTime) {
                                             $displayLabel = __('track') . ' ' . ($idx + 1) . ' · ' . date('d/m/Y H:i', strtotime($startTime));
                                         } else {
@@ -144,9 +144,15 @@ ob_start();
         <p><?= __('no_tracks') ?></p>
     </div>
 <?php else: ?>
+    <?php
+        $clientTracksData = array_map(static fn (array $td): array => [
+            'stats' => \App\Models\GpxTrack::projectPublicStats($td['stats'] ?? null),
+            'data' => $td['data'] ?? [],
+        ], array_values($tracksData));
+    ?>
     <!-- Pass tracks data to JS securely -->
     <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
-        window.TRIP_DATA = <?= json_encode($tracksData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+        window.TRIP_DATA = <?= json_encode($clientTracksData, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
         window.TRIP_LANG = {
             distance: "<?= __('distance') ?>",
             duration: "<?= __('duration') ?>",

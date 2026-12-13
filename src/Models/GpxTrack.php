@@ -18,6 +18,39 @@ class GpxTrack {
     public ?float $max_speed_knots;
     public string $created_at;
 
+    public const PUBLIC_STATS_FIELDS = [
+        'start_time',
+        'end_time',
+        'distance_meters',
+        'duration_seconds',
+        'avg_speed_knots',
+        'max_speed_knots',
+    ];
+
+    /**
+     * Returns only the public statistics safe to expose to frontend scripts.
+     */
+    public function toPublicStats(): array {
+        return self::projectPublicStats($this);
+    }
+
+    /**
+     * Projects a GpxTrack, generic object, or array onto the public stats allowlist.
+     */
+    public static function projectPublicStats(mixed $stats): array {
+        $projected = [];
+        foreach (self::PUBLIC_STATS_FIELDS as $field) {
+            if (is_array($stats)) {
+                $projected[$field] = $stats[$field] ?? null;
+            } elseif (is_object($stats)) {
+                $projected[$field] = $stats->$field ?? null;
+            } else {
+                $projected[$field] = null;
+            }
+        }
+        return $projected;
+    }
+
     public static function findByTripStepId(int $trip_step_id): array {
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('SELECT * FROM gpx_tracks WHERE trip_step_id = :trip_step_id ORDER BY start_time ASC');

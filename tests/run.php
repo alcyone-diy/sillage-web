@@ -2134,5 +2134,120 @@ test('ADMIN_EMAIL is protected by Turnstile on both /about and /app with no hard
     );
 });
 
+test('window.TRIP_DATA only exposes public track stats and data (no internal GpxTrack metadata, file_path, step_id or title)', function () use ($ericId): void {
+    $trip = \App\Models\Trip::create($ericId, 'Public Privacy Trip', null, null, 'Alcyone', null, 'public', true, null);
+    $step1 = \App\Models\TripStep::create($trip->id, 'secret_local_filename_01', 0);
+    $step2 = \App\Models\TripStep::create($trip->id, '11111111-2222-3333-4444-555555555555', 1);
+
+    $legacyPath = $ericId . '/' . $trip->id . '/secret_local_filename_01.gpx';
+    $fileHash = str_repeat('a', 64);
+    $trackUuid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    \App\Models\GpxTrack::create($step1->id, $legacyPath, [
+        'file_hash' => $fileHash,
+        'track_uuid' => $trackUuid,
+        'start_time' => '2026-08-01 09:00:00',
+        'end_time' => '2026-08-01 11:00:00',
+        'distance_meters' => 18520.0,
+        'duration_seconds' => 7200,
+        'avg_speed_knots' => 5.0,
+        'max_speed_knots' => 7.4,
+    ]);
+    \App\Models\GpxTrack::create($step2->id, 'trip_' . $trip->id . '/deadbeef_track2.gpx', [
+        'file_hash' => str_repeat('b', 64),
+        'track_uuid' => '11111111-2222-3333-4444-555555555555',
+        'start_time' => '2026-08-02 14:30:00',
+        'end_time' => '2026-08-02 16:00:00',
+        'distance_meters' => 9260.0,
+        'duration_seconds' => 5400,
+        'avg_speed_knots' => 3.3,
+        'max_speed_knots' => 5.8,
+    ]);
+
+    $prevSession = $_SESSION;
+    $prevGet = $_GET;
+    $obLevel = ob_get_level();
+    try {
+        // 1. Anonymous visitor on public page via TripController::showTrip()
+        $_SESSION = [];
+        $_GET = ['id' => (string)$trip->id];
+        ob_start();
+        (new \App\Controllers\TripController())->showTrip();
+        $publicHtml = (string)ob_get_clean();
+
+        assertTrue(preg_match('/window\.TRIP_DATA\s*=\s*(\[.*?\]);/s', $publicHtml, $m) === 1, 'Public trip_view must embed window.TRIP_DATA');
+        $payload = json_decode($m[1], true);
+        assertTrue(is_array($payload) && count($payload) === 2, 'window.TRIP_DATA must contain both tracks');
+
+        foreach ($payload as $entry) {
+            assertSame(['stats', 'data'], array_keys($entry), 'Each TRIP_DATA item must only have stats and data');
+            assertSame(
+                \App\Models\GpxTrack::PUBLIC_STATS_FIELDS,
+                array_keys($entry['stats']),
+                'Each TRIP_DATA stats object must only expose the 6 frontend stats fields'
+            );
+        }
+        assertSame('2026-08-01 09:00:00', $payload[0]['stats']['start_time'], 'start_time must be preserved');
+        assertSame(7.4, (float)$payload[0]['stats']['max_speed_knots'], 'max_speed_knots must be preserved');
+
+        foreach ([$legacyPath, $fileHash, $trackUuid, 'secret_local_filename_01', 'deadbeef_track2', 'file_path', 'file_hash', 'track_uuid', 'trip_step_id', 'step_id'] as $forbidden) {
+            assertTrue(!str_contains($m[1], $forbidden), "window.TRIP_DATA must not leak '{$forbidden}'");
+        }
+        assertTrue(!str_contains($publicHtml, $legacyPath), 'Public HTML must not contain file_path');
+        assertTrue(!str_contains($publicHtml, $fileHash), 'Public HTML must not contain file_hash');
+        assertTrue(!str_contains($publicHtml, $trackUuid), 'Public HTML must not contain track_uuid');
+        assertTrue(!str_contains($publicHtml, 'secret_local_filename_01'), 'Public HTML must not leak step title/original filename');
+
+        // 2. Owner view: download dropdown must still format UUID-titled track with start_time without warnings
+        $_SESSION = ['user_id' => $ericId, 'username' => 'eric'];
+        $_GET = ['id' => (string)$trip->id];
+        ob_start();
+        (new \App\Controllers\TripController())->showTrip();
+        $ownerHtml = (string)ob_get_clean();
+        assertTrue(str_contains($ownerHtml, '02/08/2026 14:30'), 'Owner download dropdown must format UUID track label using start_time');
+        assertTrue(preg_match('/window\.TRIP_DATA\s*=\s*(\[.*?\]);/s', $ownerHtml, $mOwner) === 1, 'Owner trip_view must embed window.TRIP_DATA');
+        assertTrue(!str_contains($mOwner[1], $fileHash), 'Owner window.TRIP_DATA must also omit internal metadata');
+
+        // 3. Defense in depth: raw GpxTrack object & non-contiguous array keys passed directly to trip_view.php
+        $rawTrack = \App\Models\GpxTrack::findByTripStepId($step1->id)[0];
+        $_SESSION = [];
+        $tracksData = [
+            5 => [
+                'step_id' => $step1->id,
+                'title' => $step1->title,
+                'stats' => $rawTrack,
+                'data' => ['map_points' => [[46.3, -1.3]], 'speed_points' => []],
+            ],
+        ];
+        $links = [];
+        $tripCrew = [];
+        $linkedBoat = null;
+        $hasTripAccess = false;
+        $viewerIsSkipper = true;
+        ob_start();
+        require SRC_PATH . '/Views/trip_view.php';
+        $directHtml = (string)ob_get_clean();
+        assertTrue(preg_match('/window\.TRIP_DATA\s*=\s*(\[.*?\]);/s', $directHtml, $mDirect) === 1, 'Direct trip_view render must embed window.TRIP_DATA as a JSON array');
+        foreach ([$legacyPath, $fileHash, $trackUuid, 'secret_local_filename_01', 'file_path', 'file_hash', 'track_uuid', 'step_id'] as $forbidden) {
+            assertTrue(!str_contains($mDirect[1], $forbidden), "Direct trip_view window.TRIP_DATA must not leak '{$forbidden}'");
+        }
+        $directPayload = json_decode($mDirect[1], true);
+        assertTrue(is_array($directPayload) && array_is_list($directPayload) && count($directPayload) === 1, 'Direct TRIP_DATA must be a 0-indexed JSON list');
+        assertSame(\App\Models\GpxTrack::PUBLIC_STATS_FIELDS, array_keys($directPayload[0]['stats']), 'Direct TRIP_DATA stats keys must match allowlist');
+        assertSame('2026-08-01 09:00:00', $directPayload[0]['stats']['start_time'], 'Direct GpxTrack start_time must be extracted');
+        assertSame('2026-08-01 11:00:00', $directPayload[0]['stats']['end_time'], 'Direct GpxTrack end_time must be extracted');
+        assertSame(18520.0, (float)$directPayload[0]['stats']['distance_meters'], 'Direct GpxTrack distance_meters must be extracted');
+        assertSame(7200, (int)$directPayload[0]['stats']['duration_seconds'], 'Direct GpxTrack duration_seconds must be extracted');
+        assertSame(5.0, (float)$directPayload[0]['stats']['avg_speed_knots'], 'Direct GpxTrack avg_speed_knots must be extracted');
+        assertSame(7.4, (float)$directPayload[0]['stats']['max_speed_knots'], 'Direct GpxTrack max_speed_knots must be extracted');
+        assertSame([[46.3, -1.3]], $directPayload[0]['data']['map_points'], 'Direct TRIP_DATA map_points must be preserved');
+    } finally {
+        while (ob_get_level() > $obLevel) {
+            ob_end_clean();
+        }
+        $_SESSION = $prevSession;
+        $_GET = $prevGet;
+    }
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);

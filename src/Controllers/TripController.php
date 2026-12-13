@@ -430,7 +430,7 @@ class TripController {
                 $tracksData[] = [
                     'step_id' => $step->id,
                     'title' => $step->title,
-                    'stats' => $track,
+                    'stats' => $track->toPublicStats(),
                     'data' => $data
                 ];
             }
