@@ -1,5 +1,8 @@
 #!/bin/bash
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR" || exit 1
+
 echo "🚀 Starting Sillage installation..."
 
 # 1. Check for required directories
@@ -35,24 +38,26 @@ else
     echo "Please install Composer, then manually run: composer install"
 fi
 
-# 4. Initialize the database
+# 4. Initialize or migrate the database
 echo "🗄️ Checking database..."
-if [ ! -f "db/journal.sqlite" ]; then
-    if command -v sqlite3 &> /dev/null; then
-        echo "Creating SQLite database..."
-        sqlite3 db/journal.sqlite < db/schema.sql
-        chmod 640 db/journal.sqlite
-        echo "✅ Database initialized."
+if command -v php &> /dev/null; then
+    if [ ! -s "db/journal.sqlite" ]; then
+        echo "Initializing SQLite database..."
     else
-        echo "⚠️ WARNING: 'sqlite3' is not installed."
-        echo "Please create the database manually from db/schema.sql"
+        echo "ℹ️ Database already exists. Running pending migrations..."
+    fi
+    if php migrate.php; then
+        if [ -f "db/journal.sqlite" ]; then
+            chmod 640 db/journal.sqlite
+        fi
+        echo "✅ Database ready."
+    else
+        echo "❌ ERROR: Database initialization/migration failed." >&2
+        exit 1
     fi
 else
-    echo "ℹ️ Database already exists. Running pending migrations..."
-    if command -v php &> /dev/null; then
-        php migrate.php
-    fi
-    chmod 640 db/journal.sqlite
+    echo "⚠️ WARNING: 'php' is not installed on this system."
+    echo "Please install PHP (with pdo_sqlite), then run: php migrate.php"
 fi
 
 # 5. Local configuration
