@@ -209,7 +209,9 @@ ob_start();
             <li><?= __('app_privacy_6') ?></li>
             <li><?= __('app_privacy_7') ?></li>
             <li><?= __('app_privacy_8') ?></li>
+            <li><?= __('app_privacy_9') ?></li>
         </ul>
+        <p class="text-muted text-sm mt-4"><?= __('app_privacy_contact') ?></p>
     </section>
 
     <!-- Maritime Safety Disclaimer -->
