@@ -49,7 +49,6 @@ ob_start();
             <h3><?= __('legal_publisher_title') ?></h3>
             <ul class="app-checklist">
                 <li><?= __('legal_publisher_status') ?></li>
-                <li><?= __('legal_publisher_anonymity') ?></li>
                 <?php if ($hasAdminEmail): ?>
                 <li><?= __('legal_publisher_contact') ?></li>
                 <?php endif; ?>
@@ -103,7 +102,6 @@ ob_start();
             <ul class="app-checklist">
                 <li><?= __('legal_data_account') ?></li>
                 <li><?= __('legal_data_logbook') ?></li>
-                <li><?= __('legal_data_sharing') ?></li>
                 <li><?= __('legal_data_security') ?></li>
                 <li><?= __('legal_data_no_ads') ?></li>
             </ul>
@@ -111,17 +109,14 @@ ob_start();
 
         <div class="app-feature-group" id="cookies">
             <h3><?= __('legal_cookies_title') ?></h3>
-            <p class="text-muted text-sm mb-2"><?= __('legal_cookies_intro') ?></p>
             <ul class="app-checklist">
                 <li><?= __('legal_cookies_session') ?></li>
                 <li><?= __('legal_cookies_lang') ?></li>
-                <li><?= __('legal_cookies_none') ?></li>
             </ul>
         </div>
 
         <div class="app-feature-group">
             <h3><?= __('legal_third_parties_title') ?></h3>
-            <p class="text-muted text-sm mb-2"><?= __('legal_third_parties_intro') ?></p>
             <ul class="app-checklist">
                 <li><?= $hostName !== '' ? sprintf(__('legal_third_host_named'), htmlspecialchars($hostName)) : __('legal_third_host') ?></li>
                 <li><?= __('legal_third_turnstile') ?></li>
