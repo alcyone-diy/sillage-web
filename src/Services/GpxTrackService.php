@@ -232,41 +232,106 @@ class GpxTrackService {
     }
 
     /**
-     * Deletes all GPX and JSON files associated with a trip and removes empty directories.
+     * Collects all GPX/JSON file paths and candidate directories associated with a trip
+     * so they can be removed after a database transaction commits.
+     *
+     * @return array{files: string[], dirs: string[]}
      */
-    public static function deleteTripFiles(Trip $trip): void {
-        $dirsToClean = [self::getTripStorageDir($trip->id)];
+    public static function collectTripFiles(Trip $trip): array {
+        $dirs = [self::getTripStorageDir($trip->id)];
         if ($trip->user_id !== null) {
-            $dirsToClean[] = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
+            $dirs[] = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
         }
+
+        $files = [];
         $steps = TripStep::findByTripId($trip->id);
 
         foreach ($steps as $step) {
             $tracks = GpxTrack::findByTripStepId($step->id);
             foreach ($tracks as $track) {
+                if ($track->file_path === '') {
+                    continue;
+                }
                 $gpxFile = GPX_PATH . '/' . $track->file_path;
-                $trackDir = dirname($gpxFile);
-                $dirsToClean[] = $trackDir;
-                if (file_exists($gpxFile)) {
-                    @unlink($gpxFile);
-                }
-                $coLocatedJson = $trackDir . '/track_' . $step->id . '.json';
-                if (file_exists($coLocatedJson)) {
-                    @unlink($coLocatedJson);
-                }
-            }
-
-            foreach (array_unique($dirsToClean) as $dir) {
-                $jsonFile = $dir . '/track_' . $step->id . '.json';
-                if (file_exists($jsonFile)) {
-                    @unlink($jsonFile);
-                }
+                $dirs[] = dirname($gpxFile);
+                $files[] = $gpxFile;
             }
         }
 
-        foreach (array_unique($dirsToClean) as $dir) {
+        $dirs = array_values(array_unique($dirs));
+
+        foreach ($steps as $step) {
+            foreach ($dirs as $dir) {
+                $files[] = $dir . '/track_' . $step->id . '.json';
+            }
+        }
+
+        return [
+            'files' => array_values(array_unique($files)),
+            'dirs' => $dirs,
+        ];
+    }
+
+    /**
+     * Deletes previously collected GPX/JSON files and removes candidate directories
+     * that have become empty (including legacy GPX_PATH/{user_id} parent directories).
+     * Intended to run after a database transaction commits.
+     *
+     * @param string[] $files
+     * @param string[] $dirs
+     */
+    public static function deleteCollectedFiles(array $files, array $dirs): void {
+        $realGpxRoot = realpath(GPX_PATH);
+        if ($realGpxRoot === false) {
+            return;
+        }
+
+        $uniqueFiles = array_values(array_unique(array_filter(
+            $files,
+            static fn ($file): bool => is_string($file) && $file !== ''
+        )));
+
+        foreach ($uniqueFiles as $file) {
+            if (is_link($file) || !is_file($file)) {
+                continue;
+            }
+            $realFile = realpath($file);
+            if ($realFile === false || strpos($realFile, $realGpxRoot . DIRECTORY_SEPARATOR) !== 0) {
+                continue;
+            }
+            @unlink($realFile);
+        }
+
+        $realDirs = [];
+        foreach ($dirs as $dir) {
+            if (!is_string($dir) || $dir === '') {
+                continue;
+            }
+            $trimmedDir = rtrim($dir, '/\\');
+            if ($trimmedDir === '' || is_link($trimmedDir)) {
+                continue;
+            }
+            $realDir = realpath($dir);
+            if ($realDir === false || !is_dir($realDir)) {
+                continue;
+            }
+            $realDirs[] = $realDir;
+        }
+
+        $uniqueDirs = array_values(array_unique($realDirs));
+        usort($uniqueDirs, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        foreach ($uniqueDirs as $dir) {
             self::cleanupEmptyDirectories($dir);
         }
+    }
+
+    /**
+     * Deletes all GPX and JSON files associated with a trip and removes empty directories.
+     */
+    public static function deleteTripFiles(Trip $trip): void {
+        $collected = self::collectTripFiles($trip);
+        self::deleteCollectedFiles($collected['files'], $collected['dirs']);
     }
 
     /**
@@ -291,7 +356,7 @@ class GpxTrackService {
     private static function cleanupEmptyDirectories(string $tripDir): void {
         $realGpxRoot = realpath(GPX_PATH);
         $realTripDir = realpath($tripDir);
-        if ($realGpxRoot === false || $realTripDir === false || $realTripDir === $realGpxRoot) {
+        if ($realGpxRoot === false || $realTripDir === false || $realTripDir === $realGpxRoot || !is_dir($realTripDir)) {
             return;
         }
         if (strpos($realTripDir, $realGpxRoot . DIRECTORY_SEPARATOR) !== 0) {
