@@ -38,22 +38,22 @@ class ContentSecurityPolicy {
         // CDN sources are pinned to the exact package versions used (paths act as prefixes),
         // since unpkg/jsdelivr would otherwise serve any npm package to an injected <script>.
         $leaflet = 'https://unpkg.com/leaflet@1.9.4/';
-        $qrScanner = 'https://unpkg.com/html5-qrcode@2.3.8/';
+        $zxingWasm = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/';
         $chartJs = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/';
         $turnstile = 'https://challenges.cloudflare.com';
 
         $directives = [
             'default-src' => ["'self'"],
-            // No 'unsafe-inline': only nonce'd blocks and files from these origins run
-            'script-src' => ["'self'", "'nonce-" . $nonce . "'", $leaflet, $qrScanner, $chartJs, $turnstile],
+            // No 'unsafe-inline' or 'unsafe-eval': only nonce'd blocks, pinned scripts, and WASM compilation for zxing-wasm
+            'script-src' => ["'self'", "'nonce-" . $nonce . "'", "'wasm-unsafe-eval'", $leaflet, $zxingWasm, $chartJs, $turnstile],
             // Inline event handlers (onclick=...) and javascript: URLs are refused outright
             'script-src-attr' => ["'none'"],
             'style-src' => ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com', $leaflet],
             'font-src' => ["'self'", 'https://fonts.gstatic.com'],
             // data: for icons embedded by the libraries, OSM tiles for the trip maps
             'img-src' => ["'self'", 'data:', 'https://*.tile.openstreetmap.org', $leaflet],
-            // Only same-origin fetch() calls; OpenFoodFacts is queried server-side
-            'connect-src' => ["'self'"],
+            // Same-origin API calls plus the pinned zxing-wasm binary (fetched with SRI); OpenFoodFacts is queried server-side
+            'connect-src' => ["'self'", $zxingWasm],
             'frame-src' => [$turnstile],
             // The barcode scanner plays the camera stream in a <video>
             'media-src' => ["'self'", 'blob:'],

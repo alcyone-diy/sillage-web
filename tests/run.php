@@ -1494,6 +1494,8 @@ test('Content-Security-Policy allowlists every external origin the pages use, an
         }
     }
     assertTrue($found >= 5, "Expected to find the CDN scripts and stylesheets in the views (found {$found})");
+    assertTrue($covered('https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/reader/zxing_reader.wasm', $directives['connect-src']), 'Pinned zxing-wasm binary is allowed in connect-src');
+    assertTrue(in_array("'wasm-unsafe-eval'", $directives['script-src'], true), 'script-src allows wasm-unsafe-eval for zxing-wasm without allowing JS eval');
     assertTrue($covered('https://a.tile.openstreetmap.org/5/16/11.png', $directives['img-src']), 'OSM tiles are allowed images');
 
     // Sent by the front controller
@@ -1879,8 +1881,10 @@ test('CDN scripts and stylesheets are version-pinned with SRI and loaded only on
     assertTrue(substr_count($layoutSrc, 'crossorigin="anonymous"') === 3, 'All SRI CDN assets in layout.php must set crossorigin="anonymous"');
 
     $provisionsJs = (string)file_get_contents(PUBLIC_PATH . '/js/boat-provisions.js');
-    assertTrue(str_contains($provisionsJs, "script.integrity = 'sha384-"), 'html5-qrcode script must set SHA-384 SRI');
-    assertTrue(str_contains($provisionsJs, "script.crossOrigin = 'anonymous'"), 'html5-qrcode script must set crossOrigin anonymous');
+    assertTrue(str_contains($provisionsJs, 'zxing-wasm@3.1.9/dist/iife/reader/index.js'), 'zxing-wasm loader must be pinned to an exact version');
+    assertTrue(str_contains($provisionsJs, "script.integrity = 'sha384-"), 'zxing-wasm script must set SHA-384 SRI');
+    assertTrue(str_contains($provisionsJs, "script.crossOrigin = 'anonymous'"), 'zxing-wasm script must set crossOrigin anonymous');
+    assertTrue(str_contains($provisionsJs, "ZXING_WASM_BIN_SRI = 'sha384-"), 'zxing-wasm binary fetch must set SHA-384 SRI');
 
     // Verify conditional rendering: trip_view loads Leaflet/Chart.js, login does not
     $trip = \App\Models\Trip::create($ericId, 'SRI View Test', null, null, 'Alcyone', null, 'private', true, null);

@@ -3324,7 +3324,7 @@ body.scanner-open {
   gap: 0.75rem;
 }
 
-/* Keep <video> mounted at real dimensions off-screen so WebKit/html5-qrcode stays warm */
+/* Keep <video> mounted at real dimensions off-screen so WebKit camera stream stays warm */
 .scanner-camera-panel.is-backgrounded {
   position: fixed;
   left: -10000px;
@@ -3359,20 +3359,219 @@ body.scanner-open {
   position: relative;
   box-shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
   transition: border-color 0.15s ease;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
 }
 
-.scanner-viewport video {
+.scanner-viewport video,
+.scanner-video {
+  position: absolute;
+  inset: 0;
   width: 100% !important;
   height: 100% !important;
   object-fit: cover;
+  display: block;
 }
 
 .scanner-viewport.mode-add {
   border-color: #10b981;
+  --scanner-accent: #10b981;
 }
 
 .scanner-viewport.mode-remove {
   border-color: #ef4444;
+  --scanner-accent: #ef4444;
+}
+
+/* Viewfinder reticle overlay (visual aiming guide — decoder also scans full frame) */
+.scanner-reticle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.scanner-reticle-box {
+  position: relative;
+  width: min(82%, 340px);
+  height: min(46%, 175px);
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.42);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.scanner-viewport.is-detected .scanner-reticle-box {
+  transform: scale(1.03);
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.25), 0 0 0 3px var(--scanner-accent, #10b981);
+}
+
+.scanner-corner {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-color: var(--scanner-accent, #10b981);
+  border-style: solid;
+  border-width: 0;
+  transition: border-color 0.15s ease;
+}
+
+.scanner-corner.tl {
+  top: -2px;
+  left: -2px;
+  border-top-width: 4px;
+  border-left-width: 4px;
+  border-top-left-radius: 12px;
+}
+
+.scanner-corner.tr {
+  top: -2px;
+  right: -2px;
+  border-top-width: 4px;
+  border-right-width: 4px;
+  border-top-right-radius: 12px;
+}
+
+.scanner-corner.bl {
+  bottom: -2px;
+  left: -2px;
+  border-bottom-width: 4px;
+  border-left-width: 4px;
+  border-bottom-left-radius: 12px;
+}
+
+.scanner-corner.br {
+  bottom: -2px;
+  right: -2px;
+  border-bottom-width: 4px;
+  border-right-width: 4px;
+  border-bottom-right-radius: 12px;
+}
+
+.scanner-laser {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 50%;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--scanner-accent, #10b981);
+  box-shadow: 0 0 10px var(--scanner-accent, #10b981);
+  opacity: 0.85;
+  animation: scanner-laser-sweep 2.1s ease-in-out infinite;
+}
+
+@keyframes scanner-laser-sweep {
+  0%, 100% {
+    transform: translateY(-28px);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateY(28px);
+    opacity: 0.95;
+  }
+}
+
+.scanner-aim-hint {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.65rem;
+  z-index: 3;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgba(248, 250, 252, 0.92);
+  text-shadow: 0 1px 4px rgba(15, 23, 42, 0.85);
+  pointer-events: none;
+}
+
+.scanner-hud-controls {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.scanner-hud-btn {
+  min-width: 38px;
+  height: 38px;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.58);
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.scanner-hud-btn:hover {
+  background: rgba(15, 23, 42, 0.78);
+}
+
+.scanner-hud-btn:active {
+  transform: scale(0.94);
+}
+
+.scanner-hud-btn.is-active {
+  background: rgba(16, 185, 129, 0.85);
+  border-color: rgba(255, 255, 255, 0.7);
+  color: #ffffff;
+}
+
+.scanner-hud-zoom {
+  font-size: 0.8rem;
+  letter-spacing: -0.02em;
+}
+
+.scanner-focus-ring {
+  position: absolute;
+  z-index: 3;
+  width: 54px;
+  height: 54px;
+  margin-left: -27px;
+  margin-top: -27px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 10px rgba(15, 23, 42, 0.5);
+  pointer-events: none;
+  animation: scanner-focus-pulse 0.65s ease-out forwards;
+}
+
+@keyframes scanner-focus-pulse {
+  0% {
+    transform: scale(1.35);
+    opacity: 0.95;
+  }
+  55% {
+    transform: scale(0.95);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scanner-laser {
+    animation: none;
+    transform: none;
+  }
 }
 
 .scanner-bottom-dock {
