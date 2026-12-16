@@ -2249,5 +2249,687 @@ test('window.TRIP_DATA only exposes public track stats and data (no internal Gpx
     }
 });
 
+// --- 6. Account Deletion (GDPR erasure, shared cross-cases, guards, rate limiting, view) ---
+test('AccountDeletionService erases all solo data, files (modern and legacy), credentials, invitations, and rate_limits', function () use ($pdo): void {
+    $sfx = bin2hex(random_bytes(3));
+    $aliceEmail = "del_solo_alice_{$sfx}@example.test";
+    $alice = \App\Models\User::create("DelAlice_{$sfx}", $aliceEmail, 'DeleteMePass123!');
+    $bob = \App\Models\User::create("DelBob_{$sfx}", "del_solo_bob_{$sfx}@example.test", 'OtherPass123!');
+    assertTrue($alice !== null && $bob !== null, 'Fixture users must be created');
+    // Simulate a legacy mixed-case/padded email stored in users so purgeUserRateLimits() normalization is exercised
+    $pdo->prepare('UPDATE users SET email = ? WHERE id = ?')->execute(["  Del_Solo_Alice_{$sfx}@Example.Test  ", $alice->id]);
+
+    // 1. Solo trips across all visibilities (public with modern trip_{id}/ GPX + link + guest, unlisted with legacy {uid}/{tid}/ GPX, private)
+    $publicTrip = \App\Models\Trip::create($alice->id, 'Solo Public', '2026-07-01', '2026-07-02', 'SoloBoat', 'Public notes', 'public', true, null);
+    \App\Models\TripLink::create($publicTrip->id, 'https://example.com/photos', 'Photos');
+    \App\Models\TripCrew::syncForTrip($publicTrip->id, $alice->id, 'skipper', [
+        ['type' => 'guest', 'identifier' => 'Invité Libre', 'role' => 'crew'],
+    ]);
+    $modernStep = \App\Models\TripStep::create($publicTrip->id, 'Modern Leg', 0);
+    $modernDir = \App\Services\GpxTrackService::getTripStorageDir($publicTrip->id);
+    mkdir($modernDir, 0750, true);
+    $modernGpxRel = 'trip_' . $publicTrip->id . '/modern_leg.gpx';
+    $modernGpxAbs = GPX_PATH . '/' . $modernGpxRel;
+    $modernJsonAbs = $modernDir . '/track_' . $modernStep->id . '.json';
+    file_put_contents($modernGpxAbs, '<gpx/>');
+    file_put_contents($modernJsonAbs, '{"map_points":[],"speed_points":[]}');
+    \App\Models\GpxTrack::create($modernStep->id, $modernGpxRel, [
+        'file_hash' => hash('sha256', 'modern_' . $sfx),
+        'track_uuid' => null,
+        'start_time' => '2026-07-01 09:00:00',
+        'end_time' => '2026-07-01 11:00:00',
+        'distance_meters' => 10000.0,
+        'duration_seconds' => 7200,
+        'avg_speed_knots' => 5.0,
+        'max_speed_knots' => 7.0,
+    ]);
+
+    $unlistedTrip = \App\Models\Trip::create($alice->id, 'Solo Unlisted', '2026-07-10', '2026-07-11', null, null, 'unlisted', true, null);
+    $legacyStep = \App\Models\TripStep::create($unlistedTrip->id, 'Legacy Leg', 0);
+    $legacyUserDir = GPX_PATH . '/' . $alice->id;
+    $legacyTripDir = $legacyUserDir . '/' . $unlistedTrip->id;
+    mkdir($legacyTripDir, 0750, true);
+    $legacyGpxRel = $alice->id . '/' . $unlistedTrip->id . '/legacy_leg.gpx';
+    $legacyGpxAbs = GPX_PATH . '/' . $legacyGpxRel;
+    $legacyJsonAbs = $legacyTripDir . '/track_' . $legacyStep->id . '.json';
+    file_put_contents($legacyGpxAbs, '<gpx/>');
+    file_put_contents($legacyJsonAbs, '{"map_points":[],"speed_points":[]}');
+    \App\Models\GpxTrack::create($legacyStep->id, $legacyGpxRel, [
+        'file_hash' => hash('sha256', 'legacy_' . $sfx),
+        'track_uuid' => null,
+        'start_time' => '2026-07-10 09:00:00',
+        'end_time' => '2026-07-10 11:00:00',
+        'distance_meters' => 8000.0,
+        'duration_seconds' => 7200,
+        'avg_speed_knots' => 4.0,
+        'max_speed_knots' => 6.0,
+    ]);
+
+    $privateTrip = \App\Models\Trip::create($alice->id, 'Solo Private', null, null, null, null, 'private', true, null);
+    assertSame(\App\Models\Invitation::RESULT_CREATED, \App\Models\Invitation::inviteToTrip($privateTrip, $bob->id, $alice->id, 'crew'), 'Solo trip invite created');
+
+    // 2. Solo boat with personal fields, equipment, provisions, and pending invitation
+    $soloBoat = \App\Models\Boat::create($alice->id, [
+        'name' => "SoloBoat_{$sfx}",
+        'boat_type' => 'sailboat',
+        'mmsi' => '227001234',
+        'hin' => 'FR-SOLO-0001',
+        'registration_number' => 'LR123456',
+        'notes' => 'Private personal notes',
+    ]);
+    assertTrue($soloBoat !== null, 'Solo boat must be created');
+    $soloEq = \App\Models\BoatEquipment::create($soloBoat->id, ['name' => 'EPIRB', 'category' => 'safety']);
+    $soloProv = \App\Models\BoatProvision::create($soloBoat->id, ['name' => 'Conserves', 'category' => 'canned', 'quantity' => 3]);
+    assertTrue($soloEq !== null && $soloProv !== null, 'Solo boat equipment and provisions must be created');
+    assertSame(\App\Models\Invitation::RESULT_CREATED, \App\Models\Invitation::inviteToBoat($soloBoat, $bob->id, $alice->id), 'Solo boat invite created');
+
+    // Invitation received by Alice from Bob
+    $bobBoat = \App\Models\Boat::create($bob->id, ['name' => "BobBoat_{$sfx}", 'boat_type' => 'sailboat']);
+    assertSame(\App\Models\Invitation::RESULT_CREATED, \App\Models\Invitation::inviteToBoat($bobBoat, $alice->id, $bob->id), 'Received invite created');
+
+    // 3. Passkey, API token, OAuth auth code
+    $pdo->prepare('INSERT INTO user_passkeys (user_id, credential_id, public_key, user_handle, sign_count, name) VALUES (?, ?, ?, ?, 0, ?)')
+        ->execute([$alice->id, 'cred_' . $sfx, 'pub_' . $sfx, 'handle_' . $sfx, 'MacBook Touch ID']);
+    $plainToken = \App\Models\ApiToken::create($alice->id, 'Alice iPhone');
+    assertTrue(is_string($plainToken) && $plainToken !== '', 'API token must be created');
+    $verifier = str_repeat('aB3dE6gH9j', 5);
+    $challenge = \App\Models\OAuthAuthCode::computeS256Challenge($verifier);
+    $oauthCode = \App\Models\OAuthAuthCode::create($alice->id, 'Alice iPad', 'sillage://auth/callback', $challenge, 300);
+    assertTrue(is_string($oauthCode) && $oauthCode !== '', 'OAuth auth code must be created');
+
+    // 4. Rate-limit buckets for Alice + bystander buckets for Bob and an IP
+    $now = time();
+    $aliceUserKey = \App\Services\AccountDeletionService::rateLimitKey($alice->id);
+    $bobUserKey = \App\Services\AccountDeletionService::rateLimitKey($bob->id);
+    $ipKey = 'ip4:198.51.100.' . random_int(10, 240);
+    \App\Utils\RateLimiter::hit('login_account', strtolower($aliceEmail), $now);
+    \App\Utils\RateLimiter::hit('delete_account_user', $aliceUserKey, $now);
+    \App\Utils\RateLimiter::hit('coowner_add_user', $aliceUserKey, $now);
+    \App\Utils\RateLimiter::hit('barcode_lookup_user', $aliceUserKey, $now);
+    \App\Utils\RateLimiter::hit('delete_account_user', $bobUserKey, $now);
+    \App\Utils\RateLimiter::hit('login_ip', $ipKey, $now);
+
+    // Verify exact impact summary before deletion
+    $summary = \App\Services\AccountDeletionService::getImpactSummary($alice->id);
+    assertSame([
+        'solo_trips' => 3,
+        'shared_trips' => 0,
+        'solo_boats' => 1,
+        'shared_boats' => 0,
+        'passkeys' => 1,
+        'api_tokens' => 1,
+        'is_last_admin' => false,
+    ], $summary, 'getImpactSummary must report exact solo counts');
+
+    // Guard against calling deleteUser inside an active transaction & missing user
+    $pdo->exec('BEGIN IMMEDIATE');
+    $txThrew = false;
+    try {
+        \App\Services\AccountDeletionService::deleteUser($alice->id);
+    } catch (\LogicException $e) {
+        $txThrew = true;
+    } finally {
+        if ($pdo->inTransaction()) {
+            $pdo->exec('ROLLBACK');
+        }
+    }
+    assertTrue($txThrew, 'deleteUser must refuse to run inside an active transaction');
+    assertSame(
+        ['status' => \App\Services\AccountDeletionService::STATUS_NOT_FOUND],
+        \App\Services\AccountDeletionService::deleteUser(999999999),
+        'deleteUser must return not_found for missing user'
+    );
+
+    // Execute atomic deletion
+    $res = \App\Services\AccountDeletionService::deleteUser($alice->id);
+    assertSame(['status' => \App\Services\AccountDeletionService::STATUS_DELETED], $res, 'Solo account deletion must succeed');
+
+    // Database erasure checks
+    assertSame(null, \App\Models\User::findById($alice->id), 'User row must be deleted');
+    foreach ([$publicTrip->id, $unlistedTrip->id, $privateTrip->id] as $tid) {
+        assertSame(null, \App\Models\Trip::findById($tid), "Solo trip {$tid} must be deleted");
+        $cSteps = (int)$pdo->query("SELECT COUNT(*) FROM trip_steps WHERE trip_id = {$tid}")->fetchColumn();
+        $cLinks = (int)$pdo->query("SELECT COUNT(*) FROM trip_links WHERE trip_id = {$tid}")->fetchColumn();
+        $cCrew = (int)$pdo->query("SELECT COUNT(*) FROM trip_crew WHERE trip_id = {$tid}")->fetchColumn();
+        assertSame(0, $cSteps + $cLinks + $cCrew, "Child rows for solo trip {$tid} must be cascaded");
+    }
+    assertSame(0, (int)$pdo->query("SELECT COUNT(*) FROM gpx_tracks WHERE trip_step_id IN ({$modernStep->id}, {$legacyStep->id})")->fetchColumn(), 'Solo gpx_tracks must be deleted');
+
+    assertSame(null, \App\Models\Boat::findById($soloBoat->id), 'Solo boat must be deleted');
+    assertSame(0, count(\App\Models\BoatEquipment::findAllByBoat($soloBoat->id)), 'Solo boat equipment must be deleted');
+    assertSame(0, count(\App\Models\BoatProvision::findAllByBoat($soloBoat->id)), 'Solo boat provisions must be deleted');
+    assertSame(0, (int)$pdo->query("SELECT COUNT(*) FROM boat_coowners WHERE boat_id = {$soloBoat->id} OR user_id = {$alice->id}")->fetchColumn(), 'Solo boat_coowners must be deleted');
+
+    assertSame(0, (int)$pdo->query("SELECT COUNT(*) FROM invitations WHERE invitee_user_id = {$alice->id} OR boat_id = {$soloBoat->id} OR trip_id = {$privateTrip->id}")->fetchColumn(), 'Received, solo-boat, and solo-trip invitations must be deleted');
+    assertTrue(\App\Models\Boat::findById($bobBoat->id) !== null, 'Unrelated user boat must remain untouched');
+
+    assertSame(0, count(\App\Models\UserPasskey::findByUserId($alice->id)), 'Passkeys must be cascaded');
+    assertSame(0, count(\App\Models\ApiToken::findByUserId($alice->id)), 'API tokens must be cascaded');
+    assertSame(null, \App\Models\ApiToken::findByPlainToken($plainToken), 'Bearer token must be rejected after deletion');
+    assertSame(0, (int)$pdo->query("SELECT COUNT(*) FROM oauth_auth_codes WHERE user_id = {$alice->id}")->fetchColumn(), 'OAuth auth codes must be cascaded');
+
+    // Rate-limit purge checks: all 4 user buckets purged, bystander buckets untouched
+    $countBucket = static function (string $action, string $key) use ($pdo): int {
+        $stmt = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE bucket = ?');
+        $stmt->execute([\App\Utils\RateLimiter::bucket($action, $key)]);
+        return (int)$stmt->fetchColumn();
+    };
+    assertSame(0, $countBucket('login_account', strtolower($aliceEmail)), 'login_account bucket must be purged');
+    assertSame(0, $countBucket('delete_account_user', $aliceUserKey), 'delete_account_user bucket must be purged');
+    assertSame(0, $countBucket('coowner_add_user', $aliceUserKey), 'coowner_add_user bucket must be purged');
+    assertSame(0, $countBucket('barcode_lookup_user', $aliceUserKey), 'barcode_lookup_user bucket must be purged');
+    assertSame(1, $countBucket('delete_account_user', $bobUserKey), 'Other user rate_limits bucket must stay intact');
+    assertSame(1, $countBucket('login_ip', $ipKey), 'Unrelated IP rate_limits bucket must stay intact');
+
+    // Filesystem erasure checks (modern trip_{id}/ + legacy {user_id}/{trip_id}/ + empty parent dirs)
+    assertTrue(!file_exists($modernGpxAbs) && !file_exists($modernJsonAbs), 'Modern solo GPX/JSON files must be removed');
+    assertTrue(!is_dir($modernDir), 'Empty modern trip_{id}/ directory must be removed');
+    assertTrue(!file_exists($legacyGpxAbs) && !file_exists($legacyJsonAbs), 'Legacy solo GPX/JSON files must be removed');
+    assertTrue(!is_dir($legacyTripDir), 'Empty legacy {user_id}/{trip_id}/ directory must be removed');
+    assertTrue(!is_dir($legacyUserDir), 'Empty legacy GPX_PATH/{user_id} parent directory must be removed');
+    assertTrue(is_dir(GPX_PATH), 'Root GPX_PATH directory must never be removed');
+
+    assertSame([], $pdo->query('PRAGMA foreign_key_check')->fetchAll(), 'No foreign key violations after solo account deletion');
+});
+
+test('AccountDeletionService handles shared boats, shared trips, and cross-cases without leaking user data or files', function () use ($pdo): void {
+    $sfx = bin2hex(random_bytes(3));
+    $alice = \App\Models\User::create("CrossAlice_{$sfx}", "cross_alice_{$sfx}@example.test", 'StrongPass123!');
+    $coowner = \App\Models\User::create("CrossCoowner_{$sfx}", "cross_coowner_{$sfx}@example.test", 'StrongPass123!');
+    $thirdParty = \App\Models\User::create("CrossThird_{$sfx}", "cross_third_{$sfx}@example.test", 'StrongPass123!');
+    assertTrue($alice !== null && $coowner !== null && $thirdParty !== null, 'Cross-case users must be created');
+
+    // Shared boat created by Alice (Alice + co-owner)
+    $sharedBoat = \App\Models\Boat::create($alice->id, ['name' => "SharedCross_{$sfx}", 'boat_type' => 'sailboat']);
+    assertTrue($sharedBoat->addCoowner($coowner->id), 'Co-owner added to shared boat');
+
+    // Shared boat created by co-owner where Alice is only a co-owner (boats.user_id must stay coowner)
+    $coownerSharedBoat = \App\Models\Boat::create($coowner->id, ['name' => "CoownerShared_{$sfx}", 'boat_type' => 'sailboat']);
+    assertTrue($coownerSharedBoat->addCoowner($alice->id), 'Alice added as co-owner to co-owner boat');
+
+    // Solo boat (Alice only) with equipment & provision
+    $soloBoat = \App\Models\Boat::create($alice->id, ['name' => "SoloCross_{$sfx}", 'boat_type' => 'sailboat']);
+    \App\Models\BoatEquipment::create($soloBoat->id, ['name' => 'VHF', 'category' => 'electronics']);
+    \App\Models\BoatProvision::create($soloBoat->id, ['name' => 'Riz', 'category' => 'dry', 'quantity' => 2]);
+
+    // Cross-case A: Shared boat + shared trip with co-owner (modern GPX + legacy GPX under Alice's legacy folder + free-text guest)
+    $sharedTripCoowner = \App\Models\Trip::create($alice->id, 'Shared With Coowner', '2026-08-01', '2026-08-02', $sharedBoat->name, '', 'private', true, $sharedBoat->id);
+    \App\Models\TripCrew::upsertMember($sharedTripCoowner->id, $coowner->id, 'crew');
+    $pdo->prepare('INSERT INTO trip_crew (trip_id, user_id, name, role) VALUES (?, NULL, ?, ?)')->execute([$sharedTripCoowner->id, 'Marc', 'crew']);
+
+    $sharedModernStep = \App\Models\TripStep::create($sharedTripCoowner->id, 'Shared Modern', 0);
+    $sharedModernDir = \App\Services\GpxTrackService::getTripStorageDir($sharedTripCoowner->id);
+    mkdir($sharedModernDir, 0750, true);
+    $sharedModernGpx = $sharedModernDir . '/shared_modern.gpx';
+    $sharedModernJson = $sharedModernDir . '/track_' . $sharedModernStep->id . '.json';
+    file_put_contents($sharedModernGpx, '<gpx/>');
+    file_put_contents($sharedModernJson, '{"map_points":[],"speed_points":[]}');
+    \App\Models\GpxTrack::create($sharedModernStep->id, 'trip_' . $sharedTripCoowner->id . '/shared_modern.gpx', [
+        'file_hash' => hash('sha256', 'shared_modern_' . $sfx),
+        'track_uuid' => null,
+        'start_time' => '2026-08-01 08:00:00',
+        'end_time' => '2026-08-01 12:00:00',
+        'distance_meters' => 15000.0,
+        'duration_seconds' => 14400,
+        'avg_speed_knots' => 5.0,
+        'max_speed_knots' => 7.0,
+    ]);
+
+    $sharedLegacyStep = \App\Models\TripStep::create($sharedTripCoowner->id, 'Shared Legacy', 1);
+    $sharedLegacyDir = GPX_PATH . '/' . $alice->id . '/' . $sharedTripCoowner->id;
+    mkdir($sharedLegacyDir, 0750, true);
+    $sharedLegacyGpx = $sharedLegacyDir . '/shared_legacy.gpx';
+    $sharedLegacyJson = $sharedLegacyDir . '/track_' . $sharedLegacyStep->id . '.json';
+    file_put_contents($sharedLegacyGpx, '<gpx/>');
+    file_put_contents($sharedLegacyJson, '{"map_points":[],"speed_points":[]}');
+    \App\Models\GpxTrack::create($sharedLegacyStep->id, $alice->id . '/' . $sharedTripCoowner->id . '/shared_legacy.gpx', [
+        'file_hash' => hash('sha256', 'shared_legacy_' . $sfx),
+        'track_uuid' => null,
+        'start_time' => '2026-08-02 08:00:00',
+        'end_time' => '2026-08-02 12:00:00',
+        'distance_meters' => 12000.0,
+        'duration_seconds' => 14400,
+        'avg_speed_knots' => 4.5,
+        'max_speed_knots' => 6.5,
+    ]);
+
+    // Also add a solo trip under Alice's legacy directory to ensure solo legacy cleanup never harms shared legacy files
+    $soloLegacyTrip = \App\Models\Trip::create($alice->id, 'Solo Legacy Alongside Shared', '2026-08-05', '2026-08-05', null, '', 'private', true, null);
+    $soloLegacyStep = \App\Models\TripStep::create($soloLegacyTrip->id, 'Solo Leg', 0);
+    $soloLegacyDir = GPX_PATH . '/' . $alice->id . '/' . $soloLegacyTrip->id;
+    mkdir($soloLegacyDir, 0750, true);
+    $soloLegacyGpx = $soloLegacyDir . '/solo.gpx';
+    $soloLegacyJson = $soloLegacyDir . '/track_' . $soloLegacyStep->id . '.json';
+    file_put_contents($soloLegacyGpx, '<gpx/>');
+    file_put_contents($soloLegacyJson, '{"map_points":[],"speed_points":[]}');
+    \App\Models\GpxTrack::create($soloLegacyStep->id, $alice->id . '/' . $soloLegacyTrip->id . '/solo.gpx', [
+        'file_hash' => hash('sha256', 'solo_legacy_' . $sfx),
+        'track_uuid' => null,
+        'start_time' => '2026-08-05 09:00:00',
+        'end_time' => '2026-08-05 10:00:00',
+        'distance_meters' => 5000.0,
+        'duration_seconds' => 3600,
+        'avg_speed_knots' => 4.0,
+        'max_speed_knots' => 5.0,
+    ]);
+
+    // Cross-case B: Solo boat + shared trip (with coowner)
+    $sharedTripOnSoloBoat = \App\Models\Trip::create($alice->id, 'Shared On Solo Boat', '2026-08-10', '2026-08-11', $soloBoat->name, '', 'private', true, $soloBoat->id);
+    \App\Models\TripCrew::upsertMember($sharedTripOnSoloBoat->id, $coowner->id, 'crew');
+
+    // Cross-case C: Shared boat + shared trip with non-coowner third party
+    $sharedTripWithThirdParty = \App\Models\Trip::create($alice->id, 'Shared With Third Party', '2026-08-15', '2026-08-16', $sharedBoat->name, '', 'private', true, $sharedBoat->id);
+    \App\Models\TripCrew::upsertMember($sharedTripWithThirdParty->id, $thirdParty->id, 'crew');
+
+    // Cross-case D: Shared boat + solo trip linked to it (solo trip must be deleted without harming shared boat)
+    $soloTripOnSharedBoat = \App\Models\Trip::create($alice->id, 'Solo On Shared Boat', '2026-08-20', '2026-08-20', $sharedBoat->name, '', 'private', true, $sharedBoat->id);
+
+    // Cross-case E: Shared trip created by another user (coowner) where Alice is only crew
+    $coownerCreatedTrip = \App\Models\Trip::create($coowner->id, 'Coowner Created Trip', '2026-08-22', '2026-08-23', $sharedBoat->name, '', 'private', true, $sharedBoat->id);
+    \App\Models\TripCrew::upsertMember($coownerCreatedTrip->id, $alice->id, 'crew');
+
+    // Pending invitations sent by Alice on surviving shared resources (inviter_user_id must become NULL via ON DELETE SET NULL)
+    assertSame(\App\Models\Invitation::RESULT_CREATED, \App\Models\Invitation::inviteToBoat($sharedBoat, $thirdParty->id, $alice->id), 'Shared boat invitation sent by Alice');
+    assertSame(\App\Models\Invitation::RESULT_CREATED, \App\Models\Invitation::inviteToTrip($sharedTripCoowner, $thirdParty->id, $alice->id, 'crew'), 'Shared trip invitation sent by Alice');
+
+    // Verify exact impact summary before deletion
+    assertSame([
+        'solo_trips' => 2,
+        'shared_trips' => 4,
+        'solo_boats' => 1,
+        'shared_boats' => 2,
+        'passkeys' => 0,
+        'api_tokens' => 0,
+        'is_last_admin' => false,
+    ], \App\Services\AccountDeletionService::getImpactSummary($alice->id), 'Impact summary must match mixed solo/shared fixtures');
+
+    // Execute account deletion
+    $res = \App\Services\AccountDeletionService::deleteUser($alice->id);
+    assertSame(['status' => \App\Services\AccountDeletionService::STATUS_DELETED], $res, 'Cross-case account deletion must succeed');
+
+    // Verify Cross-case A: shared boat promoted, shared trip survives without Alice's crew row, shared GPX files intact
+    $sharedBoatAfter = \App\Models\Boat::findById($sharedBoat->id);
+    assertTrue($sharedBoatAfter !== null, 'Shared boat must survive');
+    assertSame($coowner->id, $sharedBoatAfter->user_id, 'boats.user_id must be promoted to remaining co-owner');
+    assertSame(true, $sharedBoatAfter->hasAccess($coowner->id), 'Co-owner keeps access to shared boat');
+    assertSame(true, $sharedBoatAfter->canDelete($coowner->id), 'Sole remaining co-owner can now delete shared boat');
+    assertSame(false, $sharedBoatAfter->hasAccess($alice->id), 'Deleted user no longer has access to shared boat');
+
+    $tripCoownerAfter = \App\Models\Trip::findById($sharedTripCoowner->id);
+    assertTrue($tripCoownerAfter !== null, 'Shared trip with co-owner must survive');
+    assertSame($sharedBoat->id, $tripCoownerAfter->boat_id, 'Shared trip with co-owner must remain linked to shared boat');
+    assertSame(null, $tripCoownerAfter->user_id, 'trips.user_id becomes NULL when creator deletes account');
+    assertSame(true, $tripCoownerAfter->hasAccess($coowner->id), 'Co-owner keeps access to shared trip');
+    assertSame(true, $tripCoownerAfter->canWidenVisibility($coowner->id), 'Remaining member can widen visibility after creator deletion');
+    assertSame(true, $tripCoownerAfter->canDelete($coowner->id), 'Sole remaining member can delete shared trip');
+
+    $crewAfterA = \App\Models\TripCrew::findByTripId($sharedTripCoowner->id);
+    assertSame(2, count($crewAfterA), 'Shared trip crew must only keep co-owner and free-text guest Marc');
+    foreach ($crewAfterA as $member) {
+        assertTrue($member->user_id !== $alice->id, 'Deleted user_id must not remain in trip_crew');
+        assertTrue($member->name !== $alice->username, 'Deleted username must not remain in trip_crew');
+    }
+
+    assertTrue(is_file($sharedModernGpx) && is_file($sharedModernJson), 'Shared trip modern GPX/JSON files must be preserved');
+    assertTrue(is_file($sharedLegacyGpx) && is_file($sharedLegacyJson), 'Shared trip legacy GPX/JSON files must be preserved');
+    assertTrue(!file_exists($soloLegacyGpx) && !file_exists($soloLegacyJson) && !is_dir($soloLegacyDir), 'Solo legacy trip files and folder must be deleted');
+    assertSame(null, \App\Models\Trip::findById($soloLegacyTrip->id), 'Solo legacy trip must be deleted');
+
+    // Verify Cross-case B: solo boat deleted, shared trip survives with boat_id = NULL and frozen boat_name
+    assertSame(null, \App\Models\Boat::findById($soloBoat->id), 'Solo boat must be deleted');
+    assertSame(0, count(\App\Models\BoatEquipment::findAllByBoat($soloBoat->id)), 'Solo boat equipment must cascade delete');
+    assertSame(0, count(\App\Models\BoatProvision::findAllByBoat($soloBoat->id)), 'Solo boat provisions must cascade delete');
+
+    $tripSoloBoatAfter = \App\Models\Trip::findById($sharedTripOnSoloBoat->id);
+    assertTrue($tripSoloBoatAfter !== null, 'Shared trip on solo boat must survive');
+    assertSame(null, $tripSoloBoatAfter->boat_id, 'Shared trip on deleted solo boat must have boat_id = NULL');
+    assertSame($soloBoat->name, $tripSoloBoatAfter->boat_name, 'Shared trip on deleted solo boat must freeze trips.boat_name');
+    assertSame(null, $tripSoloBoatAfter->user_id, 'trips.user_id must become NULL');
+    assertSame(1, count(\App\Models\TripCrew::findByTripId($sharedTripOnSoloBoat->id)), 'Only remaining crew member stays on shared trip');
+    assertSame(true, $tripSoloBoatAfter->hasAccess($coowner->id), 'Co-owner keeps access to shared trip on deleted solo boat');
+
+    // Verify Cross-case C: shared boat + shared trip with non-coowner third party is unlinked with boat_name frozen
+    $tripThirdAfter = \App\Models\Trip::findById($sharedTripWithThirdParty->id);
+    assertTrue($tripThirdAfter !== null, 'Shared trip with third party must survive');
+    assertSame(null, $tripThirdAfter->boat_id, 'Trip shared only with non-coowner must be unlinked from shared boat');
+    assertSame($sharedBoat->name, $tripThirdAfter->boat_name, 'Unlinked trip with third party must preserve frozen boat_name');
+    assertSame(null, $tripThirdAfter->user_id, 'trips.user_id must become NULL');
+    assertSame(true, $tripThirdAfter->hasAccess($thirdParty->id), 'Third party keeps access to their shared trip');
+    assertSame(1, count(\App\Models\TripCrew::findByTripId($sharedTripWithThirdParty->id)), 'Deleted user crew row must be removed from third-party trip');
+
+    // Verify Cross-case D: solo trip on shared boat is deleted while the shared boat survives untouched
+    assertSame(null, \App\Models\Trip::findById($soloTripOnSharedBoat->id), 'Solo trip on shared boat must be deleted');
+    assertTrue(\App\Models\Boat::findById($sharedBoat->id) !== null, 'Shared boat must remain intact after solo trip deletion');
+
+    // Verify Cross-case E: shared trip created by coowner preserves trips.user_id while removing Alice from trip_crew
+    $coownerTripAfter = \App\Models\Trip::findById($coownerCreatedTrip->id);
+    assertTrue($coownerTripAfter !== null, 'Shared trip created by co-owner must survive');
+    assertSame($coowner->id, $coownerTripAfter->user_id, 'trips.user_id must remain the surviving creator id');
+    assertSame($sharedBoat->id, $coownerTripAfter->boat_id, 'Shared trip created by co-owner stays linked to shared boat');
+    assertSame(true, $coownerTripAfter->hasAccess($coowner->id), 'Creator keeps access');
+    assertSame(true, $coownerTripAfter->canDelete($coowner->id), 'Sole remaining creator can delete trip');
+    $crewAfterE = \App\Models\TripCrew::findByTripId($coownerCreatedTrip->id);
+    assertSame(1, count($crewAfterE), 'Deleted crew member must be removed from co-owner created trip');
+    assertSame($coowner->id, $crewAfterE[0]->user_id, 'Only co-owner remains in trip_crew');
+
+    // Verify co-owner-created shared boat keeps its original user_id unchanged while detaching Alice
+    $coownerBoatAfter = \App\Models\Boat::findById($coownerSharedBoat->id);
+    assertTrue($coownerBoatAfter !== null, 'Co-owner-created shared boat must survive');
+    assertSame($coowner->id, $coownerBoatAfter->user_id, 'Co-owner-created shared boat user_id must remain unchanged');
+    assertSame(true, $coownerBoatAfter->hasAccess($coowner->id), 'Original creator keeps access');
+    assertSame(false, $coownerBoatAfter->hasAccess($alice->id), 'Deleted co-owner loses access');
+    assertSame(true, $coownerBoatAfter->canDelete($coowner->id), 'Sole remaining creator can delete co-owner boat');
+
+    // Verify invitations sent by Alice on surviving shared resources survive with inviter_user_id = NULL
+    $survivingBoatInv = $pdo->query("SELECT inviter_user_id FROM invitations WHERE boat_id = {$sharedBoat->id} AND invitee_user_id = {$thirdParty->id}")->fetch(PDO::FETCH_ASSOC);
+    assertTrue(is_array($survivingBoatInv), 'Invitation on surviving shared boat must remain pending');
+    assertSame(null, $survivingBoatInv['inviter_user_id'], 'Shared boat invitation inviter_user_id must become NULL');
+    $survivingTripInv = $pdo->query("SELECT inviter_user_id FROM invitations WHERE trip_id = {$sharedTripCoowner->id} AND invitee_user_id = {$thirdParty->id}")->fetch(PDO::FETCH_ASSOC);
+    assertTrue(is_array($survivingTripInv), 'Invitation on surviving shared trip must remain pending');
+    assertSame(null, $survivingTripInv['inviter_user_id'], 'Shared trip invitation inviter_user_id must become NULL');
+
+    assertSame([], $pdo->query('PRAGMA foreign_key_check')->fetchAll(), 'No foreign key violations after cross-case deletion');
+
+    // Cleanup surviving shared files (deleteTripFiles also removes the now-empty legacy parent dir)
+    \App\Services\GpxTrackService::deleteTripFiles($tripCoownerAfter);
+    assertTrue(!is_dir(GPX_PATH . '/' . $alice->id), 'deleteTripFiles must remove the now-empty legacy parent directory');
+});
+
+test('AccountDeletionService enforces last-admin guard, password re-auth, per-user rate limiting, session/token revocation, and POST-only CSRF web route', function () use ($pdo): void {
+    $sfx = bin2hex(random_bytes(3));
+    $S = \App\Services\AccountDeletionService::class;
+    $R = \App\Utils\RateLimiter::class;
+    $now = 2_100_000_000;
+    $prevSession = $_SESSION;
+    $promotedAdminIds = [];
+
+    try {
+        // 1. Last-admin guard (atomic check, runs BEFORE rate limiting)
+        $admin1 = \App\Models\User::create("Adm1_{$sfx}", "adm1_{$sfx}@example.test", 'Admin1Pass123!');
+        $regular = \App\Models\User::create("Reg_{$sfx}", "reg_{$sfx}@example.test", 'RegularPass123!');
+        assertTrue($admin1 !== null && $regular !== null, 'Admin guard fixture users must be created');
+        $pdo->prepare('UPDATE users SET is_admin = 1 WHERE id = ?')->execute([$admin1->id]);
+        $promotedAdminIds[] = $admin1->id;
+
+        assertSame(true, $S::isLastAdmin($admin1->id), 'Sole admin must be detected as last admin');
+        assertSame(true, $S::getImpactSummary($admin1->id)['is_last_admin'], 'Impact summary must flag sole admin');
+        assertSame(false, $S::isLastAdmin($regular->id), 'Non-admin must not be flagged as last admin');
+
+        assertSame(['status' => $S::STATUS_LAST_ADMIN], $S::deleteUser($admin1->id), 'deleteUser must block last admin');
+        assertTrue(\App\Models\User::findById($admin1->id) !== null, 'Blocked last admin account must still exist');
+
+        // Wrong password on last admin must still return last_admin and NOT consume a rate-limit attempt
+        $lastAdminAttempt = $S::deleteWithPassword($admin1->id, 'WrongPassword!', $now);
+        assertSame(['status' => $S::STATUS_LAST_ADMIN], $lastAdminAttempt, 'deleteWithPassword must block last admin before password/rate-limit checks');
+        $stmtCount = $pdo->prepare('SELECT COUNT(*) FROM rate_limits WHERE bucket = ?');
+        $stmtCount->execute([$R::bucket($S::RATE_LIMIT_ACTION, $S::rateLimitKey($admin1->id))]);
+        assertSame(0, (int)$stmtCount->fetchColumn(), 'Last-admin guard must not consume a rate-limit attempt');
+
+        // Adding a second admin unlocks deletion of the first admin
+        $admin2 = \App\Models\User::create("Adm2_{$sfx}", "adm2_{$sfx}@example.test", 'Admin2Pass123!');
+        $pdo->prepare('UPDATE users SET is_admin = 1 WHERE id = ?')->execute([$admin2->id]);
+        $promotedAdminIds[] = $admin2->id;
+        assertSame(false, $S::isLastAdmin($admin1->id), 'First admin is no longer the last admin');
+        assertSame(false, $S::isLastAdmin($admin2->id), 'Second admin is not the last admin');
+
+        assertSame(['status' => $S::STATUS_DELETED], $S::deleteWithPassword($admin1->id, 'Admin1Pass123!', $now), 'First admin can be deleted once a second admin exists');
+        assertSame(null, \App\Models\User::findById($admin1->id), 'Deleted first admin must be gone');
+        assertSame(true, $S::isLastAdmin($admin2->id), 'Remaining admin becomes the new last admin');
+        assertSame(['status' => $S::STATUS_LAST_ADMIN], $S::deleteUser($admin2->id), 'Remaining admin is now blocked from deletion');
+
+        // 2. Rate limiting config, password re-authentication, and session/Bearer token revocation
+        assertSame([5, 15 * 60], $R::LIMITS['delete_account_user'], 'delete_account_user rate limit must be 5 failures per 15 min');
+        assertSame('user:42', $S::rateLimitKey(42), 'Account deletion rate-limit key must follow user:<id> convention');
+
+        $victim = \App\Models\User::create("RateVic_{$sfx}", "ratevic_{$sfx}@example.test", 'VictimPass123!');
+        $bystander = \App\Models\User::create("RateOther_{$sfx}", "rateother_{$sfx}@example.test", 'OtherPass123!');
+        $bearerToken = \App\Models\ApiToken::create($victim->id, 'iPhone 16');
+        assertTrue(is_string($bearerToken) && \App\Models\ApiToken::findByPlainToken($bearerToken) !== null, 'Bearer token must authenticate before deletion');
+
+        // Establish an active web session for $victim
+        $_SESSION = ['lang' => 'en'];
+        \App\Core\Auth::startSession($victim);
+        $savedVictimSession = $_SESSION;
+
+        assertSame(['status' => $S::STATUS_NOT_FOUND], $S::deleteWithPassword(999999999, 'anything', $now), 'Missing user returns not_found');
+
+        // Empty password returns password_required without counting toward rate limit
+        assertSame(['status' => $S::STATUS_PASSWORD_REQUIRED], $S::deleteWithPassword($victim->id, '', $now), 'Empty password returns password_required');
+        $stmtCount->execute([$R::bucket($S::RATE_LIMIT_ACTION, $S::rateLimitKey($victim->id))]);
+        assertSame(0, (int)$stmtCount->fetchColumn(), 'Empty password must not increment rate limit');
+
+        // 5 failed password checks trigger rate limiting
+        for ($i = 0; $i < 4; $i++) {
+            assertSame(['status' => $S::STATUS_INVALID_PASSWORD], $S::deleteWithPassword($victim->id, 'BadPass!', $now + $i), "Invalid password #{$i} rejected");
+        }
+        assertSame(false, $R::tooManyAttempts($S::RATE_LIMIT_ACTION, $S::rateLimitKey($victim->id), $now + 10), '4 failures stay under the limit');
+        assertSame(['status' => $S::STATUS_INVALID_PASSWORD], $S::deleteWithPassword($victim->id, 'BadPass!', $now + 10), '5th invalid password rejected');
+        assertSame(true, $R::tooManyAttempts($S::RATE_LIMIT_ACTION, $S::rateLimitKey($victim->id), $now + 11), '5th failure locks account deletion');
+
+        // Even with the correct password, a rate-limited user is blocked and keeps their account
+        $limited = $S::deleteWithPassword($victim->id, 'VictimPass123!', $now + 11);
+        assertSame($S::STATUS_RATE_LIMITED, $limited['status'], 'Rate-limited user must be blocked even with correct password');
+        assertSame(889, $limited['retry_after'], 'Retry-After must match oldest hit expiry');
+        assertTrue(\App\Models\User::findById($victim->id) !== null, 'Rate-limited account must not be deleted');
+
+        // Bystander user is unaffected
+        assertSame(false, $R::tooManyAttempts($S::RATE_LIMIT_ACTION, $S::rateLimitKey($bystander->id), $now + 11), 'Rate limit is isolated per user');
+
+        // Once the 15-min window slides past the oldest hit, correct password deletes the account
+        assertSame(['status' => $S::STATUS_DELETED], $S::deleteWithPassword($victim->id, 'VictimPass123!', $now + 900), 'Correct password deletes account after window expires');
+        assertSame(null, \App\Models\User::findById($victim->id), 'Victim account must be deleted');
+
+        // Immediate revocation: existing web session is invalidated by Auth::validateSession() and Bearer token is rejected
+        $_SESSION = $savedVictimSession;
+        \App\Core\Auth::validateSession();
+        assertSame(null, \App\Core\Auth::currentUserId(), 'Existing web session must be invalidated immediately after account deletion');
+        assertTrue(!isset($_SESSION['session_version']) && !isset($_SESSION['username']), 'Invalidated session auth fields must be cleared');
+        assertSame('en', $_SESSION['lang'] ?? null, 'UI language survives session invalidation');
+        assertSame(null, \App\Models\ApiToken::findByPlainToken($bearerToken), 'Bearer token must be refused after account deletion');
+
+        // 3. Web route is POST-only and CSRF-protected (not exempted)
+        $routesSrc = (string)file_get_contents(SRC_PATH . '/routes.php');
+        assertTrue(
+            str_contains($routesSrc, "post('profile/delete', [ProfileController::class, 'deleteAccount'])"),
+            'profile/delete must be registered as a POST route to ProfileController::deleteAccount'
+        );
+        assertTrue(!str_contains($routesSrc, "get('profile/delete'"), 'profile/delete must never be reachable by GET');
+        assertTrue(preg_match('/Csrf::middleware\(\s*\[(.*?)\]\s*\)/s', $routesSrc, $csrfMatch) === 1, 'Csrf::middleware exemption array must exist');
+        assertTrue(!str_contains($csrfMatch[1], 'profile/delete'), 'profile/delete must not be exempted from CSRF protection');
+
+        $profileCtrlSrc = (string)file_get_contents(SRC_PATH . '/Controllers/ProfileController.php');
+        assertTrue(
+            str_contains($profileCtrlSrc, "'confirm_delete'") && str_contains($profileCtrlSrc, "'delete_account_confirm_required'"),
+            'ProfileController::deleteAccount must enforce the confirm_delete guard'
+        );
+        assertTrue(str_contains($profileCtrlSrc, 'AccountDeletionService::deleteWithPassword('), 'ProfileController::deleteAccount must use AccountDeletionService::deleteWithPassword');
+        assertTrue(str_contains($profileCtrlSrc, 'Auth::clearSession()'), 'ProfileController::deleteAccount must clear session on deletion');
+    } finally {
+        if (!empty($promotedAdminIds)) {
+            $demote = $pdo->prepare('UPDATE users SET is_admin = 0 WHERE id = ?');
+            foreach ($promotedAdminIds as $adminId) {
+                $demote->execute([$adminId]);
+            }
+        }
+        $_SESSION = $prevSession;
+    }
+});
+
+test('Profile danger zone view renders safely in FR & EN with distinct password ID, CSRF, impact summary, and last-admin disabled state', function () use ($ericId): void {
+    $user = \App\Models\User::findById($ericId);
+    assertTrue($user !== null, 'Fixture user must exist');
+
+    $render = static function (string $viewFile, array $vars): string {
+        extract($vars, EXTR_SKIP);
+        ob_start();
+        require SRC_PATH . '/Views/' . $viewFile;
+        return (string)ob_get_clean();
+    };
+
+    $prevSession = $_SESSION;
+    $obLevel = ob_get_level();
+    try {
+        $normalSummary = [
+            'solo_trips' => 2,
+            'shared_trips' => 1,
+            'solo_boats' => 3,
+            'shared_boats' => 4,
+            'passkeys' => 5,
+            'api_tokens' => 6,
+            'is_last_admin' => false,
+        ];
+        $lastAdminSummary = array_merge($normalSummary, ['is_last_admin' => true]);
+
+        foreach (['fr', 'en'] as $lang) {
+            $_SESSION = [
+                'user_id' => $user->id,
+                'username' => $user->username,
+                'lang' => $lang,
+            ];
+            \App\Utils\Translator::init();
+
+            // Regular user state
+            $html = $render('profile.php', [
+                'user' => $user,
+                'passkeys' => [],
+                'apiTokens' => [],
+                'deletionSummary' => $normalSummary,
+            ]);
+
+            assertTrue(str_contains($html, 'id="delete-account"'), "profile.php missing #delete-account card ({$lang})");
+            assertSame(1, substr_count($html, 'id="current_password"'), "profile.php must have exactly one id=current_password ({$lang})");
+            assertSame(1, substr_count($html, 'id="delete_current_password"'), "profile.php must have a distinct id=delete_current_password ({$lang})");
+            assertTrue(str_contains($html, 'action="?route=profile/delete" method="POST"'), "profile.php missing POST profile/delete form ({$lang})");
+            assertTrue(str_contains($html, 'name="confirm_delete" value="1"'), "profile.php missing confirm_delete checkbox ({$lang})");
+            assertTrue(
+                preg_match("/getElementById\('form-delete-account'\).*?customConfirm\([^;]*confirmOnEnter:\s*false/s", $html) === 1,
+                "profile.php missing #form-delete-account customConfirm interceptor with confirmOnEnter: false ({$lang})"
+            );
+            assertTrue(!preg_match('/<[a-z][^>]*\son[a-z]+\s*=/i', $html), "profile.php must not contain inline event handlers ({$lang})");
+
+            // Ensure the deletion form itself embeds a CSRF hidden input
+            assertTrue(
+                preg_match('/<form[^>]*id="form-delete-account"[^>]*>(.*?)<\/form>/s', $html, $formMatch) === 1,
+                "profile.php missing #form-delete-account ({$lang})"
+            );
+            assertTrue(str_contains($formMatch[1], 'name="_csrf"'), "Deletion form must embed CSRF token ({$lang})");
+            assertTrue(str_contains($formMatch[1], 'id="delete_current_password"'), "Deletion form must contain delete_current_password ({$lang})");
+
+            // Ensure each impact label is paired with its exact counter inside #delete-account
+            $dangerPos = strpos($html, 'id="delete-account"');
+            $dangerSection = $dangerPos !== false ? substr($html, $dangerPos) : '';
+            $expectedImpactPairs = [
+                'delete_account_impact_solo_trips' => 2,
+                'delete_account_impact_solo_boats' => 3,
+                'delete_account_impact_passkeys' => 5,
+                'delete_account_impact_api_tokens' => 6,
+                'delete_account_impact_shared_trips' => 1,
+                'delete_account_impact_shared_boats' => 4,
+            ];
+            foreach ($expectedImpactPairs as $labelKey => $expectedCount) {
+                $pattern = '/<li>\s*<span>' . preg_quote(__($labelKey), '/') . '<\/span>\s*<strong[^>]*>' . $expectedCount . '<\/strong>\s*<\/li>/u';
+                assertTrue(
+                    preg_match($pattern, $dangerSection) === 1,
+                    "Impact counter pair {$labelKey} => {$expectedCount} missing or mismatched ({$lang})"
+                );
+            }
+
+            // Last-admin disabled state
+            $adminHtml = $render('profile.php', [
+                'user' => $user,
+                'passkeys' => [],
+                'apiTokens' => [],
+                'deletionSummary' => $lastAdminSummary,
+            ]);
+            assertTrue(str_contains($adminHtml, 'id="delete-account"'), "Last-admin profile.php missing #delete-account card ({$lang})");
+            assertTrue(!str_contains($adminHtml, 'action="?route=profile/delete"'), "Last-admin view must not render deletion form ({$lang})");
+            assertTrue(!str_contains($adminHtml, 'id="delete_current_password"'), "Last-admin view must not render deletion password input ({$lang})");
+            assertTrue(str_contains($adminHtml, __('delete_account_last_admin')), "Last-admin warning message missing ({$lang})");
+            assertTrue(preg_match('/<button[^>]*class="btn btn-glass-error"[^>]*disabled\b/', $adminHtml) === 1, "Last-admin view must render disabled delete button ({$lang})");
+
+            // Home page displays the account_deleted flash confirmation while logged out (post-Auth::clearSession())
+            $_SESSION = [
+                'lang' => $lang,
+                'flash_success' => __('account_deleted'),
+            ];
+            ob_start();
+            (new \App\Controllers\PageController())->showHome();
+            $homeHtml = (string)ob_get_clean();
+            assertTrue(str_contains($homeHtml, __('account_deleted')), "Home page must render account_deleted flash message ({$lang})");
+            assertTrue(!isset($_SESSION['flash_success']), "Flash::pop() must clear flash_success after rendering home ({$lang})");
+        }
+    } finally {
+        while (ob_get_level() > $obLevel) {
+            ob_end_clean();
+        }
+        $_SESSION = $prevSession;
+        \App\Utils\Translator::init();
+    }
+});
+
+test('GpxTrackService::deleteCollectedFiles refuses paths outside GPX_PATH and never follows symlinks', function (): void {
+    $sfx = bin2hex(random_bytes(3));
+    if (!is_dir(GPX_PATH)) {
+        mkdir(GPX_PATH, 0750, true);
+    }
+
+    $outsideDir = DATA_PATH . '/outside_guard_' . $sfx;
+    $outsideEmptyDir = DATA_PATH . '/outside_empty_' . $sfx;
+    $outsideFile = $outsideDir . '/keep.txt';
+    $insideDir = GPX_PATH . '/symlink_guard_' . $sfx;
+    $realInsideFile = $insideDir . '/real.gpx';
+    $fileSymlink = $insideDir . '/link_to_outside.gpx';
+    $dirSymlink = $insideDir . '/link_to_outside_dir';
+
+    mkdir($outsideDir, 0750, true);
+    mkdir($outsideEmptyDir, 0750, true);
+    file_put_contents($outsideFile, 'do-not-delete');
+    mkdir($insideDir, 0750, true);
+    file_put_contents($realInsideFile, '<gpx/>');
+
+    $symlinksCreated = @symlink($outsideFile, $fileSymlink) && @symlink($outsideEmptyDir, $dirSymlink);
+    try {
+        $filesArg = [$outsideFile, $realInsideFile];
+        $dirsArg = [$outsideEmptyDir, $insideDir];
+        if ($symlinksCreated) {
+            $filesArg[] = $fileSymlink;
+            $dirsArg[] = $dirSymlink;
+        }
+
+        \App\Services\GpxTrackService::deleteCollectedFiles($filesArg, $dirsArg);
+
+        assertTrue(!file_exists($realInsideFile), 'Legitimate file inside GPX_PATH must be deleted');
+        assertTrue(is_file($outsideFile), 'File outside GPX_PATH must never be deleted');
+        assertTrue(is_dir($outsideEmptyDir), 'Empty directory outside GPX_PATH must never be removed');
+        if ($symlinksCreated) {
+            assertTrue(is_link($fileSymlink), 'File symlink inside GPX_PATH must not be followed or unlinked');
+            assertTrue(is_link($dirSymlink), 'Directory symlink inside GPX_PATH must not be followed or removed');
+            assertTrue(is_dir($insideDir), 'Directory containing preserved symlinks stays non-empty and intact');
+        }
+    } finally {
+        if (is_link($fileSymlink)) {
+            unlink($fileSymlink);
+        }
+        if (is_link($dirSymlink)) {
+            unlink($dirSymlink);
+        }
+        if (is_file($realInsideFile)) {
+            unlink($realInsideFile);
+        }
+        if (is_dir($insideDir)) {
+            rmdir($insideDir);
+        }
+        if (is_file($outsideFile)) {
+            unlink($outsideFile);
+        }
+        if (is_dir($outsideDir)) {
+            rmdir($outsideDir);
+        }
+        if (is_dir($outsideEmptyDir)) {
+            rmdir($outsideEmptyDir);
+        }
+    }
+});
+
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
 exit($failed > 0 ? 1 : 0);
