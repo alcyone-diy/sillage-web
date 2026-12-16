@@ -169,6 +169,11 @@ return [
     'username_required' => 'Le nom d\'utilisateur est requis.',
     'profile_updated' => 'Profil mis à jour avec succès.',
     'password_changed_sessions_revoked' => 'Mot de passe modifié. Toutes vos autres sessions ont été déconnectées et vos tokens API révoqués : reconnectez l\'app iOS.',
+    'delete_account_last_admin' => 'Impossible de supprimer votre compte : vous êtes le seul administrateur. Désignez un autre administrateur avant de supprimer ce compte.',
+    'delete_account_confirm_required' => 'Veuillez cocher la case de confirmation pour supprimer définitivement votre compte.',
+    'delete_account_password_required' => 'Veuillez saisir votre mot de passe actuel pour confirmer la suppression.',
+    'delete_account_invalid_password' => 'Mot de passe actuel incorrect.',
+    'account_deleted' => 'Votre compte et vos données personnelles ont été définitivement supprimés.',
     'update_failed' => 'Erreur lors de la mise à jour (nom d\'utilisateur peut-être déjà pris).',
 
     // JS Alerts

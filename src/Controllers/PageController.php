@@ -1,10 +1,12 @@
 <?php
 namespace App\Controllers;
 
+use App\Core\Flash;
 use App\Utils\Turnstile;
 
 class PageController {
     public function showHome(): void {
+        [$success, $error] = Flash::pop();
         require SRC_PATH . '/Views/home.php';
     }
 

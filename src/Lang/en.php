@@ -169,6 +169,11 @@ return [
     'username_required' => 'Username is required.',
     'profile_updated' => 'Profile updated successfully.',
     'password_changed_sessions_revoked' => 'Password changed. All your other sessions have been signed out and your API tokens revoked: sign the iOS app in again.',
+    'delete_account_last_admin' => 'Unable to delete your account: you are the only administrator. Assign another administrator before deleting this account.',
+    'delete_account_confirm_required' => 'Please check the confirmation box to permanently delete your account.',
+    'delete_account_password_required' => 'Please enter your current password to confirm deletion.',
+    'delete_account_invalid_password' => 'Incorrect current password.',
+    'account_deleted' => 'Your account and personal data have been permanently deleted.',
     'update_failed' => 'Update failed (username might already be taken).',
 
     // JS Alerts

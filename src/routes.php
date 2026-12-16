@@ -99,6 +99,7 @@ $router->get('api/boat/provisions/lookup', [BoatProvisionController::class, 'api
 // Profile, API Tokens & Passkeys
 $router->get('profile', [ProfileController::class, 'showProfile']);
 $router->post('profile', [ProfileController::class, 'updateProfile']);
+$router->post('profile/delete', [ProfileController::class, 'deleteAccount']);
 $router->post('api/token/create', [ProfileController::class, 'createApiToken']);
 $router->post('api/token/delete', [ProfileController::class, 'deleteApiToken']);
 $router->post('api/passkey/delete', [ProfileController::class, 'deletePasskey']);

@@ -2,9 +2,11 @@
 namespace App\Controllers;
 
 use App\Core\Auth;
+use App\Core\Flash;
 use App\Models\ApiToken;
 use App\Models\User;
 use App\Models\UserPasskey;
+use App\Services\AccountDeletionService;
 
 class ProfileController {
     private int $userId;
@@ -20,6 +22,7 @@ class ProfileController {
     public function updateProfile(): void {
         $user = User::findById($this->userId);
         if (!$user) {
+            Auth::clearSession();
             header('Location: ?route=login');
             exit;
         }
@@ -120,16 +123,69 @@ class ProfileController {
         exit;
     }
 
+    public function deleteAccount(): void {
+        $confirmDelete = is_string($_POST['confirm_delete'] ?? null) ? $_POST['confirm_delete'] : '';
+        if ($confirmDelete !== '1') {
+            $_SESSION['flash_error'] = __('delete_account_confirm_required');
+            header('Location: ?route=profile#delete-account');
+            exit;
+        }
+
+        $currentPassword = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
+        $result = AccountDeletionService::deleteWithPassword($this->userId, $currentPassword);
+
+        switch ($result['status']) {
+            case AccountDeletionService::STATUS_DELETED:
+                Auth::clearSession();
+                $_SESSION['flash_success'] = __('account_deleted');
+                header('Location: ?route=home');
+                exit;
+
+            case AccountDeletionService::STATUS_NOT_FOUND:
+                Auth::clearSession();
+                header('Location: ?route=login');
+                exit;
+
+            case AccountDeletionService::STATUS_LAST_ADMIN:
+                $_SESSION['flash_error'] = __('delete_account_last_admin');
+                header('Location: ?route=profile#delete-account');
+                exit;
+
+            case AccountDeletionService::STATUS_RATE_LIMITED:
+                $_SESSION['flash_error'] = __('too_many_attempts');
+                header('Location: ?route=profile#delete-account');
+                exit;
+
+            case AccountDeletionService::STATUS_PASSWORD_REQUIRED:
+                $_SESSION['flash_error'] = __('delete_account_password_required');
+                header('Location: ?route=profile#delete-account');
+                exit;
+
+            case AccountDeletionService::STATUS_INVALID_PASSWORD:
+            default:
+                $_SESSION['flash_error'] = __('delete_account_invalid_password');
+                header('Location: ?route=profile#delete-account');
+                exit;
+        }
+    }
+
     private function renderProfile(?string $error = null, ?string $success = null): void {
         $user = User::findById($this->userId);
         if (!$user) {
-            session_destroy();
+            Auth::clearSession();
             header('Location: ?route=login');
             exit;
         }
 
+        [$flashSuccess, $flashError] = Flash::pop();
+        if ($error === null && $success === null) {
+            $success = $flashSuccess;
+            $error = $flashError;
+        }
+
         $passkeys = UserPasskey::findByUserId($user->id);
         $apiTokens = ApiToken::findByUserId($user->id);
+        $deletionSummary = AccountDeletionService::getImpactSummary($user->id);
 
         require SRC_PATH . '/Views/profile.php';
     }
