@@ -2957,6 +2957,9 @@ test('Legal & privacy page route, sections, host config, and links render in FR 
             assertTrue(str_contains($html, __('legal_host_unconfigured')), "legal.php ({$lang}) missing unconfigured host fallback");
             assertTrue(str_contains($html, '/?route=app#privacy'), "legal.php ({$lang}) missing link to iOS app privacy policy");
             assertTrue(str_contains($html, '/?route=legal'), "layout footer ({$lang}) missing link to legal page");
+            foreach (['Leaflet', 'Chart.js', 'zxing-wasm', 'ZXing-C++', 'lbuchs/WebAuthn'] as $lib) {
+                assertTrue(str_contains($html, $lib), "legal.php ({$lang}) missing open-source library credit: {$lib}");
+            }
         }
 
         ob_start();

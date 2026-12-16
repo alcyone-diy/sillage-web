@@ -81,6 +81,7 @@ ob_start();
             <h3><?= __('legal_ip_title') ?></h3>
             <ul class="app-checklist">
                 <li><?= __('legal_ip_code') ?></li>
+                <li><?= __('legal_ip_libraries') ?></li>
                 <li><?= __('legal_ip_content') ?></li>
             </ul>
         </div>

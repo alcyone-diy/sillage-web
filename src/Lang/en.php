@@ -705,6 +705,7 @@ return [
     'legal_host_unconfigured' => 'Hosting provider details are not configured in local settings.',
     'legal_ip_title' => 'Code & Content',
     'legal_ip_code' => '<strong>Source code:</strong> MIT license on <a href="https://github.com/alcyone-diy/sillage-web" target="_blank" rel="noopener noreferrer">GitHub</a>.',
+    'legal_ip_libraries' => '<strong>Open-source libraries:</strong> <a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a> (BSD-2-Clause), <a href="https://www.chartjs.org" target="_blank" rel="noopener noreferrer">Chart.js</a> (MIT), <a href="https://github.com/Sec-ant/zxing-wasm" target="_blank" rel="noopener noreferrer">zxing-wasm</a> / <a href="https://github.com/zxing-cpp/zxing-cpp" target="_blank" rel="noopener noreferrer">ZXing-C++</a> (MIT / Apache-2.0), and <a href="https://github.com/lbuchs/WebAuthn" target="_blank" rel="noopener noreferrer">lbuchs/WebAuthn</a> (MIT).',
     'legal_ip_content' => '<strong>User content:</strong> each user retains ownership of and responsibility for their GPX tracks, logbook entries, and boat profiles.',
     'legal_privacy_title' => 'Privacy Policy (GDPR)',
     'legal_privacy_scope' => 'Applies strictly to the <strong>Sillage website</strong>. The Sillage iOS app currently operates independently offline (<a href="%s">iOS app privacy policy</a>).',

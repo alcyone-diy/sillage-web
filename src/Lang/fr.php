@@ -705,6 +705,7 @@ return [
     'legal_host_unconfigured' => 'Coordonnées de l\'hébergeur non renseignées dans la configuration locale.',
     'legal_ip_title' => 'Code & Contenus',
     'legal_ip_code' => '<strong>Code source :</strong> licence MIT sur <a href="https://github.com/alcyone-diy/sillage-web" target="_blank" rel="noopener noreferrer">GitHub</a>.',
+    'legal_ip_libraries' => '<strong>Bibliothèques open source :</strong> <a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a> (BSD-2-Clause), <a href="https://www.chartjs.org" target="_blank" rel="noopener noreferrer">Chart.js</a> (MIT), <a href="https://github.com/Sec-ant/zxing-wasm" target="_blank" rel="noopener noreferrer">zxing-wasm</a> / <a href="https://github.com/zxing-cpp/zxing-cpp" target="_blank" rel="noopener noreferrer">ZXing-C++</a> (MIT / Apache-2.0) et <a href="https://github.com/lbuchs/WebAuthn" target="_blank" rel="noopener noreferrer">lbuchs/WebAuthn</a> (MIT).',
     'legal_ip_content' => '<strong>Contenus :</strong> chaque utilisateur reste propriétaire et responsable de ses traces GPX, récits et fiches bateaux.',
     'legal_privacy_title' => 'Politique de confidentialité (RGPD)',
     'legal_privacy_scope' => 'Concerne uniquement le <strong>site web Sillage</strong>. L\'application iOS fonctionne actuellement de manière indépendante en local (<a href="%s">politique de l\'app iOS</a>).',
