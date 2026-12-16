@@ -138,6 +138,95 @@ ob_start();
         </form>
     </div>
 </div>
+
+<?php
+$summary = array_merge([
+    'solo_trips' => 0,
+    'shared_trips' => 0,
+    'solo_boats' => 0,
+    'shared_boats' => 0,
+    'passkeys' => 0,
+    'api_tokens' => 0,
+    'is_last_admin' => false,
+], is_array($deletionSummary ?? null) ? $deletionSummary : []);
+$isLastAdmin = !empty($summary['is_last_admin']);
+?>
+
+<!-- Danger Zone: Account Deletion -->
+<div class="glass-card danger-zone-card mt-4" id="delete-account">
+    <div class="danger-zone-header">
+        <span class="danger-zone-eyebrow"><?= __('delete_account_danger_zone') ?></span>
+        <h3 class="danger-zone-title"><?= __('delete_account_title') ?></h3>
+        <p class="text-sm text-muted"><?= __('delete_account_desc') ?></p>
+    </div>
+
+    <div class="danger-zone-summary mt-4">
+        <div class="danger-zone-box danger-zone-box-destructive">
+            <h4><?= __('delete_account_impact_deleted_title') ?></h4>
+            <ul class="danger-zone-list">
+                <li>
+                    <span><?= __('delete_account_impact_solo_trips') ?></span>
+                    <strong class="danger-zone-count danger-zone-count-danger"><?= (int)$summary['solo_trips'] ?></strong>
+                </li>
+                <li>
+                    <span><?= __('delete_account_impact_solo_boats') ?></span>
+                    <strong class="danger-zone-count danger-zone-count-danger"><?= (int)$summary['solo_boats'] ?></strong>
+                </li>
+                <li>
+                    <span><?= __('delete_account_impact_passkeys') ?></span>
+                    <strong class="danger-zone-count danger-zone-count-danger"><?= (int)$summary['passkeys'] ?></strong>
+                </li>
+                <li>
+                    <span><?= __('delete_account_impact_api_tokens') ?></span>
+                    <strong class="danger-zone-count danger-zone-count-danger"><?= (int)$summary['api_tokens'] ?></strong>
+                </li>
+            </ul>
+        </div>
+
+        <div class="danger-zone-box danger-zone-box-shared">
+            <h4><?= __('delete_account_impact_shared_title') ?></h4>
+            <p class="text-sm text-muted danger-zone-box-note"><?= __('delete_account_impact_shared_desc') ?></p>
+            <ul class="danger-zone-list">
+                <li>
+                    <span><?= __('delete_account_impact_shared_trips') ?></span>
+                    <strong class="danger-zone-count danger-zone-count-neutral"><?= (int)$summary['shared_trips'] ?></strong>
+                </li>
+                <li>
+                    <span><?= __('delete_account_impact_shared_boats') ?></span>
+                    <strong class="danger-zone-count danger-zone-count-neutral"><?= (int)$summary['shared_boats'] ?></strong>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <?php if ($isLastAdmin): ?>
+        <div class="alert alert-danger alert-permanent mt-4" style="margin-bottom: 0;" role="alert">
+            <?= __('delete_account_last_admin') ?>
+        </div>
+        <div class="mt-4">
+            <button type="button" class="btn btn-glass-error" disabled>
+                <?= __('delete_account_btn') ?>
+            </button>
+        </div>
+    <?php else: ?>
+        <form action="?route=profile/delete" method="POST" id="form-delete-account" class="danger-zone-form mt-4">
+            <?= \App\Core\Csrf::field() ?>
+            <div class="form-group">
+                <label for="delete_current_password"><?= __('delete_account_password_label') ?></label>
+                <input type="password" id="delete_current_password" name="current_password" required autocomplete="current-password" class="form-control glass-input">
+            </div>
+
+            <div class="form-group">
+                <label for="confirm_delete" class="danger-zone-checkbox-label">
+                    <input type="checkbox" id="confirm_delete" name="confirm_delete" value="1" required>
+                    <span><?= __('delete_account_confirm_label') ?></span>
+                </label>
+            </div>
+
+            <button type="submit" class="btn btn-glass-error"><?= __('delete_account_btn') ?></button>
+        </form>
+    <?php endif; ?>
+</div>
 <?php ob_start(); ?>
 <script nonce="<?= \App\Core\ContentSecurityPolicy::nonce() ?>">
 function recursiveBase64StrToArrayBuffer(obj) {
@@ -242,6 +331,21 @@ document.querySelectorAll('.form-delete-token').forEach(form => {
             form.submit();
         }
     });
+});
+
+// Delete Account Form interceptor
+const deleteAccountForm = document.getElementById('form-delete-account');
+let isDeletingAccount = false;
+deleteAccountForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (isDeletingAccount) return;
+    let confirmed = await customConfirm(<?= json_encode(__('delete_account_final_confirm')) ?>, { confirmOnEnter: false });
+    if (confirmed) {
+        isDeletingAccount = true;
+        const submitBtn = deleteAccountForm.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+        deleteAccountForm.submit();
+    }
 });
 
 document.getElementById('btn-register-passkey')?.addEventListener('click', async () => {

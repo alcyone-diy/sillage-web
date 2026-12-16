@@ -323,7 +323,7 @@ h4 { font-size: 1.1rem; font-weight: 600; }
   border: 1px solid rgba(239, 68, 68, 1);
   color: #fff;
 }
-.btn-glass-error:hover {
+.btn-glass-error:hover:not(:disabled) {
   background: rgba(239, 68, 68, 1);
 }
 
@@ -4415,3 +4415,130 @@ body.scanner-open {
 
 /* Avoid a single word alone on the second line on narrow screens */
 .error-page h1 { text-wrap: balance; }
+
+/* =========================================
+   Profile Danger Zone (Account Deletion)
+   ========================================= */
+.danger-zone-card {
+  scroll-margin-top: 1.5rem;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-left: 4px solid var(--error);
+  background: linear-gradient(135deg, rgba(254, 242, 242, 0.65), var(--bg-glass));
+}
+
+.danger-zone-card:hover {
+  border-color: rgba(239, 68, 68, 0.5);
+  border-left-color: var(--error);
+  box-shadow: 0 12px 30px 0 rgba(0, 0, 0, 0.05), 0 0 20px rgba(239, 68, 68, 0.12);
+}
+
+.danger-zone-eyebrow {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b91c1c;
+  margin-bottom: 0.25rem;
+}
+
+.danger-zone-title {
+  color: #b91c1c;
+  margin-bottom: 0.5rem;
+}
+
+.danger-zone-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: 1rem;
+}
+
+.danger-zone-box {
+  padding: 1rem 1.15rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-glass);
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.danger-zone-box h4 {
+  font-size: 0.95rem;
+  margin-bottom: 0.65rem;
+}
+
+.danger-zone-box-destructive {
+  border-color: rgba(239, 68, 68, 0.22);
+  background: rgba(239, 68, 68, 0.05);
+}
+
+.danger-zone-box-destructive h4 {
+  color: #b91c1c;
+}
+
+.danger-zone-box-note {
+  margin-bottom: 0.65rem;
+}
+
+.danger-zone-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.danger-zone-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.danger-zone-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.danger-zone-count-danger {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+}
+
+.danger-zone-count-neutral {
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--text-primary);
+}
+
+.danger-zone-form {
+  max-width: 520px;
+}
+
+.form-group .danger-zone-checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  cursor: pointer;
+  font-weight: 500;
+  margin-bottom: 0;
+  line-height: 1.45;
+}
+
+.danger-zone-checkbox-label input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+  accent-color: var(--error);
+  cursor: pointer;
+}
+
+.btn-glass-error:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

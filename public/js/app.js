@@ -66,7 +66,8 @@ function customAlert(message) {
     });
 }
 
-function customConfirm(message) {
+function customConfirm(message, options = {}) {
+    const { confirmOnEnter = true } = options;
     return new Promise((resolve) => {
         const modal = document.getElementById('custom-confirm-modal');
         if (!modal) return resolve(confirm(message)); // fallback
@@ -77,9 +78,12 @@ function customConfirm(message) {
 
         msgEl.textContent = message;
         modal.style.display = 'flex';
+        if (!confirmOnEnter) {
+            btnCancel.focus();
+        }
 
         const handleKey = (e) => {
-            if (e.key === 'Enter') {
+            if (confirmOnEnter && e.key === 'Enter') {
                 e.preventDefault();
                 btnOk.click();
             } else if (e.key === 'Escape') {
