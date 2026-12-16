@@ -26,6 +26,7 @@ class RateLimiter {
         'passkey_login_ip'    => [10, 15 * 60],  // failed passkey logins per client IP
         'barcode_lookup_user' => [120, 60 * 60], // OpenFoodFacts lookups per user (each may take up to 9 s)
         'coowner_add_user'    => [20, 60 * 60],  // co-owner additions per user (throttles account enumeration)
+        'delete_account_user' => [5, 15 * 60],   // failed password checks on account deletion per user
     ];
 
     public const MIN_SECRET_LENGTH = 32;

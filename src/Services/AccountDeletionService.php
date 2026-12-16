@@ -18,6 +18,65 @@ class AccountDeletionService {
     public const STATUS_DELETED = 'deleted';
     public const STATUS_NOT_FOUND = 'not_found';
     public const STATUS_LAST_ADMIN = 'last_admin';
+    public const STATUS_RATE_LIMITED = 'rate_limited';
+    public const STATUS_PASSWORD_REQUIRED = 'password_required';
+    public const STATUS_INVALID_PASSWORD = 'invalid_password';
+
+    public const RATE_LIMIT_ACTION = 'delete_account_user';
+
+    /**
+     * Per-user rate-limit bucket key following the repository convention (`user:<id>`).
+     */
+    public static function rateLimitKey(int $userId): string {
+        return 'user:' . $userId;
+    }
+
+    /**
+     * Enforces account-deletion security checks (last-admin guard, per-user rate limiting,
+     * password re-authentication) and then executes the atomic deletion.
+     *
+     * Guard order is strict:
+     * 1. Account existence check.
+     * 2. Last-admin guard BEFORE checking or consuming any rate-limit attempt.
+     * 3. Rate-limit check (`delete_account_user`, key `user:<id>`).
+     * 4. Non-empty `current_password` check (missing password does not count as a failed guess).
+     * 5. `password_verify()` against the stored hash; increments the rate limit ONLY on mismatch.
+     * 6. Atomic `deleteUser($userId)` (re-verifies existence and last-admin under BEGIN IMMEDIATE).
+     *
+     * @return array{
+     *     status: 'deleted'|'not_found'|'last_admin'|'rate_limited'|'password_required'|'invalid_password',
+     *     retry_after?: int
+     * }
+     */
+    public static function deleteWithPassword(int $userId, string $currentPassword, ?int $now = null): array {
+        $user = User::findById($userId);
+        if ($user === null) {
+            return ['status' => self::STATUS_NOT_FOUND];
+        }
+
+        if ($user->isAdmin() && self::isLastAdmin($userId)) {
+            return ['status' => self::STATUS_LAST_ADMIN];
+        }
+
+        $limitKey = self::rateLimitKey($userId);
+        if (RateLimiter::tooManyAttempts(self::RATE_LIMIT_ACTION, $limitKey, $now)) {
+            return [
+                'status' => self::STATUS_RATE_LIMITED,
+                'retry_after' => RateLimiter::retryAfter(self::RATE_LIMIT_ACTION, $limitKey, $now),
+            ];
+        }
+
+        if ($currentPassword === '') {
+            return ['status' => self::STATUS_PASSWORD_REQUIRED];
+        }
+
+        if (!password_verify($currentPassword, $user->password_hash)) {
+            RateLimiter::hit(self::RATE_LIMIT_ACTION, $limitKey, $now);
+            return ['status' => self::STATUS_INVALID_PASSWORD];
+        }
+
+        return self::deleteUser($userId);
+    }
 
     /**
      * Returns true when $userId is an administrator and no other admin account exists.
@@ -308,10 +367,10 @@ class AccountDeletionService {
             return;
         }
 
-        $userKey = 'user:' . $userId;
+        $userKey = self::rateLimitKey($userId);
         try {
             $buckets = [
-                RateLimiter::bucket('delete_account_user', $userKey),
+                RateLimiter::bucket(self::RATE_LIMIT_ACTION, $userKey),
                 RateLimiter::bucket('coowner_add_user', $userKey),
                 RateLimiter::bucket('barcode_lookup_user', $userKey),
             ];
