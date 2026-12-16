@@ -25,6 +25,10 @@ ob_start();
             ?>
         </div>
         <?php endif; ?>
+
+        <p class="text-muted text-sm" style="margin-top: 2rem;">
+            <a href="<?= BASE_URL ?>/?route=legal" style="color: inherit; text-decoration: underline;"><?= __('legal_nav') ?></a>
+        </p>
     </div>
 </div>
 

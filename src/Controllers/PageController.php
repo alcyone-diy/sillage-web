@@ -14,6 +14,10 @@ class PageController {
         require SRC_PATH . '/Views/about.php';
     }
 
+    public function showLegal(): void {
+        require SRC_PATH . '/Views/legal.php';
+    }
+
     public function showApp(): void {
         require SRC_PATH . '/Views/app.php';
     }

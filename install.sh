@@ -73,6 +73,12 @@ define('TURNSTILE_SECRET_KEY', '');
 define('ADMIN_EMAIL', 'admin@example.com');
 // Bare site domain (no scheme, no port), e.g. 'example.com' (used for Passkeys/WebAuthn & User-Agent)
 define('SITE_DOMAIN', 'localhost');
+// Hosting provider details displayed on /legal (LCEN & GDPR)
+define('HOST_NAME', '');
+define('HOST_DETAILS', '');
+define('HOST_ADDRESS', '');
+define('HOST_PHONE', '');
+define('HOST_WEBSITE', '');
 EOF
     chmod 640 src/config.local.php
     echo "Please edit src/config.local.php to add your Turnstile keys and email."

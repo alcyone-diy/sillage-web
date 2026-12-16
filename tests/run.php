@@ -2078,8 +2078,8 @@ if (function_exists('simplexml_load_string')) {
     });
 }
 
-test('ADMIN_EMAIL is protected by Turnstile on both /about and /app with no hardcoded fallback', function (): void {
-    foreach (['config.php', 'Controllers/PageController.php', 'Views/about.php', 'Views/app.php', 'Views/partials/contact_email.php'] as $rel) {
+test('ADMIN_EMAIL is protected by Turnstile on /about, /app and /legal with no hardcoded fallback', function (): void {
+    foreach (['config.php', 'Controllers/PageController.php', 'Views/about.php', 'Views/app.php', 'Views/legal.php', 'Views/partials/contact_email.php'] as $rel) {
         $src = (string)file_get_contents(SRC_PATH . '/' . $rel);
         assertTrue(
             !preg_match('/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/', $src),
@@ -2108,7 +2108,7 @@ test('ADMIN_EMAIL is protected by Turnstile on both /about and /app with no hard
     };
 
     $secretEmail = 'secret-contact@example.test';
-    foreach (['about.php', 'app.php'] as $view) {
+    foreach (['about.php', 'app.php', 'legal.php'] as $view) {
         // Turnstile enabled (both keys set): email must NOT appear in HTML, Turnstile script & widget MUST appear
         $htmlProtected = $renderView($view, $secretEmail, 'site-key-123', 'secret-key-456');
         assertTrue(!str_contains($htmlProtected, $secretEmail), "{$view} leaked ADMIN_EMAIL when Turnstile is enabled");
@@ -2929,6 +2929,98 @@ test('GpxTrackService::deleteCollectedFiles refuses paths outside GPX_PATH and n
             rmdir($outsideEmptyDir);
         }
     }
+});
+
+test('Legal & privacy page route, sections, host config, and links render in FR and EN', function (): void {
+    $routesSrc = (string)file_get_contents(SRC_PATH . '/routes.php');
+    assertTrue(str_contains($routesSrc, "\$router->get('legal', [PageController::class, 'showLegal'])"), 'routes.php must register GET legal');
+
+    $savedGet = $_GET;
+    $savedCookie = $_COOKIE;
+    try {
+        $_GET = [];
+        foreach (['fr', 'en'] as $lang) {
+            $_COOKIE['lang'] = $lang;
+            \App\Utils\Translator::init();
+            ob_start();
+            (new \App\Controllers\PageController())->showLegal();
+            $html = (string)ob_get_clean();
+
+            assertTrue(str_contains($html, 'id="mentions"'), "legal.php ({$lang}) missing #mentions section");
+            assertTrue(str_contains($html, 'id="privacy"'), "legal.php ({$lang}) missing #privacy section");
+            assertTrue(str_contains($html, 'id="cookies"'), "legal.php ({$lang}) missing #cookies section");
+            assertTrue(str_contains($html, 'id="rights"'), "legal.php ({$lang}) missing #rights section");
+            assertTrue(str_contains($html, __('legal_host_unconfigured')), "legal.php ({$lang}) missing unconfigured host fallback");
+            assertTrue(str_contains($html, '/?route=app#privacy'), "legal.php ({$lang}) missing link to iOS app privacy policy");
+            assertTrue(str_contains($html, '/?route=legal'), "layout footer ({$lang}) missing link to legal page");
+        }
+
+        ob_start();
+        require SRC_PATH . '/Views/login.php';
+        $loginHtml = (string)ob_get_clean();
+        assertTrue(str_contains($loginHtml, '/?route=legal#privacy'), 'login.php registration form missing privacy policy link');
+
+        ob_start();
+        require SRC_PATH . '/Views/about.php';
+        $aboutHtml = (string)ob_get_clean();
+        assertTrue(str_contains($aboutHtml, '/?route=legal'), 'about.php missing link to legal page');
+    } finally {
+        $_GET = $savedGet;
+        $_COOKIE = $savedCookie;
+        \App\Utils\Translator::init();
+    }
+
+    $renderLegal = static function (array $defs): string {
+        $defCode = '';
+        foreach ($defs as $name => $val) {
+            $defCode .= sprintf('define(%s, %s); ', var_export($name, true), var_export($val, true));
+        }
+        $script = sprintf(
+            'define("BASE_PATH", %s); define("SRC_PATH", BASE_PATH . "/src"); define("PUBLIC_PATH", BASE_PATH . "/public"); '
+            . 'define("BASE_URL", ""); %s'
+            . 'spl_autoload_register(function ($c) { if (str_starts_with($c, "App\\\\")) { $f = SRC_PATH . "/" . str_replace("\\\\", "/", substr($c, 4)) . ".php"; if (file_exists($f)) require $f; } }); '
+            . '$_SESSION = []; $_GET = []; $_COOKIE = ["lang" => "fr"]; $_SERVER["REQUEST_URI"] = "/"; '
+            . '\\App\\Utils\\Translator::init(); function __(string $k): string { return \\App\\Utils\\Translator::get($k); } '
+            . 'require SRC_PATH . "/Views/legal.php";',
+            var_export(BASE_PATH, true),
+            $defCode
+        );
+        $out = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($script));
+        assertTrue(is_string($out) && $out !== '', 'Failed to render legal.php subprocess');
+        return $out;
+    };
+
+    // Configured HOST_* constants render escaped, interpolate HOST_NAME into GDPR sections, and skip Turnstile script when ADMIN_EMAIL is empty
+    $configuredHtml = $renderLegal([
+        'ADMIN_EMAIL' => '',
+        'TURNSTILE_SITE_KEY' => 'site-key-123',
+        'TURNSTILE_SECRET_KEY' => 'secret-key-456',
+        'HOST_NAME' => 'Acme <Host>',
+        'HOST_DETAILS' => 'SASU 123',
+        'HOST_ADDRESS' => '1 Rue Test, Paris',
+        'HOST_PHONE' => '+33 1 00 00 00 00',
+        'HOST_WEBSITE' => 'https://host.example.test/',
+    ]);
+    assertTrue(str_contains($configuredHtml, 'Acme &lt;Host&gt;'), 'HOST_NAME must be HTML-escaped');
+    assertTrue(!str_contains($configuredHtml, 'Acme <Host>'), 'HOST_NAME must not render raw HTML');
+    assertTrue(str_contains($configuredHtml, 'SASU 123'), 'HOST_DETAILS missing');
+    assertTrue(str_contains($configuredHtml, '1 Rue Test, Paris'), 'HOST_ADDRESS missing');
+    assertTrue(str_contains($configuredHtml, '+33 1 00 00 00 00'), 'HOST_PHONE missing');
+    assertTrue(str_contains($configuredHtml, 'href="https://host.example.test/"'), 'HOST_WEBSITE link missing');
+    assertTrue(str_contains($configuredHtml, 'Hébergeur (Acme &lt;Host&gt;)'), 'HOST_NAME must be interpolated in third-party hosting item');
+    assertTrue(str_contains($configuredHtml, 'l\'hébergeur (Acme &lt;Host&gt;)'), 'HOST_NAME must be interpolated in server logs retention item');
+    assertTrue(!str_contains($configuredHtml, 'challenges.cloudflare.com/turnstile/v0/api.js'), 'legal.php must not load Turnstile script when ADMIN_EMAIL is empty');
+
+    // Unsafe HOST_WEBSITE schemes (e.g. javascript:) must be rejected
+    $unsafeWebsiteHtml = $renderLegal([
+        'ADMIN_EMAIL' => '',
+        'TURNSTILE_SITE_KEY' => '',
+        'TURNSTILE_SECRET_KEY' => '',
+        'HOST_NAME' => 'SafeHost',
+        'HOST_WEBSITE' => 'javascript:alert(1)',
+    ]);
+    assertTrue(!str_contains($unsafeWebsiteHtml, 'javascript:alert(1)'), 'Unsafe HOST_WEBSITE scheme must not be rendered');
+    assertTrue(!str_contains($unsafeWebsiteHtml, 'Site web :'), 'Website label must be omitted when HOST_WEBSITE is invalid');
 });
 
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";

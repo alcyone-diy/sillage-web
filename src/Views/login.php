@@ -150,6 +150,9 @@ document.getElementById('btn-login-passkey').addEventListener('click', async () 
             </div>
             <?php endif; ?>
             <button type="submit" name="register" class="btn btn-primary btn-block"><?= __('create_account') ?></button>
+            <p class="text-muted text-sm" style="margin-top: 0.85rem; text-align: center;">
+                <?= sprintf(__('register_privacy_notice'), htmlspecialchars(BASE_URL . '/?route=legal#privacy')) ?>
+            </p>
         </form>
     </div>
 </div>

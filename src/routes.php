@@ -31,6 +31,7 @@ $router->addMiddleware(Csrf::middleware([
 $router->get('', [PageController::class, 'showHome']);
 $router->get('home', [PageController::class, 'showHome']);
 $router->get('about', [PageController::class, 'showAbout']);
+$router->get('legal', [PageController::class, 'showLegal']);
 $router->get('app', [PageController::class, 'showApp']);
 $router->get('support', [PageController::class, 'redirectSupport']);
 $router->post('api/reveal_email', [PageController::class, 'revealEmail']);

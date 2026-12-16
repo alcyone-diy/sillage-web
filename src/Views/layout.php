@@ -151,6 +151,8 @@
         <p>
             &copy; <?= date('Y') ?> <?= __('site_title') ?>. 
             <a href="<?= BASE_URL ?>/?route=about" style="color: inherit; text-decoration: underline; margin-left: 0.5rem;"><?= __('about') ?></a>
+            <span aria-hidden="true" style="margin: 0 0.35rem;">&middot;</span>
+            <a href="<?= BASE_URL ?>/?route=legal" style="color: inherit; text-decoration: underline;"><?= __('legal_nav') ?></a>
         </p>
     </footer>
 

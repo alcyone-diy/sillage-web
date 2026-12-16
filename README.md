@@ -53,6 +53,12 @@ The project includes an automated installation script for Unix-based systems.
    define('TURNSTILE_SITE_KEY', 'your-site-key');
    define('TURNSTILE_SECRET_KEY', 'your-secret-key');
    define('ADMIN_EMAIL', 'admin@example.com');
+   // Hosting provider details displayed on /legal (LCEN & GDPR)
+   define('HOST_NAME', 'Your Hosting Provider');
+   define('HOST_DETAILS', 'Legal form / Registration ID (optional)');
+   define('HOST_ADDRESS', 'Hosting provider address');
+   define('HOST_PHONE', '+33 ... (optional)');
+   define('HOST_WEBSITE', 'https://example.com');
    // Optional: HMAC key for rate limiting. Leave it out and the app generates one automatically
    // in data/rate_limit_secret on first use; define it only to choose your own (min. 32 characters).
    // define('RATE_LIMIT_SECRET', '<64 random hex characters>');

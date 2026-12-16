@@ -1516,6 +1516,10 @@ textarea.form-control {
   font-size: 0.86em;
 }
 
+.app-feature-group {
+  scroll-margin-top: 5rem;
+}
+
 .app-feature-group + .app-feature-group {
   margin-top: 1.5rem;
   padding-top: 1.25rem;

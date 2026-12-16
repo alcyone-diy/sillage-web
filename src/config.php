@@ -41,6 +41,13 @@ if (!defined('TURNSTILE_SECRET_KEY')) define('TURNSTILE_SECRET_KEY', '');
 // Contact Email (Defined in config.local.php; empty fallback so nothing sensitive is hardcoded in Git)
 if (!defined('ADMIN_EMAIL')) define('ADMIN_EMAIL', '');
 
+// Hosting Provider details displayed on /legal (Defined in config.local.php so the repo stays host-agnostic)
+if (!defined('HOST_NAME')) define('HOST_NAME', '');
+if (!defined('HOST_DETAILS')) define('HOST_DETAILS', '');
+if (!defined('HOST_ADDRESS')) define('HOST_ADDRESS', '');
+if (!defined('HOST_PHONE')) define('HOST_PHONE', '');
+if (!defined('HOST_WEBSITE')) define('HOST_WEBSITE', '');
+
 // Load Composer autoloader
 if (file_exists(BASE_PATH . '/vendor/autoload.php')) {
     require_once BASE_PATH . '/vendor/autoload.php';
