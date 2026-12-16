@@ -243,16 +243,23 @@ class GpxTrackService {
             $dirs[] = GPX_PATH . '/' . $trip->user_id . '/' . $trip->id;
         }
 
-        $files = [];
-        $steps = TripStep::findByTripId($trip->id);
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('
+            SELECT s.id AS step_id, g.file_path
+            FROM trip_steps s
+            LEFT JOIN gpx_tracks g ON g.trip_step_id = s.id
+            WHERE s.trip_id = :trip_id
+        ');
+        $stmt->execute(['trip_id' => $trip->id]);
 
-        foreach ($steps as $step) {
-            $tracks = GpxTrack::findByTripStepId($step->id);
-            foreach ($tracks as $track) {
-                if ($track->file_path === '') {
-                    continue;
-                }
-                $gpxFile = GPX_PATH . '/' . $track->file_path;
+        $files = [];
+        $stepIds = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $stepId = (int)$row['step_id'];
+            $stepIds[$stepId] = true;
+            $filePath = is_string($row['file_path'] ?? null) ? $row['file_path'] : '';
+            if ($filePath !== '') {
+                $gpxFile = GPX_PATH . '/' . $filePath;
                 $dirs[] = dirname($gpxFile);
                 $files[] = $gpxFile;
             }
@@ -260,9 +267,9 @@ class GpxTrackService {
 
         $dirs = array_values(array_unique($dirs));
 
-        foreach ($steps as $step) {
+        foreach (array_keys($stepIds) as $stepId) {
             foreach ($dirs as $dir) {
-                $files[] = $dir . '/track_' . $step->id . '.json';
+                $files[] = $dir . '/track_' . $stepId . '.json';
             }
         }
 
