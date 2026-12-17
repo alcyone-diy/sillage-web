@@ -657,7 +657,7 @@ return [
     'trip_shared_by' => 'Par',
     'trip_shared_badge' => 'Partagée',
     'leave_trip' => 'Se retirer de cette navigation',
-    'confirm_leave_trip' => 'Êtes-vous sûr de vouloir vous retirer de cette navigation ? Elle disparaîtra de votre carnet de bord, mais restera disponible pour les autres membres.',
+    'confirm_leave_trip' => 'Êtes-vous sûr de vouloir vous retirer de cette navigation ? Elle disparaîtra de votre carnet de bord, mais restera disponible pour les autres membres avec toutes ses traces GPX, y compris celles que vous avez ajoutées. Ils pourront ensuite en modifier la visibilité. Pour retirer vos traces, supprimez celles que vous avez ajoutées avant de partir.',
 
     // Mobile API Authorization
     'api_auth_title' => 'Connexion d\'un appareil',

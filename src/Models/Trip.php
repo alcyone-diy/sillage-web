@@ -101,18 +101,46 @@ class Trip {
 
     public function leaveTrip(int $userId): bool {
         $pdo = Database::getConnection();
-        $stmt = $pdo->prepare('
-            DELETE FROM trip_crew
-            WHERE trip_id = :trip_id
-              AND user_id = :user_id
-              AND (SELECT COUNT(*) FROM trip_crew WHERE trip_id = :trip_id_cnt AND user_id IS NOT NULL) > 1
-        ');
-        $stmt->execute([
-            'trip_id' => $this->id,
-            'user_id' => $userId,
-            'trip_id_cnt' => $this->id,
-        ]);
-        return $stmt->rowCount() > 0;
+        $started = !$pdo->inTransaction();
+        if ($started) {
+            $pdo->beginTransaction();
+        }
+        try {
+            $stmt = $pdo->prepare('
+                DELETE FROM trip_crew
+                WHERE trip_id = :trip_id
+                  AND user_id = :user_id
+                  AND (SELECT COUNT(*) FROM trip_crew WHERE trip_id = :trip_id_cnt AND user_id IS NOT NULL) > 1
+            ');
+            $stmt->execute([
+                'trip_id' => $this->id,
+                'user_id' => $userId,
+                'trip_id_cnt' => $this->id,
+            ]);
+            $left = $stmt->rowCount() > 0;
+
+            // GDPR (data minimisation): a creator who leaves must not stay attached to the trip through
+            // trips.user_id, mirroring what account deletion does (ON DELETE SET NULL). Safe because GPX
+            // storage is keyed by trip_{id} (older {user_id}/{trip_id}/ tracks are still found through
+            // gpx_tracks.file_path) and canWidenVisibility already treats NULL as "no creator".
+            if ($left) {
+                $clear = $pdo->prepare('UPDATE trips SET user_id = NULL WHERE id = :id AND user_id = :user_id');
+                $clear->execute(['id' => $this->id, 'user_id' => $userId]);
+                if ($this->user_id !== null && (int)$this->user_id === $userId) {
+                    $this->user_id = null;
+                }
+            }
+
+            if ($started) {
+                $pdo->commit();
+            }
+            return $left;
+        } catch (\Throwable $e) {
+            if ($started && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     public function getDurationDays(): int {

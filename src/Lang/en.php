@@ -657,7 +657,7 @@ return [
     'trip_shared_by' => 'By',
     'trip_shared_badge' => 'Shared',
     'leave_trip' => 'Leave this trip',
-    'confirm_leave_trip' => 'Are you sure you want to leave this trip? It will be removed from your logbook, while remaining available for the other members.',
+    'confirm_leave_trip' => 'Are you sure you want to leave this trip? It will be removed from your logbook, but remain available to the other members with all its GPX tracks, including the ones you added. They will then be able to change its visibility. To withdraw your tracks, delete the ones you added before leaving.',
 
     // Mobile API Authorization
     'api_auth_title' => 'Authorize Device',

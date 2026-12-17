@@ -52,7 +52,7 @@ Pending invitations to become co-owner of a boat or crew member of a trip. Accep
 
 ### `trips` Table
 *   `id` (PK, INT, Auto-increment)
-*   `user_id` (FK, INT) -> `users.id`
+*   `user_id` (FK, INT, Nullable) -> `users.id` (ON DELETE SET NULL) - Creator. Only the creator may widen visibility while still on the crew. Set to `NULL` when the creator deletes their account or leaves the trip (`Trip::leaveTrip`, GDPR data minimisation). This is one-way: a former creator invited back joins as an ordinary member, and with no creator on record any member may widen visibility.
 *   `boat_id` (FK, INT, Nullable) -> `boats.id` (ON DELETE SET NULL) - Linked owned/co-owned boat (`NULL` for borrowed/chartered boats).
 *   `title` (VARCHAR)
 *   `start_date` (DATE, Nullable)

@@ -955,6 +955,7 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
     // Have sophie leave so remaining assertions test Eric + élise
     assertSame(true, $trip->leaveTrip($sophieId), 'Sophie can leave trip');
     assertSame(false, $trip->hasAccess($sophieId), 'Sophie no longer has access after leaving');
+    assertSame($ericId, \App\Models\Trip::findById($trip->id)?->user_id, 'A non-creator leaving keeps the creator on record');
 
     // Equal member permissions: both can edit, neither can delete while >= 2 linked members
     assertSame(true, $trip->hasAccess($ericId), 'Eric has access');
@@ -990,6 +991,7 @@ test('TripCrew links Sillage users & free-text names and shares trips/stats to m
     // Creator Eric leaves the shared trip -> élise becomes sole linked member and can delete
     assertSame(true, $trip->leaveTrip($ericId), 'Eric should be able to leave shared trip');
     assertSame(false, $trip->hasAccess($ericId), 'Eric no longer has access after leaving');
+    assertSame(null, \App\Models\Trip::findById($trip->id)?->user_id, 'Creator leaving clears trips.user_id (no residual link)');
     assertSame(true, $trip->canDelete($eliseId), 'Last remaining member élise can now delete trip');
     assertSame(false, $trip->canLeave($eliseId), 'Sole remaining member cannot leave without deleting');
 
@@ -1737,6 +1739,7 @@ test('Only the creator can make a trip more visible; anyone can make it more pri
     $pdo->prepare("UPDATE trips SET visibility = 'private' WHERE id = ?")->execute([$trip->id]);
     assertSame(true, $reload()->leaveTrip($creator->id), 'Creator leaves the trip');
     $t = $reload();
+    assertSame(null, $t->user_id, 'Creator leaving clears trips.user_id');
     assertSame(true, $t->canWidenVisibility($mate->id), 'Once the creator left, any member can widen');
     // ... and creator account deleted (user_id becomes NULL)
     $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$creator->id]);
@@ -3028,6 +3031,43 @@ test('Legal & privacy page route, sections, host config, and links render in FR 
     ]);
     assertTrue(!str_contains($unsafeWebsiteHtml, 'javascript:alert(1)'), 'Unsafe HOST_WEBSITE scheme must not be rendered');
     assertTrue(!str_contains($unsafeWebsiteHtml, 'Site web :'), 'Website label must be omitted when HOST_WEBSITE is invalid');
+});
+
+test('Trip::leaveTrip clears the creator atomically and defers to an outer transaction', function () use ($pdo) {
+    $sfx = bin2hex(random_bytes(3));
+    $mk = fn(string $n) => \App\Models\User::create("{$n}_{$sfx}", "{$n}_{$sfx}@example.test", 'StrongPass123!');
+    $creator = $mk('LeaveCreator'); $mate = $mk('LeaveMate');
+    $trip = \App\Models\Trip::create($creator->id, "LeaveTrip {$sfx}", null, null, null, null, 'private', true, null);
+    \App\Models\TripCrew::upsertMember($trip->id, $mate->id, 'crew');
+    $reload = fn() => \App\Models\Trip::findById($trip->id);
+
+    // Rollback: if clearing trips.user_id fails, the creator must still be on the crew
+    $pdo->exec("CREATE TEMP TRIGGER fail_clear_creator BEFORE UPDATE OF user_id ON trips
+        BEGIN SELECT RAISE(ABORT, 'forced'); END");
+    $threw = false;
+    try {
+        $reload()->leaveTrip($creator->id);
+    } catch (\PDOException) {
+        $threw = true;
+    } finally {
+        $pdo->exec('DROP TRIGGER IF EXISTS fail_clear_creator');
+    }
+    assertSame(true, $threw, 'leaveTrip propagates the failure of the second statement');
+    assertSame(false, $pdo->inTransaction(), 'leaveTrip closes the transaction it opened');
+    assertSame(true, \App\Models\TripCrew::isMember($trip->id, $creator->id), 'Rollback keeps the creator on the crew');
+    assertSame($creator->id, $reload()?->user_id, 'Rollback keeps the creator on record');
+
+    // Outer transaction: leaveTrip must neither commit nor roll it back
+    $pdo->beginTransaction();
+    assertSame(true, $reload()->leaveTrip($creator->id), 'Creator leaves inside an outer transaction');
+    assertSame(true, $pdo->inTransaction(), 'Outer transaction is still open after leaveTrip');
+    $pdo->rollBack();
+    assertSame(true, \App\Models\TripCrew::isMember($trip->id, $creator->id), 'Outer rollback undoes the leave');
+    assertSame($creator->id, $reload()?->user_id, 'Outer rollback restores the creator');
+
+    // Normal path still works once the trigger is gone
+    assertSame(true, $reload()->leaveTrip($creator->id), 'Creator can leave');
+    assertSame(null, $reload()?->user_id, 'Creator link cleared');
 });
 
 echo "\nSummary: {$passed} passed, {$failed} failed, {$skipped} skipped.\n";
